@@ -1,0 +1,30 @@
+[package]
+name = "deco-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.70"
+license = "MIT"
+description = "Bühlmann ZH-L16 decompression model with Gradient Factors. no_std, allocation-free, panic-free."
+repository = "https://github.com/ajdnik/deco-core"
+readme = "README.md"
+keywords = ["scuba", "diving", "decompression", "buhlmann", "no-std"]
+categories = ["science", "no-std::no-alloc", "embedded"]
+exclude = ["/.github"]
+
+[dependencies]
+# Always used: the crate is no_std, and f64 transcendentals live in std.
+libm = "0.2"
+serde = { version = "1", optional = true, default-features = false, features = ["derive"] }
+
+[features]
+# No default features. The crate is no_std and allocation-free as shipped.
+default = []
+# Adds `std::error::Error` impls for the error types. Nothing else changes.
+std = []
+# Derives Serialize/Deserialize on the persistable state types.
+serde = ["dep:serde"]
+
+[profile.release]
+lto = true
+opt-level = "s"
+panic = "abort"

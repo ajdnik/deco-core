@@ -1,0 +1,106 @@
+//! Gradient Factors: how much of the M-value the model is allowed to spend.
+//!
+//! Bühlmann's raw M-values tolerate tissue tension right up to the theoretical
+//! edge of bubble formation, with nothing held in reserve. A Gradient Factor
+//! shrinks that allowance to a fraction, and lets the fraction slide from the
+//! first stop to the surface:
+//!
+//! ```text
+//! M_gf(P) = P + GF(P) * (M(P) - P)
+//! ```
+//!
+//! At `GF = 1.0` this is the raw M-value. At `GF = 0.0` it collapses to ambient
+//! pressure, tolerating no supersaturation at all.
+//!
+//! # A word on GF Low
+//!
+//! A low `low` pushes the first stop deeper. That was the intent when Erik
+//! Baker introduced the idea, to make a dissolved gas model behave more like
+//! the bubble models that were popular at the time. The evidence has not been
+//! kind to that half of it: a 2011 US Navy Experimental Diving Unit trial
+//! comparing schedules of equal total length found that moving stop time deeper
+//! produced *more* decompression sickness, not less. Recommended `low` values
+//! have drifted upward since. This crate does not pick for you.
+
+use crate::math::clamp;
+use crate::units::Bar;
+
+/// A GF Low / GF High pair.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct GradientFactors {
+    low: f64,
+    high: f64,
+}
+
+impl GradientFactors {
+    /// Raw Bühlmann, 100/100. No conservatism whatsoever.
+    ///
+    /// This is the least conservative thing the crate can produce and is
+    /// intended for comparison, not for diving.
+    pub const RAW: GradientFactors = GradientFactors {
+        low: 1.0,
+        high: 1.0,
+    };
+
+    /// A widely used moderate setting, 40/85.
+    pub const MODERATE: GradientFactors = GradientFactors {
+        low: 0.40,
+        high: 0.85,
+    };
+
+    /// A conservative setting, 30/70.
+    pub const CONSERVATIVE: GradientFactors = GradientFactors {
+        low: 0.30,
+        high: 0.70,
+    };
+
+    /// Build a pair from two fractions in `0.0..=1.0`.
+    ///
+    /// Values outside that range are clamped rather than rejected, so this
+    /// cannot fail and cannot panic. `low` is *not* forced to be below `high`:
+    /// some divers deliberately run them equal, and a fixed fraction of the
+    /// M-value is a legitimate configuration.
+    #[inline]
+    pub fn new(low: f64, high: f64) -> Self {
+        GradientFactors {
+            low: clamp(low, 0.0, 1.0),
+            high: clamp(high, 0.0, 1.0),
+        }
+    }
+
+    /// GF Low, applied at the first stop.
+    #[inline]
+    pub const fn low(&self) -> f64 {
+        self.low
+    }
+
+    /// GF High, applied at the surface.
+    #[inline]
+    pub const fn high(&self) -> f64 {
+        self.high
+    }
+
+    /// The gradient factor in force at `pressure`, interpolated linearly
+    /// between the first stop and the surface.
+    ///
+    /// Above the first stop (deeper than it) this returns `low`; at or shallower
+    /// than the surface it returns `high`.
+    pub fn at(&self, pressure: Bar, first_stop: Bar, surface: Bar) -> f64 {
+        let span = (first_stop - surface).get();
+        if !crate::math::is_positive(span) {
+            // No deco obligation was ever established, so there is no deep end
+            // to interpolate from. GF High governs the whole ascent.
+            return self.high;
+        }
+        let fraction = clamp((first_stop - pressure).get() / span, 0.0, 1.0);
+        self.low + (self.high - self.low) * fraction
+    }
+}
+
+impl Default for GradientFactors {
+    /// 40/85, a common middle-of-the-road setting.
+    fn default() -> Self {
+        GradientFactors::MODERATE
+    }
+}
