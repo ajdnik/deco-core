@@ -118,13 +118,19 @@ implementation, Subsurface included. This crate ships the published value,
 because agreeing with the schedules real computers produce matters more here
 than agreeing with the regression.
 
-**MOD uses a flat 1 bar.** Maximum operating depth is conventionally reckoned
-against 1 bar rather than the true atmospheric pressure of the site. At a real
-sea-level 1.01325 bar, oxygen at 6 m works out to 1.613 bar and would be
-rejected by a hair, pushing the last stop to 3 m and adding minutes to every
-technical dive. Gas *selection* therefore uses the convention; the CNS and OTU
-clocks are charged against true ambient pressure, which is the right answer for
-a physiological limit.
+**MOD uses a flat 1 bar, plus a tolerance.** Maximum operating depth is
+conventionally reckoned against 1 bar rather than the true atmospheric pressure
+of the site. That alone is not enough to make the numbers divers actually use
+come out: it lands oxygen on exactly 6 m only if the water model is also the
+conventional 10 m per bar. Feed it a physically derived seawater density and
+oxygen's MOD is 5.94 m, which is correct and pushes the last stop to 3 m.
+`AscentConfig::gas_switch_tolerance` closes that last 1%, defaulting to 10% of
+a stop increment. Subsurface needs the same allowance and applies it as a
+rounding rule.
+
+The CNS and OTU clocks are charged against true ambient pressure throughout,
+with no convention and no tolerance, because those are physiological limits
+rather than planning conventions.
 
 **ZH-L16B is not included.** It exists for generating printed tables, where
 rounding supplies its own conservatism, and it is not the set Bühlmann intended
@@ -133,17 +139,52 @@ between published sources.
 
 ## Validation
 
-The test suite reproduces figures published in
-[Algorithms of SCUBA Diving](https://rokajdnik.com/algorithms-of-scuba-diving/),
-which were computed independently from a separate implementation. Coefficient
-tables are cross-checked against Subsurface and against the closed-form
-regression where one applies.
+Two independent references, both encoded as tests.
 
-Where this crate deliberately diverges from that article, the tests say so and
-explain why. The largest case: the article's planner charged ascent legs with
-Haldane's equation at the shallower depth, which understates loading during the
-ascent. This crate uses Schreiner across the leg, so its schedules come out
-roughly 10–15% longer.
+### Against Subsurface
+
+[Subsurface](https://github.com/subsurface/subsurface) is the most widely used
+open-source dive planner and its Bühlmann implementation has far more
+real-world exposure than this one. `tests/subsurface_parity.rs` compares against
+the expectations Subsurface asserts in its own `tests/testplan.cpp`, with its
+environment model matched exactly: salinity 10300 (9.897 m per bar, not the
+conventional 10.0) and an integer 1013 mbar surface pressure.
+
+Its `testMetric` profile — 79 m for a 30 minute bottom phase on 15/45 trimix
+with EAN36 and oxygen, GF 100/100, ZH-L16C — asserts a 109 minute runtime:
+
+| | runtime |
+|---|---|
+| Subsurface `testMetric` | 109 min |
+| deco-core, same setup | 109.6 min |
+
+Gas switch depths (33 m to EAN36, 6 m to oxygen), the recreational NDL
+boundaries, and both coefficient tables match as well.
+
+Building this comparison found two real bugs:
+
+- The planner surfaced through a live ceiling whenever `last_stop` was deeper
+  than `stop_interval`. It waited only until the ceiling cleared the *next*
+  increment, but from the last stop the next move is the surface, so the whole
+  remaining obligation has to be discharged there. It was cutting 17 minutes
+  off the runtime.
+- Gas selection needed a switch tolerance. With a physically derived seawater
+  density, oxygen's MOD is 5.94 m, so an exact comparison rejects it at the 6 m
+  stop and pushes the last stop to 3 m. Subsurface hits the identical problem
+  and solves it with a rounding fudge, commented in `core/dive.cpp` as *"we give
+  a bit of fudge to all to switch to o2 at 6m"*. `AscentConfig::gas_switch_tolerance`
+  is the same allowance made explicit.
+
+### Against the article
+
+`tests/parity.rs` reproduces figures published in
+[Algorithms of SCUBA Diving](https://rokajdnik.com/algorithms-of-scuba-diving/),
+computed independently from a separate implementation: tissue loading, ceilings,
+NDLs, MODs, OTU, CNS, trimix, gradient factors and rebreather loop gas.
+
+Coefficient tables are additionally cross-checked against the closed-form
+regression, which pins the two places the published tables deliberately depart
+from it.
 
 ```sh
 cargo test

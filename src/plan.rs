@@ -85,6 +85,13 @@ pub struct AscentConfig {
     /// Shallowest stop the planner will schedule. Usually equal to
     /// `stop_interval`, but some divers prefer a 6 m last stop.
     pub last_stop: Meters,
+    /// How far past its maximum operating depth a gas may still be selected.
+    ///
+    /// Defaults to 10% of a stop increment, which is what keeps oxygen usable
+    /// at the 6 m stop when the environment uses a physically derived seawater
+    /// density rather than the conventional 10 m per bar. Subsurface applies
+    /// the same allowance as a rounding rule on the switch depth.
+    pub gas_switch_tolerance: Meters,
 }
 
 impl Default for AscentConfig {
@@ -94,6 +101,7 @@ impl Default for AscentConfig {
             ascent_rate: 10.0,
             max_ppo2: MAX_PPO2_DECO,
             last_stop: Meters::new(3.0),
+            gas_switch_tolerance: Meters::new(0.3),
         }
     }
 }
@@ -166,7 +174,7 @@ pub fn plan_ascent(
         }
 
         // Travel on the best gas that is breathable at the depth being left.
-        let travel_gas = best_gas_for_depth(gases, depth, config.max_ppo2, &env)
+        let travel_gas = best_gas_for_depth(gases, depth, config.max_ppo2, config.gas_switch_tolerance, &env)
             .ok_or(PlanError::NoBreathableGas)?;
         let leg = Minutes::new((depth.get() - target.get()) / rate);
         probe.record_transit(depth, target, leg, travel_gas);
@@ -178,11 +186,22 @@ pub fn plan_ascent(
         }
 
         // At the stop, switch to the richest gas this depth allows.
-        let stop_gas = best_gas_for_depth(gases, depth, config.max_ppo2, &env)
+        let stop_gas = best_gas_for_depth(gases, depth, config.max_ppo2, config.gas_switch_tolerance, &env)
             .ok_or(PlanError::NoBreathableGas)?;
 
+        // Where the diver goes when this stop clears. One increment up
+        // normally, but from the last stop the next move is the surface, so
+        // the whole remaining obligation has to be discharged here. Getting
+        // this wrong for a `last_stop` deeper than `stop_interval` means
+        // surfacing through a live ceiling.
+        let next_up = if depth.get() <= config.last_stop.get() {
+            0.0
+        } else {
+            depth.get() - config.stop_interval.get()
+        };
+
         let mut minutes = 0u32;
-        while next_stop_depth(probe.ceiling(), config.stop_interval).get() >= depth.get() {
+        while probe.ceiling().get() > next_up {
             if minutes >= MAX_STOP_MINUTES {
                 return Err(PlanError::StopTooLong);
             }
@@ -205,7 +224,7 @@ pub fn plan_ascent(
     // Final leg to the surface, if the loop stopped short of it.
     if depth.get() > 0.0 {
         let gas =
-            best_gas_for_depth(gases, depth, config.max_ppo2, &env).ok_or(PlanError::NoBreathableGas)?;
+            best_gas_for_depth(gases, depth, config.max_ppo2, config.gas_switch_tolerance, &env).ok_or(PlanError::NoBreathableGas)?;
         let leg = Minutes::new(depth.get() / rate);
         probe.record_transit(depth, Meters::ZERO, leg, gas);
         travel_time += leg.get();

@@ -120,8 +120,13 @@ impl Gas {
     /// MOD is conventionally reckoned against a flat 1 bar surface pressure
     /// rather than the true atmospheric pressure of the dive site, which is why
     /// this takes no [`Environment`]. Every agency's published table bakes that
-    /// convention in, and it is what makes pure oxygen come out at exactly 6 m
-    /// for a 1.6 bar limit instead of 5.9 m.
+    /// convention in.
+    ///
+    /// It only gets you exactly 6 m for oxygen at 1.6 bar if `meters_per_bar`
+    /// is also the conventional 10.0. Pass a physically derived seawater
+    /// density and the answer is 5.94 m, which is correct and inconvenient in
+    /// equal measure. See the `tolerance` argument to
+    /// [`Gas::is_breathable_at`] for how gas selection copes.
     ///
     /// Returns `None` for a mix with no oxygen in it.
     pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: f64) -> Option<Meters> {
@@ -134,22 +139,30 @@ impl Gas {
 
     /// Whether this mix may be used at `depth` under a `max_ppo2` limit.
     ///
-    /// Judged against [`Gas::max_operating_depth`], which means the same flat
-    /// 1 bar convention, not the true ambient pressure of the site. That is
-    /// deliberate and it matters: at a real sea level surface pressure of
-    /// 1.01325 bar, oxygen at 6 m works out to 1.613 bar and would be rejected
-    /// by a hair, putting the last stop at 3 m and adding minutes of
-    /// decompression to every technical dive. Every agency's tables use the
-    /// convention, so gas selection here does too.
+    /// Judged against [`Gas::max_operating_depth`], so against the flat 1 bar
+    /// convention rather than the true ambient pressure of the site. For the
+    /// *actual* oxygen partial pressure a diver is exposed to, which is what
+    /// the CNS and OTU clocks are charged against, use [`Gas::ppo2`] with a
+    /// real ambient pressure.
     ///
-    /// For the *actual* oxygen partial pressure a diver is exposed to, which is
-    /// what the CNS and OTU clocks are charged against, use [`Gas::ppo2`] with
-    /// a real ambient pressure.
-    pub fn is_breathable_at(self, depth: Meters, max_ppo2: Bar, meters_per_bar: f64) -> bool {
+    /// `tolerance` permits a switch a little past the computed limit. It is
+    /// not sloppiness, it is how the 6 m oxygen stop survives contact with
+    /// reality: with a physically derived seawater density oxygen's MOD lands
+    /// at 5.94 m, so an exact comparison pushes the last stop to 3 m and adds
+    /// a great deal of decompression. Subsurface solves the same problem by
+    /// rounding switch depths up from 0.9 of a stop increment. Pass
+    /// [`Meters::ZERO`] for a strict comparison.
+    pub fn is_breathable_at(
+        self,
+        depth: Meters,
+        max_ppo2: Bar,
+        meters_per_bar: f64,
+        tolerance: Meters,
+    ) -> bool {
         match self.max_operating_depth(max_ppo2, meters_per_bar) {
-            // Tolerance covers the float representation of limits that are
-            // exact in decimal, such as oxygen landing on exactly 6 m.
-            Some(mod_depth) => depth.get() <= mod_depth.get() + 1e-9,
+            // The 1e-9 additionally covers float representation of limits that
+            // are exact in decimal.
+            Some(mod_depth) => depth.get() <= mod_depth.get() + tolerance.get() + 1e-9,
             // No oxygen at all, so no oxygen toxicity limit. Such a mix is
             // hypoxic and unbreathable for other reasons this crate does not
             // model.
@@ -180,12 +193,13 @@ pub fn best_gas_for_depth(
     gases: &[Gas],
     depth: Meters,
     max_ppo2: Bar,
+    tolerance: Meters,
     env: &Environment,
 ) -> Option<Gas> {
     let mpb = env.meters_per_bar();
     let mut best: Option<Gas> = None;
     for &gas in gases {
-        if !gas.is_breathable_at(depth, max_ppo2, mpb) {
+        if !gas.is_breathable_at(depth, max_ppo2, mpb, tolerance) {
             continue;
         }
         match best {

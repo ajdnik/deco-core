@@ -330,7 +330,7 @@ fn best_gas_search_reproduces_the_standard_switch_depths() {
     let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 
     let pick = |depth: f64| {
-        best_gas_for_depth(&gases, Meters::new(depth), MAX_PPO2_DECO, &env)
+        best_gas_for_depth(&gases, Meters::new(depth), MAX_PPO2_DECO, Meters::ZERO, &env)
             .unwrap()
             .o2()
     };
