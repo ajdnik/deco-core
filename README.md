@@ -39,8 +39,8 @@ Built to survive on a dive computer, not just in a test harness.
 | `no_std` | Always. `libm` supplies the transcendentals. Verified by building for `riscv32imac-unknown-none-elf`. |
 | No allocation | No `alloc` dependency. The planner writes into a slice you own. |
 | No `unsafe` | `#![forbid(unsafe_code)]`. |
-| Panic-free paths | Checked accessors, guarded denominators, NaN routed to a defined branch rather than propagating. `clippy::indexing_slicing` is on. |
-| Restartable | `Tissues` and `OxygenExposure` are `Copy` plain data. Save to NVRAM, restore after a power cut. |
+| Panic-free paths | Checked accessors and explicit validation errors. `clippy::indexing_slicing` is on. |
+| Restartable | `ModelSnapshot` preserves tissues, oxygen clocks, settings and the gradient reference. |
 | Planning is pure | `plan_ascent` takes `&DecoModel` and works on a copy, so a planner cannot corrupt the state the diver is relying on. |
 
 ## Usage
@@ -59,10 +59,10 @@ use deco_core::{
 let mut model = DecoModel::new(
     Environment::SEA_LEVEL_SALT,
     Variant::C,
-    GradientFactors::new(0.40, 0.85),
+    GradientFactors::new(0.40, 0.85).unwrap(),
 );
 
-model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR).unwrap();
 assert!(model.in_decompression());
 
 let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
@@ -195,3 +195,52 @@ cargo build --target riscv32imac-unknown-none-elf --release   # no_std proof
 ## License
 
 MIT
+
+## Migrating to checked APIs
+
+Domain constructors now return `Result`. Gradient factors use fractions, such as
+`GradientFactors::new(0.40, 0.85)?`; percentage inputs are rejected. Model recording,
+surface intervals, tissue updates, oxygen accumulation and rebreather queries also
+return `Result`. Propagate errors with `?`: failed updates leave state unchanged.
+Unit wrappers remain unrestricted quantities; operations validate their domains.
+
+```rust
+# use deco_core::*;
+# fn example() -> Result<(), Error> {
+let environment = Environment::new(Bar::STANDARD_ATMOSPHERE, 10.0)?;
+let mut model = DecoModel::new(environment, Variant::C, GradientFactors::new(0.4, 0.85)?);
+model.record(Meters::new(30.0), Minutes::new(20.0), Gas::AIR)?;
+let saved = model.snapshot(); // Serialize this complete value when serde is enabled.
+let restored = DecoModel::restore(saved)?;
+assert_eq!(model, restored);
+# Ok(())
+# }
+```
+
+`from_parts` has been replaced by versioned `snapshot`/`restore`. Partial legacy
+state lacks the gradient reference and cannot promise identical continuation.
+Deserialization validates domain values, and restoration validates snapshot metadata.
+Corrupted tissue tensions are rejected rather than replaced with zero.
+
+`no_decompression_limit` returns `Result<Ndl, Error>`: match `Limit`,
+`AlreadyInDecompression`, or `BeyondHorizon`. The latter is not unlimited time.
+Compartment queries return `Option` for out-of-range indices. `Gas::new_unchecked`
+is no longer public; use `Gas::new` or predefined constants.
+
+`is_breathable_at` and `best_gas_for_depth` are now `is_within_mod` and
+`richest_gas_within_mod`. These check an upper MOD convention, not minimum oxygen
+pressure or physiological breathability. The corresponding planner error is
+`NoGasWithinMod`.
+
+Validate editable `AscentConfig` values with `config.validate()?`; the planner
+also validates them automatically. `max_iterations` defaults to 10000 and bounds
+outer iterations plus one-minute holds. Budget exhaustion and the 600-minute
+per-stop cap are computational failures, not physiological conclusions.
+
+On successful planning, `summary.stops(&buffer)` gives the written prefix (or
+`None` for an undersized buffer). On any error, discard buffer contents; they may
+contain only part of a schedule. Planning never changes the input model.
+
+To retain Rust 1.70 compatibility, gas fraction calculations, coefficient-table
+accessors and seconds conversions are ordinary functions rather than `const fn`.
+The lockfile pins compatible procedural-macro dependencies for CI.

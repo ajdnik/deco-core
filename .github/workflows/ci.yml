@@ -1,0 +1,30 @@
+name: Rust
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        features: ['', 'std', 'serde', 'std,serde']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: cargo test --locked --features '${{ matrix.features }}'
+      - run: cargo clippy --locked --all-targets --features '${{ matrix.features }}' -- -D warnings
+  compatibility:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.70.0
+        with:
+          targets: riscv32imac-unknown-none-elf
+      - run: cargo check --locked --all-features
+      - run: cargo build --locked --target riscv32imac-unknown-none-elf --release
+  format:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - run: cargo fmt --check

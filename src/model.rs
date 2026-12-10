@@ -22,13 +22,43 @@ const CEILING_ITERATIONS: u32 = 30;
 /// Longest bottom time the no-decompression search will consider.
 const NDL_SEARCH_CEILING_MINUTES: f64 = 360.0;
 
+/// Outcome of a bounded no-decompression search.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Ndl {
+    /// A decompression obligation already exists.
+    AlreadyInDecompression,
+    /// Calculated limit within the search horizon.
+    Limit(Minutes),
+    /// No limit found within this horizon; this is not unlimited time.
+    BeyondHorizon(Minutes),
+}
+/// Complete restart state. Restore with `DecoModel::restore`.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+pub struct ModelSnapshot {
+    /// Format version; currently 1.
+    pub version: u32,
+    /// All inert gas tensions.
+    pub tissues: Tissues,
+    /// Oxygen clocks.
+    pub oxygen: OxygenExposure,
+    /// Site settings.
+    pub environment: Environment,
+    /// Coefficient table selection.
+    pub variant: Variant,
+    /// Gradient factors.
+    pub gradient_factors: GradientFactors,
+    /// Deep reference retained across the ascent.
+    pub gradient_reference: Option<Bar>,
+}
+
 /// A diver, their tissue loading, their oxygen exposure, and the settings the
 /// model is running under.
 ///
 /// # Persisting across a power cycle
 ///
-/// [`DecoModel::tissues`] and [`DecoModel::oxygen`] are plain `Copy` data.
-/// Save them, and rebuild with [`DecoModel::from_parts`].
+/// Save [`DecoModel::snapshot`] and resume with [`DecoModel::restore`].
+/// This retains the gradient reference as well as tissue and oxygen loading.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DecoModel {
     tissues: Tissues,
@@ -49,7 +79,7 @@ impl DecoModel {
         gradient_factors: GradientFactors,
     ) -> Self {
         DecoModel {
-            tissues: Tissues::equilibrated(environment.surface_pressure(), Gas::AIR),
+            tissues: Tissues::equilibrated_internal(environment.surface_pressure(), Gas::AIR),
             oxygen: OxygenExposure::new(),
             environment,
             variant,
@@ -58,22 +88,54 @@ impl DecoModel {
         }
     }
 
-    /// Rebuild from saved state.
-    pub fn from_parts(
-        tissues: Tissues,
-        oxygen: OxygenExposure,
-        environment: Environment,
-        variant: Variant,
-        gradient_factors: GradientFactors,
-    ) -> Self {
-        DecoModel {
-            tissues,
-            oxygen,
-            environment,
-            variant,
-            gradient_factors,
-            gradient_reference: None,
+    /// Capture all state required to resume exactly.
+    pub fn snapshot(&self) -> ModelSnapshot {
+        ModelSnapshot {
+            version: 1,
+            tissues: self.tissues,
+            oxygen: self.oxygen,
+            environment: self.environment,
+            variant: self.variant,
+            gradient_factors: self.gradient_factors,
+            gradient_reference: self.gradient_reference,
         }
+    }
+    /// Restore a complete, validated snapshot.
+    pub fn restore(state: ModelSnapshot) -> Result<Self, crate::Error> {
+        if state.version != 1 {
+            return Err(crate::Error::UnsupportedVersion);
+        }
+        if let Some(p) = state.gradient_reference {
+            crate::error::positive(p.get(), "gradient reference")?;
+            if p < state.environment.surface_pressure() {
+                return Err(crate::Error::InvalidInput("gradient reference"));
+            }
+        }
+        let model = Self {
+            tissues: state.tissues,
+            oxygen: state.oxygen,
+            environment: state.environment,
+            variant: state.variant,
+            gradient_factors: state.gradient_factors,
+            gradient_reference: state.gradient_reference,
+        };
+        model.validate()?;
+        Ok(model)
+    }
+
+    pub(crate) fn validate(&self) -> Result<(), crate::Error> {
+        self.tissues
+            .validate()
+            .map_err(|_| crate::Error::NumericalFailure)?;
+        self.oxygen
+            .validate()
+            .map_err(|_| crate::Error::NumericalFailure)?;
+        if !self.ceiling_pressure().is_finite()
+            || self.gradient_reference.is_some_and(|p| !p.is_finite())
+        {
+            return Err(crate::Error::NumericalFailure);
+        }
+        Ok(())
     }
 
     /// Current tissue loading.
@@ -125,11 +187,31 @@ impl DecoModel {
     /// Spend `duration` at a fixed depth breathing `gas`.
     ///
     /// This is the call a dive computer makes every sample tick.
-    pub fn record(&mut self, depth: Meters, duration: Minutes, gas: Gas) {
+    pub fn record(
+        &mut self,
+        depth: Meters,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<(), crate::Error> {
+        crate::error::nonnegative(depth.get(), "depth")?;
+        crate::error::nonnegative(duration.get(), "duration")?;
+        if duration.get() == 0.0 {
+            return Ok(());
+        }
+        crate::error::positive(self.environment.ambient_at(depth).get(), "ambient pressure")?;
+        let mut next = *self;
+        next.record_unchecked(depth, duration, gas);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn record_unchecked(&mut self, depth: Meters, duration: Minutes, gas: Gas) {
         let ambient = self.environment.ambient_at(depth);
         self.tissues
-            .constant_depth(ambient, gas, duration, self.variant);
-        self.oxygen.accumulate(gas.ppo2(ambient), duration);
+            .constant_depth_unchecked(ambient, gas, duration, self.variant);
+        self.oxygen
+            .accumulate_unchecked(gas.ppo2(ambient), duration);
         self.refresh_gradient_reference();
     }
 
@@ -139,22 +221,66 @@ impl DecoModel {
     /// pressure the diver was actually at throughout rather than at either
     /// endpoint. Planners want this; a real-time computer sampling every second
     /// can get away with [`DecoModel::record`].
-    pub fn record_transit(&mut self, from: Meters, to: Meters, duration: Minutes, gas: Gas) {
+    pub fn record_transit(
+        &mut self,
+        from: Meters,
+        to: Meters,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<(), crate::Error> {
+        crate::error::nonnegative(from.get(), "from depth")?;
+        crate::error::nonnegative(to.get(), "to depth")?;
+        crate::error::nonnegative(duration.get(), "duration")?;
+        if duration.get() == 0.0 {
+            return if from == to {
+                Ok(())
+            } else {
+                Err(crate::Error::InvalidInput("zero-duration movement"))
+            };
+        }
+        crate::error::positive(self.environment.ambient_at(from).get(), "starting pressure")?;
+        crate::error::positive(self.environment.ambient_at(to).get(), "ending pressure")?;
+        let mut next = *self;
+        next.record_transit_unchecked(from, to, duration, gas);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn record_transit_unchecked(
+        &mut self,
+        from: Meters,
+        to: Meters,
+        duration: Minutes,
+        gas: Gas,
+    ) {
         let from_p = self.environment.ambient_at(from);
         let to_p = self.environment.ambient_at(to);
         self.tissues
-            .transit(from_p, to_p, gas, duration, self.variant);
+            .transit_unchecked(from_p, to_p, gas, duration, self.variant);
         // Charge oxygen at the mean pressure across the leg.
-        let mean = Bar::new((from_p.get() + to_p.get()) / 2.0);
-        self.oxygen.accumulate(gas.ppo2(mean), duration);
+        let mean = Bar::new(from_p.get() / 2.0 + to_p.get() / 2.0);
+        self.oxygen.accumulate_unchecked(gas.ppo2(mean), duration);
         self.refresh_gradient_reference();
     }
 
     /// A surface interval, breathing air.
     #[inline]
-    pub fn surface_interval(&mut self, duration: Minutes) {
-        self.record(Meters::ZERO, duration, Gas::AIR);
-        self.oxygen.decay_cns(duration);
+    pub fn surface_interval(&mut self, duration: Minutes) -> Result<(), crate::Error> {
+        crate::error::nonnegative(duration.get(), "duration")?;
+        if duration.get() == 0.0 {
+            return Ok(());
+        }
+        let mut next = *self;
+        next.surface_interval_unchecked(duration);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn surface_interval_unchecked(&mut self, duration: Minutes) {
+        self.record_unchecked(Meters::ZERO, duration, Gas::AIR);
+        self.oxygen.decay_cns_unchecked(duration);
         self.reset_gradient_reference();
     }
 
@@ -200,21 +326,22 @@ impl DecoModel {
     /// How much longer the diver may stay at `depth` on `gas` before owing a
     /// decompression stop.
     ///
-    /// `None` means they already owe one. Times are searched up to six hours;
-    /// a profile with no limit inside that window returns six hours.
-    pub fn no_decompression_limit(&self, depth: Meters, gas: Gas) -> Option<Minutes> {
+    /// Searches up to six hours. The result distinguishes existing obligations,
+    /// calculated limits, and reaching the search horizon without finding a limit.
+    pub fn no_decompression_limit(&self, depth: Meters, gas: Gas) -> Result<Ndl, crate::Error> {
+        crate::error::nonnegative(depth.get(), "depth")?;
         if self.in_decompression() {
-            return None;
+            return Ok(Ndl::AlreadyInDecompression);
         }
 
-        let owes_after = |minutes: f64| -> bool {
+        let owes_after = |minutes: f64| -> Result<bool, crate::Error> {
             let mut probe = *self;
-            probe.record(depth, Minutes::new(minutes), gas);
-            probe.in_decompression()
+            probe.record(depth, Minutes::new(minutes), gas)?;
+            Ok(probe.in_decompression())
         };
 
-        if !owes_after(NDL_SEARCH_CEILING_MINUTES) {
-            return Some(Minutes::new(NDL_SEARCH_CEILING_MINUTES));
+        if !owes_after(NDL_SEARCH_CEILING_MINUTES)? {
+            return Ok(Ndl::BeyondHorizon(Minutes::new(NDL_SEARCH_CEILING_MINUTES)));
         }
 
         // Ceiling grows monotonically with bottom time at a fixed depth, so a
@@ -222,13 +349,13 @@ impl DecoModel {
         let (mut lo, mut hi) = (0.0, NDL_SEARCH_CEILING_MINUTES);
         for _ in 0..CEILING_ITERATIONS {
             let mid = (lo + hi) / 2.0;
-            if owes_after(mid) {
+            if owes_after(mid)? {
                 hi = mid;
             } else {
                 lo = mid;
             }
         }
-        Some(Minutes::new(lo))
+        Ok(Ndl::Limit(Minutes::new(lo)))
     }
 
     /// Whether the diver may ascend to `altitude` without exceeding their
@@ -262,18 +389,19 @@ impl DecoModel {
     /// The most inert gas a compartment may hold at `pressure`, after gradient
     /// factors.
     fn allowed_tension(&self, i: usize, pressure: Bar, reference: Bar) -> f64 {
-        let gf = self.gradient_factors.at(
-            pressure,
-            reference,
-            self.environment.surface_pressure(),
-        );
-        let m = self.tissues.m_value(i, pressure, self.variant).get();
+        let gf = self
+            .gradient_factors
+            .at(pressure, reference, self.environment.surface_pressure());
+        let m = self
+            .tissues
+            .m_value_internal(i, pressure, self.variant)
+            .get();
         pressure.get() + gf * (m - pressure.get())
     }
 
     /// Lowest pressure at which one compartment is within its allowance.
     fn compartment_ceiling(&self, i: usize, reference: Bar) -> Bar {
-        let tension = self.tissues.tension(i);
+        let tension = self.tissues.tension_internal(i);
         // A compartment never needs more pressure than the gas it is holding.
         let (mut lo, mut hi) = (0.0_f64, tension);
         for _ in 0..CEILING_ITERATIONS {
@@ -299,8 +427,8 @@ impl DecoModel {
         let mut deepest = surface;
 
         for i in 0..COMPARTMENTS {
-            let a = self.tissues.blended_a(i, self.variant);
-            let b = self.tissues.blended_b(i, self.variant);
+            let a = self.tissues.blended_a_internal(i, self.variant);
+            let b = self.tissues.blended_b_internal(i, self.variant);
             if b <= 0.0 {
                 continue;
             }
@@ -310,7 +438,7 @@ impl DecoModel {
             if denominator.abs() < f64::EPSILON {
                 continue;
             }
-            let p = (self.tissues.tension(i) - gf_low * a) / denominator;
+            let p = (self.tissues.tension_internal(i) - gf_low * a) / denominator;
             if p > deepest {
                 deepest = p;
             }

@@ -9,9 +9,9 @@
 //! because that is the configuration the article's worked examples used.
 
 use deco_core::{
-    atmospheric_pressure, best_gas_for_depth, plan_ascent, AscentConfig, Bar, DecoModel,
-    Environment, Gas, GradientFactors, Meters, Minutes, Rebreather, Stop, Variant,
-    MAX_PPO2_DECO, MAX_PPO2_WORKING,
+    atmospheric_pressure, plan_ascent, richest_gas_within_mod, AscentConfig, Bar, DecoModel,
+    Environment, Gas, GradientFactors, Meters, Minutes, Rebreather, Stop, Variant, MAX_PPO2_DECO,
+    MAX_PPO2_WORKING,
 };
 
 /// Assert two floats agree to `tol`.
@@ -77,14 +77,16 @@ fn helium_a_tracks_the_closed_form_only_to_compartment_eight() {
 fn surface_equilibrium_is_three_quarters_of_a_bar() {
     let model = raw_model();
     // 0.79 * (1.01325 - 0.0627)
-    close(model.tissues().tension(0), 0.7509, 1e-3);
-    close(model.tissues().tension(15), 0.7509, 1e-3);
+    close(model.tissues().tension(0).unwrap(), 0.7509, 1e-3);
+    close(model.tissues().tension(15).unwrap(), 0.7509, 1e-3);
 }
 
 #[test]
 fn thirty_metres_for_thirty_minutes_gives_a_2_94_metre_ceiling() {
     let mut model = raw_model();
-    model.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    model
+        .record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
     close(model.raw_ceiling().get(), 2.94, 0.02);
 }
 
@@ -92,7 +94,9 @@ fn thirty_metres_for_thirty_minutes_gives_a_2_94_metre_ceiling() {
 fn ceiling_grows_with_bottom_time() {
     for (minutes, expected) in [(20.0, 0.95), (30.0, 2.94), (45.0, 4.77)] {
         let mut model = raw_model();
-        model.record(Meters::new(30.0), Minutes::new(minutes), Gas::AIR);
+        model
+            .record(Meters::new(30.0), Minutes::new(minutes), Gas::AIR)
+            .unwrap();
         close(model.raw_ceiling().get(), expected, 0.02);
     }
 }
@@ -105,6 +109,9 @@ fn no_decompression_limit_at_thirty_metres_is_about_sixteen_minutes() {
     let ndl = model
         .no_decompression_limit(Meters::new(30.0), Gas::AIR)
         .expect("not already in deco");
+    let deco_core::Ndl::Limit(ndl) = ndl else {
+        panic!("expected a limit")
+    };
     assert!(
         ndl.get() > 16.0 && ndl.get() < 17.0,
         "expected the crossing between 16 and 17 minutes, got {}",
@@ -115,14 +122,17 @@ fn no_decompression_limit_at_thirty_metres_is_about_sixteen_minutes() {
 #[test]
 fn fresh_water_loads_slightly_less_than_salt() {
     let mut salt = raw_model();
-    salt.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    salt.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     let mut fresh = DecoModel::new(
         Environment::SEA_LEVEL_FRESH,
         Variant::A,
         GradientFactors::RAW,
     );
-    fresh.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    fresh
+        .record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     close(salt.raw_ceiling().get(), 2.94, 0.02);
     close(fresh.raw_ceiling().get(), 2.72, 0.02);
@@ -132,14 +142,16 @@ fn fresh_water_loads_slightly_less_than_salt() {
 #[test]
 fn altitude_deepens_the_ceiling() {
     let mut sea = raw_model();
-    sea.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    sea.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     let mut lake = DecoModel::new(
-        Environment::fresh_at_altitude(Meters::new(2000.0)),
+        Environment::fresh_at_altitude(Meters::new(2000.0)).unwrap(),
         Variant::A,
         GradientFactors::RAW,
     );
-    lake.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    lake.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     close(lake.raw_ceiling().get(), 3.68, 0.03);
     assert!(lake.raw_ceiling().get() > sea.raw_ceiling().get());
@@ -148,22 +160,33 @@ fn altitude_deepens_the_ceiling() {
 #[test]
 fn barometric_formula_matches_published_values() {
     close(atmospheric_pressure(Meters::ZERO).get(), 1.01325, 1e-5);
-    close(atmospheric_pressure(Meters::new(2000.0)).get(), 0.7950, 1e-3);
+    close(
+        atmospheric_pressure(Meters::new(2000.0)).get(),
+        0.7950,
+        1e-3,
+    );
     // A typical airliner cabin.
-    close(atmospheric_pressure(Meters::new(2400.0)).get(), 0.7563, 1e-3);
+    close(
+        atmospheric_pressure(Meters::new(2400.0)).get(),
+        0.7563,
+        1e-3,
+    );
 }
 
 #[test]
 fn nitrox_loads_less_nitrogen_than_air() {
     let mut air = raw_model();
-    air.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    air.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     let mut ean32 = raw_model();
-    ean32.record(
-        Meters::new(30.0),
-        Minutes::new(30.0),
-        Gas::nitrox(0.32).unwrap(),
-    );
+    ean32
+        .record(
+            Meters::new(30.0),
+            Minutes::new(30.0),
+            Gas::nitrox(0.32).unwrap(),
+        )
+        .unwrap();
 
     close(air.raw_ceiling().get(), 2.94, 0.02);
     close(ean32.raw_ceiling().get(), 0.40, 0.05);
@@ -173,7 +196,10 @@ fn nitrox_loads_less_nitrogen_than_air() {
 fn maximum_operating_depths() {
     let mpb = deco_core::SALT_WATER_M_PER_BAR;
     close(
-        Gas::AIR.max_operating_depth(MAX_PPO2_WORKING, mpb).unwrap().get(),
+        Gas::AIR
+            .max_operating_depth(MAX_PPO2_WORKING, mpb)
+            .unwrap()
+            .get(),
         56.67,
         0.05,
     );
@@ -188,17 +214,24 @@ fn maximum_operating_depths() {
     );
     // The two numbers every technical diver knows by heart.
     close(
-        Gas::EAN50.max_operating_depth(MAX_PPO2_DECO, mpb).unwrap().get(),
+        Gas::EAN50
+            .max_operating_depth(MAX_PPO2_DECO, mpb)
+            .unwrap()
+            .get(),
         22.0,
         1e-6,
     );
     close(
-        Gas::OXYGEN.max_operating_depth(MAX_PPO2_DECO, mpb).unwrap().get(),
+        Gas::OXYGEN
+            .max_operating_depth(MAX_PPO2_DECO, mpb)
+            .unwrap()
+            .get(),
         6.0,
         1e-6,
     );
     // A mix with no oxygen has no MOD.
-    assert!(Gas::new_unchecked(0.0, 0.5)
+    assert!(Gas::new(0.0, 0.5)
+        .unwrap()
         .max_operating_depth(MAX_PPO2_DECO, mpb)
         .is_none());
 }
@@ -206,11 +239,13 @@ fn maximum_operating_depths() {
 #[test]
 fn otu_accumulates_at_the_published_rate() {
     let mut model = raw_model();
-    model.record(
-        Meters::new(30.0),
-        Minutes::new(60.0),
-        Gas::nitrox(0.32).unwrap(),
-    );
+    model
+        .record(
+            Meters::new(30.0),
+            Minutes::new(60.0),
+            Gas::nitrox(0.32).unwrap(),
+        )
+        .unwrap();
     close(model.oxygen().otu(), 87.2, 0.5);
 }
 
@@ -218,17 +253,23 @@ fn otu_accumulates_at_the_published_rate() {
 fn cns_clock_charges_against_the_noaa_table() {
     // Ten minutes at 1.6 bar is 10/45 of the single exposure limit.
     let mut exposure = deco_core::OxygenExposure::new();
-    exposure.accumulate(Bar::new(1.6), Minutes::new(10.0));
+    exposure
+        .accumulate(Bar::new(1.6), Minutes::new(10.0))
+        .unwrap();
     close(exposure.cns_percent(), 22.2, 0.2);
 
     // Ten minutes at 1.3 bar is 10/180.
     let mut exposure = deco_core::OxygenExposure::new();
-    exposure.accumulate(Bar::new(1.3), Minutes::new(10.0));
+    exposure
+        .accumulate(Bar::new(1.3), Minutes::new(10.0))
+        .unwrap();
     close(exposure.cns_percent(), 5.6, 0.2);
 
     // Nothing accumulates below 0.5 bar.
     let mut exposure = deco_core::OxygenExposure::new();
-    exposure.accumulate(Bar::new(0.4), Minutes::new(600.0));
+    exposure
+        .accumulate(Bar::new(0.4), Minutes::new(600.0))
+        .unwrap();
     close(exposure.cns_percent(), 0.0, 1e-12);
     close(exposure.otu(), 0.0, 1e-12);
 }
@@ -236,10 +277,12 @@ fn cns_clock_charges_against_the_noaa_table() {
 #[test]
 fn cns_decays_on_the_surface() {
     let mut exposure = deco_core::OxygenExposure::new();
-    exposure.accumulate(Bar::new(1.6), Minutes::new(45.0));
+    exposure
+        .accumulate(Bar::new(1.6), Minutes::new(45.0))
+        .unwrap();
     close(exposure.cns_percent(), 100.0, 0.5);
     // One 90 minute half-time.
-    exposure.decay_cns(Minutes::new(90.0));
+    exposure.decay_cns(Minutes::new(90.0)).unwrap();
     close(exposure.cns_percent(), 50.0, 0.5);
 }
 
@@ -249,21 +292,26 @@ fn helium_owes_more_decompression_than_air() {
     // and still come out with a deeper ceiling, because helium loads the fast
     // compartments quicker and its b coefficients are unforgiving.
     let mut air = raw_model();
-    air.record(Meters::new(45.0), Minutes::new(20.0), Gas::AIR);
+    air.record(Meters::new(45.0), Minutes::new(20.0), Gas::AIR)
+        .unwrap();
 
     let mut tx2135 = raw_model();
-    tx2135.record(
-        Meters::new(45.0),
-        Minutes::new(20.0),
-        Gas::trimix(0.21, 0.35).unwrap(),
-    );
+    tx2135
+        .record(
+            Meters::new(45.0),
+            Minutes::new(20.0),
+            Gas::trimix(0.21, 0.35).unwrap(),
+        )
+        .unwrap();
 
     let mut tx1847 = raw_model();
-    tx1847.record(
-        Meters::new(45.0),
-        Minutes::new(20.0),
-        Gas::trimix(0.18, 0.47).unwrap(),
-    );
+    tx1847
+        .record(
+            Meters::new(45.0),
+            Minutes::new(20.0),
+            Gas::trimix(0.18, 0.47).unwrap(),
+        )
+        .unwrap();
 
     close(air.raw_ceiling().get(), 7.31, 0.05);
     close(tx2135.raw_ceiling().get(), 8.01, 0.05);
@@ -274,7 +322,8 @@ fn helium_owes_more_decompression_than_air() {
 #[test]
 fn gradient_factors_push_the_first_stop_deeper() {
     let mut raw = raw_model();
-    raw.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+    raw.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
     close(raw.raw_ceiling().get(), 6.47, 0.05);
     // At 100/100 the gradient factor ceiling is the raw ceiling.
     close(raw.ceiling().get(), 6.47, 0.05);
@@ -284,7 +333,9 @@ fn gradient_factors_push_the_first_stop_deeper() {
         Variant::A,
         GradientFactors::CONSERVATIVE,
     );
-    conservative.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+    conservative
+        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
     close(conservative.raw_ceiling().get(), 6.47, 0.05);
     close(conservative.ceiling().get(), 17.86, 0.10);
 }
@@ -295,25 +346,31 @@ fn variant_c_is_more_conservative_than_variant_a() {
     // a middle compartment actually controls. A short deep dive is controlled
     // by compartment 2, where A and C share coefficients and agree exactly.
     let mut short = raw_model();
-    short.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+    short
+        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
     let mut short_c = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
         GradientFactors::RAW,
     );
-    short_c.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+    short_c
+        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
     close(short.raw_ceiling().get(), short_c.raw_ceiling().get(), 1e-9);
 
     for (depth, minutes) in [(30.0, 60.0), (40.0, 60.0), (20.0, 180.0)] {
         let mut a = raw_model();
-        a.record(Meters::new(depth), Minutes::new(minutes), Gas::AIR);
+        a.record(Meters::new(depth), Minutes::new(minutes), Gas::AIR)
+            .unwrap();
 
         let mut c = DecoModel::new(
             Environment::SEA_LEVEL_SALT,
             Variant::C,
             GradientFactors::RAW,
         );
-        c.record(Meters::new(depth), Minutes::new(minutes), Gas::AIR);
+        c.record(Meters::new(depth), Minutes::new(minutes), Gas::AIR)
+            .unwrap();
 
         assert!(
             c.raw_ceiling().get() > a.raw_ceiling().get(),
@@ -330,9 +387,15 @@ fn best_gas_search_reproduces_the_standard_switch_depths() {
     let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 
     let pick = |depth: f64| {
-        best_gas_for_depth(&gases, Meters::new(depth), MAX_PPO2_DECO, Meters::ZERO, &env)
-            .unwrap()
-            .o2()
+        richest_gas_within_mod(
+            &gases,
+            Meters::new(depth),
+            MAX_PPO2_DECO,
+            Meters::ZERO,
+            &env,
+        )
+        .unwrap()
+        .o2()
     };
 
     // Air until EAN50 comes under 1.6 bar at 22 m, so 21 m is the first legal
@@ -363,7 +426,13 @@ fn schedule_is_more_conservative_than_the_articles_haldane_travel_legs() {
         (GradientFactors::RAW, &[(6.0, 5.0), (3.0, 9.0)], 14.0),
         (
             GradientFactors::MODERATE,
-            &[(15.0, 1.0), (12.0, 3.0), (9.0, 3.0), (6.0, 6.0), (3.0, 11.0)],
+            &[
+                (15.0, 1.0),
+                (12.0, 3.0),
+                (9.0, 3.0),
+                (6.0, 6.0),
+                (3.0, 11.0),
+            ],
             24.0,
         ),
         (
@@ -382,7 +451,9 @@ fn schedule_is_more_conservative_than_the_articles_haldane_travel_legs() {
 
     for (gf, stops_expected, total) in expected {
         let mut model = DecoModel::new(Environment::SEA_LEVEL_SALT, Variant::A, gf);
-        model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+        model
+            .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+            .unwrap();
 
         let mut stops = [Stop::default(); 16];
         let plan = plan_ascent(
@@ -419,7 +490,9 @@ fn tighter_gradient_factors_cost_more_decompression() {
         GradientFactors::CONSERVATIVE,
     ]) {
         let mut model = DecoModel::new(Environment::SEA_LEVEL_SALT, Variant::A, gf);
-        model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+        model
+            .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+            .unwrap();
         let mut stops = [Stop::default(); 16];
         let plan = plan_ascent(
             &model,
@@ -442,7 +515,9 @@ fn deco_gases_shorten_the_schedule() {
             Variant::A,
             GradientFactors::MODERATE,
         );
-        model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+        model
+            .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+            .unwrap();
         model
     };
 
@@ -477,7 +552,9 @@ fn deco_gases_shorten_the_schedule() {
 #[test]
 fn planning_does_not_mutate_the_model() {
     let mut model = raw_model();
-    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+    model
+        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
     let before = *model.tissues();
 
     let mut stops = [Stop::default(); 16];
@@ -490,7 +567,11 @@ fn planning_does_not_mutate_the_model() {
     )
     .unwrap();
 
-    assert_eq!(&before, model.tissues(), "planning mutated live tissue state");
+    assert_eq!(
+        &before,
+        model.tissues(),
+        "planning mutated live tissue state"
+    );
 }
 
 #[test]
@@ -500,7 +581,9 @@ fn buffer_too_small_is_an_error_not_a_panic() {
         Variant::A,
         GradientFactors::CONSERVATIVE,
     );
-    model.record(Meters::new(45.0), Minutes::new(30.0), Gas::AIR);
+    model
+        .record(Meters::new(45.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     let mut stops = [Stop::default(); 1];
     let result = plan_ascent(
@@ -532,10 +615,10 @@ fn no_gases_is_an_error() {
 #[test]
 fn rebreather_holds_its_setpoint_until_the_diluent_runs_out_of_room() {
     let diluent = Gas::trimix(0.21, 0.35).unwrap();
-    let loop_ = Rebreather::new(Bar::new(1.2), diluent);
-    let env = Environment::new(Bar::new(1.0), deco_core::SALT_WATER_M_PER_BAR);
+    let loop_ = Rebreather::new(Bar::new(1.2), diluent).unwrap();
+    let env = Environment::new(Bar::new(1.0), deco_core::SALT_WATER_M_PER_BAR).unwrap();
 
-    let at = |depth: f64| loop_.loop_gas(env.ambient_at(Meters::new(depth)));
+    let at = |depth: f64| loop_.loop_gas(env.ambient_at(Meters::new(depth))).unwrap();
 
     // At 15 m the loop is nearly half oxygen; by 45 m it is down to the
     // diluent's own fraction.
@@ -551,8 +634,12 @@ fn rebreather_holds_its_setpoint_until_the_diluent_runs_out_of_room() {
     close(at(0.0).o2(), 1.0, 1e-9);
 
     // Past 60 m this diluent alone busts the working limit.
-    assert!(loop_.can_hold_setpoint(env.ambient_at(Meters::new(45.0))));
-    assert!(!loop_.can_hold_setpoint(env.ambient_at(Meters::new(60.0))));
+    assert!(loop_
+        .can_hold_setpoint(env.ambient_at(Meters::new(45.0)))
+        .unwrap());
+    assert!(!loop_
+        .can_hold_setpoint(env.ambient_at(Meters::new(60.0)))
+        .unwrap());
     close(
         diluent.ppo2(env.ambient_at(Meters::new(60.0))).get(),
         1.47,
@@ -562,7 +649,7 @@ fn rebreather_holds_its_setpoint_until_the_diluent_runs_out_of_room() {
 
 #[test]
 fn rebreather_output_feeds_the_model_like_any_other_gas() {
-    let loop_ = Rebreather::new(Bar::new(1.3), Gas::trimix(0.21, 0.35).unwrap());
+    let loop_ = Rebreather::new(Bar::new(1.3), Gas::trimix(0.21, 0.35).unwrap()).unwrap();
     let mut ccr = raw_model();
     let mut oc = raw_model();
 
@@ -570,8 +657,10 @@ fn rebreather_output_feeds_the_model_like_any_other_gas() {
     let ambient = ccr.environment().ambient_at(depth);
 
     for _ in 0..20 {
-        ccr.record(depth, Minutes::new(1.0), loop_.loop_gas(ambient));
-        oc.record(depth, Minutes::new(1.0), Gas::trimix(0.21, 0.35).unwrap());
+        ccr.record(depth, Minutes::new(1.0), loop_.loop_gas(ambient).unwrap())
+            .unwrap();
+        oc.record(depth, Minutes::new(1.0), Gas::trimix(0.21, 0.35).unwrap())
+            .unwrap();
     }
 
     // Holding PO2 high means less inert gas, so a shallower ceiling.
@@ -588,38 +677,52 @@ fn schreiner_and_haldane_agree_when_the_pressure_does_not_change() {
     // With a zero rate the Schreiner equation must collapse into Haldane's.
     let mut a = raw_model();
     let mut b = raw_model();
-    a.record(Meters::new(30.0), Minutes::new(20.0), Gas::AIR);
+    a.record(Meters::new(30.0), Minutes::new(20.0), Gas::AIR)
+        .unwrap();
     b.record_transit(
         Meters::new(30.0),
         Meters::new(30.0),
         Minutes::new(20.0),
         Gas::AIR,
-    );
+    )
+    .unwrap();
     for i in 0..deco_core::COMPARTMENTS {
-        close(a.tissues().tension(i), b.tissues().tension(i), 1e-9);
+        close(
+            a.tissues().tension(i).unwrap(),
+            b.tissues().tension(i).unwrap(),
+            1e-9,
+        );
     }
 }
 
 #[test]
 fn a_surface_interval_off_gasses() {
     let mut model = raw_model();
-    model.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
-    let loaded = model.tissues().tension(0);
+    model
+        .record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
+    let loaded = model.tissues().tension(0).unwrap();
 
-    model.surface_interval(Minutes::new(60.0));
-    assert!(model.tissues().tension(0) < loaded);
+    model.surface_interval(Minutes::new(60.0)).unwrap();
+    assert!(model.tissues().tension(0).unwrap() < loaded);
     assert!(!model.in_decompression());
 }
 
 #[test]
 fn repetitive_dive_starts_from_residual_loading() {
     let mut repetitive = raw_model();
-    repetitive.record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR);
-    repetitive.surface_interval(Minutes::new(60.0));
-    repetitive.record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR);
+    repetitive
+        .record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
+    repetitive.surface_interval(Minutes::new(60.0)).unwrap();
+    repetitive
+        .record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
 
     let mut first = raw_model();
-    first.record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR);
+    first
+        .record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
 
     assert!(
         repetitive.raw_ceiling().get() > first.raw_ceiling().get(),
@@ -630,18 +733,11 @@ fn repetitive_dive_starts_from_residual_loading() {
 #[test]
 fn tissue_state_round_trips_for_power_loss() {
     let mut model = raw_model();
-    model.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    model
+        .record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
-    let saved_tissues = *model.tissues();
-    let saved_oxygen = *model.oxygen();
-
-    let restored = DecoModel::from_parts(
-        saved_tissues,
-        saved_oxygen,
-        *model.environment(),
-        model.variant(),
-        model.gradient_factors(),
-    );
+    let restored = DecoModel::restore(model.snapshot()).unwrap();
 
     close(
         restored.raw_ceiling().get(),
@@ -652,10 +748,7 @@ fn tissue_state_round_trips_for_power_loss() {
 
 #[test]
 fn corrupt_saved_state_does_not_poison_the_model() {
-    let tissues = deco_core::Tissues::from_tensions([f64::NAN; 16], [-1.0; 16]);
-    for i in 0..deco_core::COMPARTMENTS {
-        assert_eq!(tissues.tension(i), 0.0);
-    }
+    assert!(deco_core::Tissues::from_tensions([f64::NAN; 16], [-1.0; 16]).is_err());
 }
 
 #[test]
@@ -664,14 +757,16 @@ fn model_permits_altitude_far_sooner_than_agency_guidance() {
     // model clears a cabin altitude in under half an hour; agencies say to wait
     // twelve hours or more, on evidence that has nothing to do with this model.
     let mut model = raw_model();
-    model.record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR);
+    model
+        .record(Meters::new(30.0), Minutes::new(30.0), Gas::AIR)
+        .unwrap();
 
     let cabin = Meters::new(2400.0);
     assert!(!model.permits_altitude(cabin));
 
     let mut minutes = 0;
     while !model.permits_altitude(cabin) && minutes < 600 {
-        model.surface_interval(Minutes::new(1.0));
+        model.surface_interval(Minutes::new(1.0)).unwrap();
         minutes += 1;
     }
     assert!(
@@ -690,11 +785,15 @@ fn gas_validation_rejects_impossible_mixes() {
 }
 
 #[test]
-fn zero_and_negative_durations_are_no_ops() {
+fn zero_duration_is_a_no_op_and_negative_is_rejected() {
     let mut model = raw_model();
     let before = *model.tissues();
-    model.record(Meters::new(30.0), Minutes::ZERO, Gas::AIR);
-    model.record(Meters::new(30.0), Minutes::new(-5.0), Gas::AIR);
+    model
+        .record(Meters::new(30.0), Minutes::ZERO, Gas::AIR)
+        .unwrap();
+    assert!(model
+        .record(Meters::new(30.0), Minutes::new(-5.0), Gas::AIR)
+        .is_err());
     assert_eq!(&before, model.tissues());
 }
 

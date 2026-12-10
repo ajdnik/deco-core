@@ -31,6 +31,7 @@ impl std::error::Error for GasError {}
 /// `Gas::trimix(0.21, 0.35)` is the mix a diver would call "21/35".
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "RawGas"))]
 pub struct Gas {
     o2: f64,
     he: f64,
@@ -53,7 +54,7 @@ impl Gas {
         if !o2.is_finite() || !he.is_finite() {
             return Err(GasError::NotFinite);
         }
-        if o2 < 0.0 || he < 0.0 || o2 + he > 1.0 + f64::EPSILON {
+        if o2 < 0.0 || he < 0.0 || o2 + he > 1.0 {
             return Err(GasError::ImpossibleMix);
         }
         Ok(Gas { o2, he })
@@ -76,7 +77,7 @@ impl Gas {
     /// fraction, which will produce meaningless tissue loading rather than any
     /// kind of error.
     #[inline]
-    pub const fn new_unchecked(o2: f64, he: f64) -> Self {
+    pub(crate) const fn new_unchecked(o2: f64, he: f64) -> Self {
         Gas { o2, he }
     }
 
@@ -94,13 +95,13 @@ impl Gas {
 
     /// Nitrogen fraction, whatever is left over.
     #[inline]
-    pub const fn n2(self) -> f64 {
-        1.0 - self.o2 - self.he
+    pub fn n2(self) -> f64 {
+        1.0 - (self.o2 + self.he)
     }
 
     /// Total inert gas fraction, nitrogen plus helium.
     #[inline]
-    pub const fn inert(self) -> f64 {
+    pub fn inert(self) -> f64 {
         self.n2() + self.he
     }
 
@@ -126,7 +127,7 @@ impl Gas {
     /// is also the conventional 10.0. Pass a physically derived seawater
     /// density and the answer is 5.94 m, which is correct and inconvenient in
     /// equal measure. See the `tolerance` argument to
-    /// [`Gas::is_breathable_at`] for how gas selection copes.
+    /// [`Gas::is_within_mod`] for how gas selection copes.
     ///
     /// Returns `None` for a mix with no oxygen in it.
     pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: f64) -> Option<Meters> {
@@ -137,7 +138,8 @@ impl Gas {
         Some(Meters::new((ambient - 1.0) * meters_per_bar).non_negative())
     }
 
-    /// Whether this mix may be used at `depth` under a `max_ppo2` limit.
+    /// Whether this mix meets the conventional upper MOD limit.
+    /// This does not establish breathability or check minimum oxygen pressure.
     ///
     /// Judged against [`Gas::max_operating_depth`], so against the flat 1 bar
     /// convention rather than the true ambient pressure of the site. For the
@@ -152,7 +154,7 @@ impl Gas {
     /// a great deal of decompression. Subsurface solves the same problem by
     /// rounding switch depths up from 0.9 of a stop increment. Pass
     /// [`Meters::ZERO`] for a strict comparison.
-    pub fn is_breathable_at(
+    pub fn is_within_mod(
         self,
         depth: Meters,
         max_ppo2: Bar,
@@ -179,17 +181,16 @@ impl Default for Gas {
 
 /// Pick the richest gas from `gases` that stays within `max_ppo2` at `depth`.
 ///
-/// This is what dive planning software does at every stop on the way up: the
-/// leanest inert fraction that is still safe to breathe off-gasses fastest, so
-/// the best gas is always the most oxygen-rich one under the limit.
+/// Selects by upper MOD only. This does not check minimum oxygen pressure
+/// or establish physiological breathability.
 ///
 /// Selection uses the same maximum operating depth convention as
-/// [`Gas::is_breathable_at`], so the switch depths it produces are the ones
+/// [`Gas::is_within_mod`], so the switch depths it produces are the ones
 /// divers are trained on: EAN50 from 21 m, oxygen from 6 m, under a 1.6 bar
 /// limit.
 ///
 /// Returns `None` if nothing in the set is usable at that depth.
-pub fn best_gas_for_depth(
+pub fn richest_gas_within_mod(
     gases: &[Gas],
     depth: Meters,
     max_ppo2: Bar,
@@ -199,7 +200,7 @@ pub fn best_gas_for_depth(
     let mpb = env.meters_per_bar();
     let mut best: Option<Gas> = None;
     for &gas in gases {
-        if !gas.is_breathable_at(depth, max_ppo2, mpb, tolerance) {
+        if !gas.is_within_mod(depth, max_ppo2, mpb, tolerance) {
             continue;
         }
         match best {
@@ -208,4 +209,18 @@ pub fn best_gas_for_depth(
         }
     }
     best
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct RawGas {
+    o2: f64,
+    he: f64,
+}
+#[cfg(feature = "serde")]
+impl TryFrom<RawGas> for Gas {
+    type Error = crate::Error;
+    fn try_from(raw: RawGas) -> Result<Self, Self::Error> {
+        Self::new(raw.o2, raw.he).map_err(|_| crate::Error::InvalidInput("gas"))
+    }
 }

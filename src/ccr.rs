@@ -15,6 +15,7 @@ use crate::units::Bar;
 /// A rebreather loop.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "RawRebreather"))]
 pub struct Rebreather {
     setpoint: Bar,
     diluent: Gas,
@@ -23,8 +24,9 @@ pub struct Rebreather {
 impl Rebreather {
     /// A loop running `diluent` at `setpoint`.
     #[inline]
-    pub const fn new(setpoint: Bar, diluent: Gas) -> Self {
-        Rebreather { setpoint, diluent }
+    pub fn new(setpoint: Bar, diluent: Gas) -> Result<Self, crate::Error> {
+        crate::error::positive(setpoint.get(), "setpoint")?;
+        Ok(Rebreather { setpoint, diluent })
     }
 
     /// The oxygen partial pressure the controller is holding.
@@ -42,8 +44,9 @@ impl Rebreather {
     /// Raise or lower the setpoint, which is what a diver does on ascent to
     /// speed up off-gassing.
     #[inline]
-    pub fn set_setpoint(&mut self, setpoint: Bar) {
-        self.setpoint = setpoint;
+    pub fn set_setpoint(&mut self, setpoint: Bar) -> Result<(), crate::Error> {
+        *self = Self::new(setpoint, self.diluent)?;
+        Ok(())
     }
 
     /// The gas actually in the loop at a given ambient pressure.
@@ -60,7 +63,12 @@ impl Rebreather {
     ///
     /// Whatever is not oxygen is inert, split between nitrogen and helium in
     /// the diluent's own ratio.
-    pub fn loop_gas(&self, ambient: Bar) -> Gas {
+    pub fn loop_gas(&self, ambient: Bar) -> Result<Gas, crate::Error> {
+        crate::error::positive(ambient.get(), "ambient pressure")?;
+        let gas = self.loop_gas_internal(ambient);
+        Gas::new(gas.o2(), gas.he()).map_err(|_| crate::Error::NumericalFailure)
+    }
+    fn loop_gas_internal(&self, ambient: Bar) -> Gas {
         let ambient = ambient.get();
         if !crate::math::is_positive(ambient) {
             return self.diluent;
@@ -90,7 +98,22 @@ impl Rebreather {
     ///
     /// False means the diluent's own oxygen fraction already exceeds the
     /// setpoint, and the diver needs a leaner diluent for this depth.
-    pub fn can_hold_setpoint(&self, ambient: Bar) -> bool {
-        self.diluent.ppo2(ambient).get() <= self.setpoint.get()
+    pub fn can_hold_setpoint(&self, ambient: Bar) -> Result<bool, crate::Error> {
+        crate::error::positive(ambient.get(), "ambient pressure")?;
+        Ok(self.setpoint <= ambient && self.diluent.ppo2(ambient).get() <= self.setpoint.get())
+    }
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct RawRebreather {
+    setpoint: Bar,
+    diluent: Gas,
+}
+#[cfg(feature = "serde")]
+impl TryFrom<RawRebreather> for Rebreather {
+    type Error = crate::Error;
+    fn try_from(raw: RawRebreather) -> Result<Self, Self::Error> {
+        Self::new(raw.setpoint, raw.diluent)
     }
 }

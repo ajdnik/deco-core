@@ -1,0 +1,209 @@
+use deco_core::*;
+fn loaded() -> DecoModel {
+    let mut m = DecoModel::new(
+        Environment::default(),
+        Variant::C,
+        GradientFactors::default(),
+    );
+    m.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .unwrap();
+    m
+}
+#[test]
+fn invalid_updates_are_atomic() {
+    let mut m = loaded();
+    let before = m;
+    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
+        assert!(m
+            .record(Meters::new(value), Minutes::new(1.0), Gas::AIR)
+            .is_err());
+        assert!(m
+            .record(Meters::new(10.0), Minutes::new(value), Gas::AIR)
+            .is_err());
+        assert!(m.surface_interval(Minutes::new(value)).is_err());
+        assert_eq!(m, before);
+    }
+    assert!(m
+        .record_transit(Meters::ZERO, Meters::new(1.0), Minutes::ZERO, Gas::AIR)
+        .is_err());
+    assert_eq!(m, before);
+    m.record(Meters::ZERO, Minutes::ZERO, Gas::AIR).unwrap();
+    assert_eq!(m, before);
+}
+#[test]
+fn checked_boundaries() {
+    assert!(GradientFactors::new(40.0, 85.0).is_err());
+    assert!(Environment::new(Bar::ZERO, 10.0).is_err());
+    assert!(Environment::new(Bar::STANDARD_ATMOSPHERE, f64::INFINITY).is_err());
+    assert!(Rebreather::new(Bar::new(f64::NAN), Gas::AIR).is_err());
+    assert!(Tissues::from_tensions([f64::MAX; 16], [f64::MAX; 16]).is_err());
+    assert_eq!(loaded().tissues().tension(16), None);
+    assert_eq!(
+        loaded()
+            .tissues()
+            .m_value(usize::MAX, Bar::STANDARD_ATMOSPHERE, Variant::C),
+        None
+    );
+    let mut o = OxygenExposure::new();
+    assert!(o
+        .accumulate(Bar::new(f64::MAX), Minutes::new(f64::MAX))
+        .is_err());
+    assert_eq!(o, OxygenExposure::new());
+}
+#[test]
+fn snapshot_preserves_continuation() {
+    let mut original = loaded();
+    original
+        .record_transit(
+            Meters::new(40.0),
+            Meters::new(18.0),
+            Minutes::new(2.2),
+            Gas::AIR,
+        )
+        .unwrap();
+    let mut restored = DecoModel::restore(original.snapshot()).unwrap();
+    assert_eq!(original, restored);
+    for m in [&mut original, &mut restored] {
+        m.record(Meters::new(18.0), Minutes::new(5.0), Gas::EAN50)
+            .unwrap();
+    }
+    assert_eq!(original, restored);
+    let mut a = [Stop::default(); 32];
+    let mut b = a;
+    assert_eq!(
+        plan_ascent(
+            &original,
+            Meters::new(18.0),
+            &[Gas::AIR],
+            &AscentConfig::default(),
+            &mut a
+        ),
+        plan_ascent(
+            &restored,
+            Meters::new(18.0),
+            &[Gas::AIR],
+            &AscentConfig::default(),
+            &mut b
+        )
+    );
+    assert_eq!(a, b);
+    let mut snapshot = original.snapshot();
+    snapshot.version = 2;
+    assert_eq!(DecoModel::restore(snapshot), Err(Error::UnsupportedVersion));
+    snapshot.version = 1;
+    snapshot.gradient_reference = Some(Bar::new(f64::NAN));
+    assert!(DecoModel::restore(snapshot).is_err());
+}
+#[test]
+fn planner_checks_start_and_budget() {
+    let m = loaded();
+    let mut out = [Stop::default(); 32];
+    assert_eq!(
+        plan_ascent(
+            &m,
+            Meters::ZERO,
+            &[Gas::AIR],
+            &AscentConfig::default(),
+            &mut out
+        ),
+        Err(PlanError::AboveCeiling)
+    );
+    let mut config = AscentConfig {
+        max_iterations: 1,
+        ..AscentConfig::default()
+    };
+    assert_eq!(
+        plan_ascent(&m, Meters::new(40.0), &[Gas::AIR], &config, &mut out),
+        Err(PlanError::BudgetExceeded)
+    );
+    config.ascent_rate = f64::INFINITY;
+    assert!(matches!(
+        plan_ascent(&m, Meters::new(40.0), &[Gas::AIR], &config, &mut out),
+        Err(PlanError::Calculation(_))
+    ));
+    // The rounded first stop is deeper than this starting position.
+    let depth = m.ceiling();
+    let result = plan_ascent(&m, depth, &[Gas::AIR], &AscentConfig::default(), &mut out).unwrap();
+    assert!(result.stop_time.get() > 0.0);
+    assert_eq!(result.stops(&out).unwrap().len(), result.stop_count);
+    assert!(result.stops(&[]).is_none());
+}
+#[test]
+fn ndl_distinguishes_horizon_from_obligation() {
+    assert_eq!(
+        loaded()
+            .no_decompression_limit(Meters::new(40.0), Gas::AIR)
+            .unwrap(),
+        Ndl::AlreadyInDecompression
+    );
+    let m = DecoModel::new(
+        Environment::default(),
+        Variant::C,
+        GradientFactors::default(),
+    );
+    assert!(matches!(
+        m.no_decompression_limit(Meters::ZERO, Gas::AIR).unwrap(),
+        Ndl::BeyondHorizon(_)
+    ));
+}
+#[test]
+fn generated_profiles_have_finite_bounded_results() {
+    // Deterministic generated inputs keep this test dependency-free and reproducible.
+    let mut seed = 42u32;
+    for _ in 0..100 {
+        seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
+        let depth = Meters::new(5.0 + f64::from(seed % 400) / 10.0);
+        let mut m = DecoModel::new(
+            Environment::default(),
+            Variant::C,
+            GradientFactors::default(),
+        );
+        m.record(depth, Minutes::new(f64::from(seed % 60)), Gas::AIR)
+            .unwrap();
+        let before = m;
+        let mut out = [Stop::default(); 32];
+        let config = AscentConfig {
+            max_iterations: 1000,
+            ..AscentConfig::default()
+        };
+        match plan_ascent(
+            &m,
+            depth,
+            &[Gas::AIR, Gas::EAN50, Gas::OXYGEN],
+            &config,
+            &mut out,
+        ) {
+            Ok(summary) => {
+                assert!(summary.time_to_surface.is_finite());
+                assert!(summary.stop_time.is_finite());
+                for stop in summary.stops(&out).unwrap() {
+                    assert!(stop.depth.is_finite());
+                    assert!(stop.duration.is_finite());
+                }
+            }
+            Err(e) => assert!(matches!(
+                e,
+                PlanError::BudgetExceeded | PlanError::StopTooLong
+            )),
+        }
+        assert_eq!(m, before);
+    }
+}
+#[cfg(feature = "serde")]
+#[test]
+fn deserialization_cannot_bypass_validation() {
+    use serde::de::value::{Error as DeError, MapDeserializer};
+    use serde::Deserialize;
+    let gas = MapDeserializer::<_, DeError>::new([("o2", 2.0), ("he", 0.0)].into_iter());
+    assert!(Gas::deserialize(gas).is_err());
+    let gf = MapDeserializer::<_, DeError>::new([("low", f64::NAN), ("high", 0.85)].into_iter());
+    assert!(GradientFactors::deserialize(gf).is_err());
+    let oxygen =
+        MapDeserializer::<_, DeError>::new([("cns_fraction", -1.0), ("otu", 0.0)].into_iter());
+    assert!(OxygenExposure::deserialize(oxygen).is_err());
+    let gf = MapDeserializer::<_, DeError>::new([("low", 0.4), ("high", 0.85)].into_iter());
+    assert_eq!(
+        GradientFactors::deserialize(gf).unwrap(),
+        GradientFactors::MODERATE
+    );
+}

@@ -39,22 +39,27 @@ fn main() {
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85),
+        GradientFactors::new(0.40, 0.85).unwrap(),
     );
 
     // Descend at 20 m/min, then 20 minutes on the bottom.
     let bottom = Meters::new(45.0);
-    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix);
+    model
+        .record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)
+        .unwrap();
     println!(
         "\nno-decompression limit on arrival: {:.0} min",
         model
             .no_decompression_limit(bottom, bottom_mix)
-            .map(|m| m.get())
+            .map(|m| match m {
+                deco_core::Ndl::Limit(m) | deco_core::Ndl::BeyondHorizon(m) => m.get(),
+                deco_core::Ndl::AlreadyInDecompression => 0.0,
+            })
             .unwrap_or(0.0)
     );
 
     for minute in 1..=20 {
-        model.record(bottom, Minutes::new(1.0), bottom_mix);
+        model.record(bottom, Minutes::new(1.0), bottom_mix).unwrap();
         if minute % 5 == 0 {
             println!(
                 "  {minute:>2} min: ceiling {:>5.1} m   CNS {:>4.0}%   OTU {:>4.0}",
@@ -67,14 +72,8 @@ fn main() {
 
     // Plan the way up. This does not touch the live model.
     let mut stops = [Stop::default(); 24];
-    let plan = plan_ascent(
-        &model,
-        bottom,
-        &gases,
-        &AscentConfig::default(),
-        &mut stops,
-    )
-    .expect("schedule fits the buffer");
+    let plan = plan_ascent(&model, bottom, &gases, &AscentConfig::default(), &mut stops)
+        .expect("schedule fits the buffer");
 
     println!("\nascent schedule");
     for stop in stops.get(..plan.stop_count).unwrap_or(&[]) {

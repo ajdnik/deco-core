@@ -45,6 +45,7 @@ pub fn atmospheric_pressure(altitude: Meters) -> Bar {
 /// The dive site.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "RawEnvironment"))]
 pub struct Environment {
     surface_pressure: Bar,
     meters_per_bar: f64,
@@ -65,19 +66,21 @@ impl Environment {
 
     /// An arbitrary site.
     #[inline]
-    pub const fn new(surface_pressure: Bar, meters_per_bar: f64) -> Self {
-        Environment {
+    pub fn new(surface_pressure: Bar, meters_per_bar: f64) -> Result<Self, crate::Error> {
+        crate::error::positive(
+            surface_pressure.get() - Bar::WATER_VAPOUR.get(),
+            "surface pressure",
+        )?;
+        crate::error::positive(meters_per_bar, "metres per bar")?;
+        Ok(Environment {
             surface_pressure,
             meters_per_bar,
-        }
+        })
     }
 
     /// A fresh water site at altitude, the mountain lake case.
-    pub fn fresh_at_altitude(altitude: Meters) -> Self {
-        Environment {
-            surface_pressure: atmospheric_pressure(altitude),
-            meters_per_bar: FRESH_WATER_M_PER_BAR,
-        }
+    pub fn fresh_at_altitude(altitude: Meters) -> Result<Self, crate::Error> {
+        Self::new(atmospheric_pressure(altitude), FRESH_WATER_M_PER_BAR)
     }
 
     /// Surface pressure at this site.
@@ -112,5 +115,19 @@ impl Environment {
 impl Default for Environment {
     fn default() -> Self {
         Environment::SEA_LEVEL_SALT
+    }
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct RawEnvironment {
+    surface_pressure: Bar,
+    meters_per_bar: f64,
+}
+#[cfg(feature = "serde")]
+impl TryFrom<RawEnvironment> for Environment {
+    type Error = crate::Error;
+    fn try_from(raw: RawEnvironment) -> Result<Self, Self::Error> {
+        Self::new(raw.surface_pressure, raw.meters_per_bar)
     }
 }

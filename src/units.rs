@@ -170,13 +170,13 @@ impl Minutes {
     /// Construct from seconds, which is the sampling unit a dive computer
     /// actually works in.
     #[inline]
-    pub const fn from_secs(secs: f64) -> Self {
+    pub fn from_secs(secs: f64) -> Self {
         Self(secs / 60.0)
     }
 
     /// The value expressed in seconds.
     #[inline]
-    pub const fn as_secs(self) -> f64 {
+    pub fn as_secs(self) -> f64 {
         self.0 * 60.0
     }
 }

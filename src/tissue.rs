@@ -7,14 +7,13 @@ use crate::units::{Bar, Minutes};
 
 /// Inert gas loading of the 16 compartments.
 ///
-/// This is the entire persistent state of the model. It is `Copy`, contains no
-/// references and no allocation, and with the `serde` feature can be written
-/// straight to non-volatile memory. A dive computer that loses power mid-dive
-/// restores this and carries on.
+/// This stores inert gas loading only. Use [`crate::ModelSnapshot`] to persist
+/// the complete model, including its gradient reference and oxygen clocks.
 ///
 /// Tensions are absolute partial pressures in bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "RawTissues"))]
 pub struct Tissues {
     n2: [f64; COMPARTMENTS],
     he: [f64; COMPARTMENTS],
@@ -26,7 +25,16 @@ impl Tissues {
     ///
     /// For air at sea level every compartment starts at about 0.75 bar of
     /// nitrogen, which is where a human being sits all the time.
-    pub fn equilibrated(surface_pressure: Bar, gas: Gas) -> Self {
+    pub fn equilibrated(surface_pressure: Bar, gas: Gas) -> Result<Self, crate::Error> {
+        crate::error::positive(
+            surface_pressure.get() - Bar::WATER_VAPOUR.get(),
+            "surface pressure",
+        )?;
+        let value = Self::equilibrated_internal(surface_pressure, gas);
+        value.validate()?;
+        Ok(value)
+    }
+    pub(crate) fn equilibrated_internal(surface_pressure: Bar, gas: Gas) -> Self {
         let breathable = (surface_pressure - Bar::WATER_VAPOUR).get();
         Tissues {
             n2: [gas.n2() * breathable; COMPARTMENTS],
@@ -34,21 +42,20 @@ impl Tissues {
         }
     }
 
-    /// Rebuild from previously saved tensions, for restoring across a power
-    /// cycle. No validation is performed beyond replacing non-finite values
-    /// with zero, so that corrupted storage cannot poison the model with NaN.
-    pub fn from_tensions(n2: [f64; COMPARTMENTS], he: [f64; COMPARTMENTS]) -> Self {
-        let mut out = Tissues { n2, he };
-        let sanitise = |tensions: &mut [f64; COMPARTMENTS]| {
-            for tension in tensions.iter_mut() {
-                if !tension.is_finite() || *tension < 0.0 {
-                    *tension = 0.0;
-                }
-            }
-        };
-        sanitise(&mut out.n2);
-        sanitise(&mut out.he);
-        out
+    /// Restore finite, nonnegative tissue tensions; corrupted values are rejected.
+    pub fn from_tensions(
+        n2: [f64; COMPARTMENTS],
+        he: [f64; COMPARTMENTS],
+    ) -> Result<Self, crate::Error> {
+        for (&n, &h) in n2.iter().zip(he.iter()) {
+            crate::error::nonnegative(n, "nitrogen tension")?;
+            crate::error::nonnegative(h, "helium tension")?;
+            crate::error::nonnegative(n + h, "total tension")?;
+        }
+        Ok(Self { n2, he })
+    }
+    pub(crate) fn validate(&self) -> Result<(), crate::Error> {
+        Self::from_tensions(self.n2, self.he).map(|_| ())
     }
 
     /// Nitrogen tensions, fastest compartment first.
@@ -65,7 +72,14 @@ impl Tissues {
 
     /// Total inert gas tension in one compartment.
     #[inline]
-    pub fn tension(&self, i: usize) -> f64 {
+    pub fn tension(&self, i: usize) -> Option<f64> {
+        if i < COMPARTMENTS {
+            Some(self.tension_internal(i))
+        } else {
+            None
+        }
+    }
+    pub(crate) fn tension_internal(&self, i: usize) -> f64 {
         self.n2.get(i).copied().unwrap_or(0.0) + self.he.get(i).copied().unwrap_or(0.0)
     }
 
@@ -82,6 +96,23 @@ impl Tissues {
     /// [`Tissues::transit`], or call this often enough that the error does not
     /// matter, which is what a computer sampling every second or two is doing.
     pub fn constant_depth(
+        &mut self,
+        ambient: Bar,
+        gas: Gas,
+        duration: Minutes,
+        variant: Variant,
+    ) -> Result<(), crate::Error> {
+        crate::error::nonnegative(duration.get(), "duration")?;
+        crate::error::positive(ambient.get() - Bar::WATER_VAPOUR.get(), "pressure")?;
+        let mut next = *self;
+        next.constant_depth_unchecked(ambient, gas, duration, variant);
+        next.validate()
+            .map_err(|_| crate::Error::NumericalFailure)?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn constant_depth_unchecked(
         &mut self,
         ambient: Bar,
         gas: Gas,
@@ -124,6 +155,28 @@ impl Tissues {
         gas: Gas,
         duration: Minutes,
         variant: Variant,
+    ) -> Result<(), crate::Error> {
+        crate::error::nonnegative(duration.get(), "duration")?;
+        crate::error::positive(from.get() - Bar::WATER_VAPOUR.get(), "pressure")?;
+        crate::error::positive(to.get() - Bar::WATER_VAPOUR.get(), "pressure")?;
+        if duration.get() == 0.0 && from != to {
+            return Err(crate::Error::InvalidInput("zero-duration movement"));
+        }
+        let mut next = *self;
+        next.transit_unchecked(from, to, gas, duration, variant);
+        next.validate()
+            .map_err(|_| crate::Error::NumericalFailure)?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn transit_unchecked(
+        &mut self,
+        from: Bar,
+        to: Bar,
+        gas: Gas,
+        duration: Minutes,
+        variant: Variant,
     ) -> &mut Self {
         let t = duration.get();
         if !crate::math::is_positive(t) {
@@ -149,7 +202,14 @@ impl Tissues {
     /// M-value line whose coefficients are the nitrogen and helium ones mixed
     /// in proportion to the tensions present.
     #[inline]
-    pub fn blended_a(&self, i: usize, variant: Variant) -> f64 {
+    pub fn blended_a(&self, i: usize, variant: Variant) -> Option<f64> {
+        if i < COMPARTMENTS {
+            Some(self.blended_a_internal(i, variant))
+        } else {
+            None
+        }
+    }
+    pub(crate) fn blended_a_internal(&self, i: usize, variant: Variant) -> f64 {
         blend(
             self.n2.get(i).copied().unwrap_or(0.0),
             self.he.get(i).copied().unwrap_or(0.0),
@@ -160,7 +220,14 @@ impl Tissues {
 
     /// Blended `b` coefficient for one compartment.
     #[inline]
-    pub fn blended_b(&self, i: usize, variant: Variant) -> f64 {
+    pub fn blended_b(&self, i: usize, variant: Variant) -> Option<f64> {
+        if i < COMPARTMENTS {
+            Some(self.blended_b_internal(i, variant))
+        } else {
+            None
+        }
+    }
+    pub(crate) fn blended_b_internal(&self, i: usize, variant: Variant) -> f64 {
         blend(
             self.n2.get(i).copied().unwrap_or(0.0),
             self.he.get(i).copied().unwrap_or(0.0),
@@ -172,19 +239,36 @@ impl Tissues {
     /// The M-value of one compartment at a given ambient pressure: the most
     /// inert gas it may hold there before bubbling risk becomes unacceptable.
     #[inline]
-    pub fn m_value(&self, i: usize, ambient: Bar, variant: Variant) -> Bar {
-        let b = self.blended_b(i, variant);
+    pub fn m_value(&self, i: usize, ambient: Bar, variant: Variant) -> Option<Bar> {
+        if i < COMPARTMENTS {
+            Some(self.m_value_internal(i, ambient, variant))
+        } else {
+            None
+        }
+    }
+    pub(crate) fn m_value_internal(&self, i: usize, ambient: Bar, variant: Variant) -> Bar {
+        let b = self.blended_b_internal(i, variant);
         if b <= 0.0 {
             return Bar::new(f64::INFINITY);
         }
-        Bar::new(self.blended_a(i, variant) + ambient.get() / b)
+        Bar::new(self.blended_a_internal(i, variant) + ambient.get() / b)
     }
 
     /// The lowest ambient pressure at which one compartment would still sit on
     /// or below its raw M-value. Its own ceiling, expressed as a pressure.
     #[inline]
-    pub fn ceiling_pressure(&self, i: usize, variant: Variant) -> Bar {
-        Bar::new((self.tension(i) - self.blended_a(i, variant)) * self.blended_b(i, variant))
+    pub fn ceiling_pressure(&self, i: usize, variant: Variant) -> Option<Bar> {
+        if i < COMPARTMENTS {
+            Some(self.ceiling_pressure_internal(i, variant))
+        } else {
+            None
+        }
+    }
+    pub(crate) fn ceiling_pressure_internal(&self, i: usize, variant: Variant) -> Bar {
+        Bar::new(
+            (self.tension_internal(i) - self.blended_a_internal(i, variant))
+                * self.blended_b_internal(i, variant),
+        )
     }
 
     /// The controlling compartment's ceiling pressure: the highest across all
@@ -195,7 +279,7 @@ impl Tissues {
     pub fn controlling_pressure(&self, variant: Variant) -> Bar {
         let mut worst = f64::NEG_INFINITY;
         for i in 0..COMPARTMENTS {
-            let p = self.ceiling_pressure(i, variant).get();
+            let p = self.ceiling_pressure_internal(i, variant).get();
             if p > worst {
                 worst = p;
             }
@@ -238,5 +322,19 @@ fn schreiner_all(
         let k = LN_2 / half_time;
         let e = math::exp(-k * t);
         *tension = p_alv0 + rate * (t - 1.0 / k) - (p_alv0 - *tension - rate / k) * e;
+    }
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct RawTissues {
+    n2: [f64; COMPARTMENTS],
+    he: [f64; COMPARTMENTS],
+}
+#[cfg(feature = "serde")]
+impl TryFrom<RawTissues> for Tissues {
+    type Error = crate::Error;
+    fn try_from(raw: RawTissues) -> Result<Self, Self::Error> {
+        Self::from_tensions(raw.n2, raw.he)
     }
 }

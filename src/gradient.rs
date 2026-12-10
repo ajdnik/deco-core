@@ -28,6 +28,7 @@ use crate::units::Bar;
 /// A GF Low / GF High pair.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "RawGradientFactors"))]
 pub struct GradientFactors {
     low: f64,
     high: f64,
@@ -57,16 +58,14 @@ impl GradientFactors {
 
     /// Build a pair from two fractions in `0.0..=1.0`.
     ///
-    /// Values outside that range are clamped rather than rejected, so this
-    /// cannot fail and cannot panic. `low` is *not* forced to be below `high`:
-    /// some divers deliberately run them equal, and a fixed fraction of the
-    /// M-value is a legitimate configuration.
-    #[inline]
-    pub fn new(low: f64, high: f64) -> Self {
-        GradientFactors {
-            low: clamp(low, 0.0, 1.0),
-            high: clamp(high, 0.0, 1.0),
+    /// Rejects non-finite values and fractions outside the unit interval.
+    pub fn new(low: f64, high: f64) -> Result<Self, crate::Error> {
+        crate::error::nonnegative(low, "GF low")?;
+        crate::error::nonnegative(high, "GF high")?;
+        if low > 1.0 || high > 1.0 {
+            return Err(crate::Error::InvalidInput("gradient factors"));
         }
+        Ok(Self { low, high })
     }
 
     /// GF Low, applied at the first stop.
@@ -102,5 +101,19 @@ impl Default for GradientFactors {
     /// 40/85, a common middle-of-the-road setting.
     fn default() -> Self {
         GradientFactors::MODERATE
+    }
+}
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct RawGradientFactors {
+    low: f64,
+    high: f64,
+}
+#[cfg(feature = "serde")]
+impl TryFrom<RawGradientFactors> for GradientFactors {
+    type Error = crate::Error;
+    fn try_from(raw: RawGradientFactors) -> Result<Self, Self::Error> {
+        Self::new(raw.low, raw.high)
     }
 }

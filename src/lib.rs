@@ -27,11 +27,9 @@
 //! - **`no_std` and allocation-free.** No `alloc`, no `std`, no heap. The
 //!   planner writes into a slice the caller owns.
 //! - **No unsafe, no panics.** `#![forbid(unsafe_code)]`. Indexing goes through
-//!   checked accessors, division guards its denominators, and NaN falls through
-//!   comparisons to a defined branch rather than propagating.
-//! - **State is plain data.** [`Tissues`] and [`OxygenExposure`] are `Copy`
-//!   with no references, so a computer that loses power mid-dive can restore
-//!   them from non-volatile memory. Enable the `serde` feature for that.
+//!   checked accessors and validated state boundaries reject invalid updates.
+//! - **State is plain data.** [`ModelSnapshot`] is `Copy` with no references
+//!   and preserves all restart state. Enable `serde` for serialization.
 //! - **Planning cannot corrupt live state.** [`plan_ascent`] takes the model by
 //!   shared reference and works on a copy.
 //!
@@ -56,10 +54,10 @@
 //! let mut model = DecoModel::new(
 //!     Environment::SEA_LEVEL_SALT,
 //!     Variant::C,
-//!     GradientFactors::new(0.40, 0.85),
+//!     GradientFactors::new(0.40, 0.85).unwrap(),
 //! );
 //!
-//! model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR);
+//! model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR).unwrap();
 //!
 //! assert!(model.in_decompression());
 //!
@@ -98,7 +96,9 @@
 #[cfg(feature = "std")]
 extern crate std;
 
+pub mod error;
 mod math;
+pub use error::Error;
 
 pub mod ccr;
 pub mod environment;
@@ -116,9 +116,9 @@ pub use environment::{
     atmospheric_pressure, meters_per_bar_from_density, Environment, FRESH_WATER_M_PER_BAR,
     SALT_WATER_M_PER_BAR,
 };
-pub use gas::{best_gas_for_depth, Gas, GasError};
+pub use gas::{richest_gas_within_mod, Gas, GasError};
 pub use gradient::GradientFactors;
-pub use model::DecoModel;
+pub use model::{DecoModel, ModelSnapshot, Ndl};
 pub use oxygen::{OxygenExposure, MAX_PPO2_DECO, MAX_PPO2_WORKING};
 pub use plan::{next_stop_depth, plan_ascent, AscentConfig, AscentSummary, PlanError, Stop};
 pub use tables::{GasTable, Variant, COMPARTMENTS};

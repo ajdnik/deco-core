@@ -10,7 +10,7 @@
 //! reference and works on a copy, so a planner running on a dive computer
 //! cannot corrupt the tissue state the diver is actually relying on.
 
-use crate::gas::{best_gas_for_depth, Gas};
+use crate::gas::{richest_gas_within_mod, Gas};
 use crate::math::ceil;
 use crate::model::DecoModel;
 use crate::oxygen::MAX_PPO2_DECO;
@@ -22,14 +22,21 @@ const MAX_STOP_MINUTES: u32 = 600;
 /// Why a plan could not be produced.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlanError {
+    /// Invalid input or numerical failure.
+    Calculation(crate::Error),
+    /// Starting position is above the model ceiling.
+    AboveCeiling,
+    /// The total iteration budget was exhausted.
+    BudgetExceeded,
+    /// Floating point arithmetic prevented progress.
+    NoProgress,
     /// The output slice was too short. The schedule needed more stops than it
     /// had room for; retry with a larger buffer.
     BufferTooSmall,
-    /// No gas in the set was breathable at some depth on the ascent.
-    NoBreathableGas,
+    /// No gas in the set met the upper MOD limit at some ascent depth.
+    NoGasWithinMod,
     /// A stop ran past the planner's internal cap of 600 minutes without the
-    /// ceiling lifting, which means the profile is not survivable as
-    /// configured.
+    /// ceiling lifting, a computational limit, not a physiological conclusion.
     StopTooLong,
     /// The gas list was empty.
     NoGases,
@@ -38,8 +45,14 @@ pub enum PlanError {
 impl core::fmt::Display for PlanError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
+            Self::Calculation(e) => e.fmt(f),
+            Self::AboveCeiling => f.write_str("starting depth is above the ceiling"),
+            Self::BudgetExceeded => f.write_str("planner iteration budget exhausted"),
+            Self::NoProgress => f.write_str("planner made no progress"),
             PlanError::BufferTooSmall => f.write_str("output buffer too small for this schedule"),
-            PlanError::NoBreathableGas => f.write_str("no breathable gas at some ascent depth"),
+            PlanError::NoGasWithinMod => {
+                f.write_str("no gas meets upper MOD limit at some ascent depth")
+            }
             PlanError::StopTooLong => f.write_str("stop exceeded the maximum permitted length"),
             PlanError::NoGases => f.write_str("no gases supplied"),
         }
@@ -73,6 +86,8 @@ impl Default for Stop {
 /// Knobs for the ascent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AscentConfig {
+    /// Total loop iterations, including one-minute holds. Default: 10000.
+    pub max_iterations: u32,
     /// Spacing between stops. Conventionally 3 m.
     pub stop_interval: Meters,
     /// Ascent rate in metres per minute. 10 is the common technical figure;
@@ -97,12 +112,33 @@ pub struct AscentConfig {
 impl Default for AscentConfig {
     fn default() -> Self {
         AscentConfig {
+            max_iterations: 10000,
             stop_interval: Meters::new(3.0),
             ascent_rate: 10.0,
             max_ppo2: MAX_PPO2_DECO,
             last_stop: Meters::new(3.0),
             gas_switch_tolerance: Meters::new(0.3),
         }
+    }
+}
+
+impl From<crate::Error> for PlanError {
+    fn from(error: crate::Error) -> Self {
+        Self::Calculation(error)
+    }
+}
+impl AscentConfig {
+    /// Reject invalid settings before planning.
+    pub fn validate(&self) -> Result<(), crate::Error> {
+        crate::error::positive(self.stop_interval.get(), "stop interval")?;
+        crate::error::positive(self.ascent_rate, "ascent rate")?;
+        crate::error::positive(self.max_ppo2.get(), "maximum oxygen pressure")?;
+        crate::error::positive(self.last_stop.get(), "last stop")?;
+        crate::error::nonnegative(self.gas_switch_tolerance.get(), "gas switch tolerance")?;
+        if self.max_iterations == 0 {
+            return Err(crate::Error::InvalidInput("iteration budget"));
+        }
+        Ok(())
     }
 }
 
@@ -116,6 +152,13 @@ pub struct AscentSummary {
     pub time_to_surface: Minutes,
     /// Time spent stopped, excluding travel.
     pub stop_time: Minutes,
+}
+
+impl AscentSummary {
+    /// Written stops on success; returns None if given an undersized buffer.
+    pub fn stops<'a>(&self, buffer: &'a [Stop]) -> Option<&'a [Stop]> {
+        buffer.get(..self.stop_count)
+    }
 }
 
 /// Round a ceiling up to the next stop increment.
@@ -136,7 +179,8 @@ pub fn next_stop_depth(ceiling: Meters, interval: Meters) -> Meters {
 /// ascent and is exactly why a schedule rarely begins at the depth the ceiling
 /// predicted while the diver was still on the bottom.
 ///
-/// The model is not modified.
+/// The model is not modified. On error, discard the output buffer: it may
+/// contain an incomplete prefix of the attempted schedule.
 pub fn plan_ascent(
     model: &DecoModel,
     from_depth: Meters,
@@ -144,6 +188,12 @@ pub fn plan_ascent(
     config: &AscentConfig,
     out: &mut [Stop],
 ) -> Result<AscentSummary, PlanError> {
+    config.validate()?;
+    crate::error::nonnegative(from_depth.get(), "starting depth")?;
+    model.validate()?;
+    if from_depth < model.ceiling() {
+        return Err(PlanError::AboveCeiling);
+    }
     if gases.is_empty() {
         return Err(PlanError::NoGases);
     }
@@ -154,13 +204,15 @@ pub fn plan_ascent(
     let mut written = 0usize;
     let mut stop_time = 0.0f64;
     let mut travel_time = 0.0f64;
-    let rate = if config.ascent_rate > 0.0 {
-        config.ascent_rate
-    } else {
-        10.0
+    let rate = config.ascent_rate;
+    let mut budget = config.max_iterations;
+    let spend = |budget: &mut u32| -> Result<(), PlanError> {
+        *budget = budget.checked_sub(1).ok_or(PlanError::BudgetExceeded)?;
+        Ok(())
     };
 
     loop {
+        spend(&mut budget)?;
         let ceiling = probe.ceiling();
         let mut target = next_stop_depth(ceiling, config.stop_interval);
 
@@ -169,15 +221,24 @@ pub fn plan_ascent(
         if target.get() > 0.0 && target.get() < config.last_stop.get() {
             target = config.last_stop;
         }
-        if target.get() >= depth.get() {
-            break;
+        if !target.is_finite() {
+            return Err(crate::Error::NumericalFailure.into());
+        }
+        if target > depth {
+            target = depth;
         }
 
         // Travel on the best gas that is breathable at the depth being left.
-        let travel_gas = best_gas_for_depth(gases, depth, config.max_ppo2, config.gas_switch_tolerance, &env)
-            .ok_or(PlanError::NoBreathableGas)?;
+        let travel_gas = richest_gas_within_mod(
+            gases,
+            depth,
+            config.max_ppo2,
+            config.gas_switch_tolerance,
+            &env,
+        )
+        .ok_or(PlanError::NoGasWithinMod)?;
         let leg = Minutes::new((depth.get() - target.get()) / rate);
-        probe.record_transit(depth, target, leg, travel_gas);
+        probe.record_transit(depth, target, leg, travel_gas)?;
         travel_time += leg.get();
         depth = target;
 
@@ -186,8 +247,14 @@ pub fn plan_ascent(
         }
 
         // At the stop, switch to the richest gas this depth allows.
-        let stop_gas = best_gas_for_depth(gases, depth, config.max_ppo2, config.gas_switch_tolerance, &env)
-            .ok_or(PlanError::NoBreathableGas)?;
+        let stop_gas = richest_gas_within_mod(
+            gases,
+            depth,
+            config.max_ppo2,
+            config.gas_switch_tolerance,
+            &env,
+        )
+        .ok_or(PlanError::NoGasWithinMod)?;
 
         // Where the diver goes when this stop clears. One increment up
         // normally, but from the last stop the next move is the surface, so
@@ -197,15 +264,19 @@ pub fn plan_ascent(
         let next_up = if depth.get() <= config.last_stop.get() {
             0.0
         } else {
-            depth.get() - config.stop_interval.get()
+            (depth.get() - config.stop_interval.get()).max(0.0)
         };
 
+        if next_up >= depth.get() {
+            return Err(PlanError::NoProgress);
+        }
         let mut minutes = 0u32;
         while probe.ceiling().get() > next_up {
             if minutes >= MAX_STOP_MINUTES {
                 return Err(PlanError::StopTooLong);
             }
-            probe.record(depth, Minutes::new(1.0), stop_gas);
+            spend(&mut budget)?;
+            probe.record(depth, Minutes::new(1.0), stop_gas)?;
             minutes += 1;
         }
 
@@ -221,13 +292,11 @@ pub fn plan_ascent(
         }
     }
 
-    // Final leg to the surface, if the loop stopped short of it.
-    if depth.get() > 0.0 {
-        let gas =
-            best_gas_for_depth(gases, depth, config.max_ppo2, config.gas_switch_tolerance, &env).ok_or(PlanError::NoBreathableGas)?;
-        let leg = Minutes::new(depth.get() / rate);
-        probe.record_transit(depth, Meters::ZERO, leg, gas);
-        travel_time += leg.get();
+    if probe.in_decompression() {
+        return Err(PlanError::NoProgress);
+    }
+    if !(stop_time + travel_time).is_finite() {
+        return Err(crate::Error::NumericalFailure.into());
     }
 
     Ok(AscentSummary {

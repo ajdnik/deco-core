@@ -67,7 +67,11 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     for &(limit_p, limit_min) in CNS_LIMITS.iter().skip(1) {
         if p <= limit_p {
             let span = limit_p - previous.0;
-            let t = if span > 0.0 { (p - previous.0) / span } else { 0.0 };
+            let t = if span > 0.0 {
+                (p - previous.0) / span
+            } else {
+                0.0
+            };
             return Some(Minutes::new(previous.1 + (limit_min - previous.1) * t));
         }
         previous = (limit_p, limit_min);
@@ -82,12 +86,18 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
 /// Like [`crate::Tissues`] this is plain data that survives a power cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "serde", serde(try_from = "RawOxygenExposure"))]
 pub struct OxygenExposure {
     cns_fraction: f64,
     otu: f64,
 }
 
 impl OxygenExposure {
+    pub(crate) fn validate(&self) -> Result<(), crate::Error> {
+        crate::error::nonnegative(self.cns_percent(), "CNS exposure")?;
+        crate::error::nonnegative(self.otu, "OTU")
+    }
+
     /// A diver with no accumulated exposure.
     #[inline]
     pub const fn new() -> Self {
@@ -113,7 +123,18 @@ impl OxygenExposure {
     }
 
     /// Charge `duration` at a given oxygen partial pressure to both clocks.
-    pub fn accumulate(&mut self, ppo2: Bar, duration: Minutes) {
+    pub fn accumulate(&mut self, ppo2: Bar, duration: Minutes) -> Result<(), crate::Error> {
+        crate::error::nonnegative(ppo2.get(), "oxygen pressure")?;
+        crate::error::nonnegative(duration.get(), "duration")?;
+        let mut next = *self;
+        next.accumulate_unchecked(ppo2, duration);
+        next.validate()
+            .map_err(|_| crate::Error::NumericalFailure)?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn accumulate_unchecked(&mut self, ppo2: Bar, duration: Minutes) {
         let t = duration.get();
         if !crate::math::is_positive(t) {
             return;
@@ -139,7 +160,17 @@ impl OxygenExposure {
     /// Dive computers commonly use a 90 minute half-time. OTU is not decayed
     /// here: it is a daily budget, and the REPEX limits already account for
     /// recovery between days.
-    pub fn decay_cns(&mut self, elapsed: Minutes) {
+    pub fn decay_cns(&mut self, elapsed: Minutes) -> Result<(), crate::Error> {
+        crate::error::nonnegative(elapsed.get(), "elapsed")?;
+        let mut next = *self;
+        next.decay_cns_unchecked(elapsed);
+        next.validate()
+            .map_err(|_| crate::Error::NumericalFailure)?;
+        *self = next;
+        Ok(())
+    }
+
+    pub(crate) fn decay_cns_unchecked(&mut self, elapsed: Minutes) {
         let t = elapsed.get();
         if !crate::math::is_positive(t) {
             return;
@@ -150,3 +181,24 @@ impl OxygenExposure {
 
 /// Surface half-time of the CNS clock, in minutes.
 pub const CNS_HALF_TIME_MINUTES: f64 = 90.0;
+
+#[cfg(feature = "serde")]
+#[derive(serde::Deserialize)]
+struct RawOxygenExposure {
+    cns_fraction: f64,
+    otu: f64,
+}
+#[cfg(feature = "serde")]
+impl TryFrom<RawOxygenExposure> for OxygenExposure {
+    type Error = crate::Error;
+    fn try_from(raw: RawOxygenExposure) -> Result<Self, Self::Error> {
+        {
+            let value = Self {
+                cns_fraction: raw.cns_fraction,
+                otu: raw.otu,
+            };
+            value.validate()?;
+            Ok(value)
+        }
+    }
+}

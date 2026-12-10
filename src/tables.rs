@@ -54,7 +54,7 @@ pub enum Variant {
 impl Variant {
     /// Nitrogen coefficients for this variant.
     #[inline]
-    pub const fn nitrogen(self) -> &'static GasTable {
+    pub fn nitrogen(self) -> &'static GasTable {
         match self {
             Variant::A => &ZH_L16A_N2,
             Variant::C => &ZH_L16C_N2,
@@ -64,7 +64,7 @@ impl Variant {
     /// Helium coefficients. Bühlmann published one helium table, shared by all
     /// nitrogen variants.
     #[inline]
-    pub const fn helium(self) -> &'static GasTable {
+    pub fn helium(self) -> &'static GasTable {
         &ZH_L16_HE
     }
 }
