@@ -1,0 +1,46 @@
+[package]
+name = "deco-core-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+deco-core = { path = "..", features = ["serde"] }
+serde = "1"
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+# Keep nightly-only tooling and its lockfile outside the library's MSRV build.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "validation"
+path = "fuzz_targets/validation.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "dive_sequence"
+path = "fuzz_targets/dive_sequence.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "planner"
+path = "fuzz_targets/planner.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "persistence"
+path = "fuzz_targets/persistence.rs"
+test = false
+doc = false
+bench = false

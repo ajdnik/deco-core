@@ -211,6 +211,17 @@ cargo install cargo-llvm-cov --locked
 cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info --fail-under-lines 95
 ```
 
+### Fuzz testing
+
+The **Fuzz** GitHub Actions workflow runs four coverage-guided fuzz targets for
+60 seconds each on pull requests and pushes to `main`. They exercise input
+validation, dive sequences, ascent planning, and persistence. Manual runs can
+extend each target to 15 minutes. Failures retain reproducer inputs as artifacts.
+
+See the [fuzz testing guide](https://github.com/ajdnik/deco-core/tree/main/fuzz)
+for local setup, seed inputs, and failure reproduction. Fuzzing uses an independent
+nightly workspace; the library's Rust 1.70 and `no_std` builds remain unchanged.
+
 ## License
 
 MIT
