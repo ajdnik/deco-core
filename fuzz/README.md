@@ -67,6 +67,11 @@ to `main`. **Run workflow** offers 60, 300 or 900 seconds per target. Jobs run
 independently, restore previously discovered corpus inputs, and add the seed
 fixtures before each run. Each job has a 30-minute overall timeout.
 
+CI explicitly installs and selects `x86_64-unknown-linux-gnu`. Prebuilt
+`cargo-fuzz` binaries may default to their own musl build target, whose static
+libc is incompatible with AddressSanitizer. Local source installations normally
+default to the local platform; use `--target` if a prebuilt tool selects another.
+
 Failures fail CI and upload reproducer inputs. Every run also uploads its corpus
 for seven days; successful jobs cache it for future runs. These jobs require no
 secrets. The deterministic test suite continues to provide the Coveralls report

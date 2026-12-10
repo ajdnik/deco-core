@@ -28,13 +28,15 @@ jobs:
         with:
           components: rustfmt
       - uses: dtolnay/rust-toolchain@nightly
+        with:
+          targets: x86_64-unknown-linux-gnu
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-fuzz@0.13.2
       - name: Check fuzz harness formatting
         run: cargo +stable fmt --manifest-path fuzz/Cargo.toml --check
       - name: Fetch locked fuzz dependencies
-        run: cargo +nightly fetch --manifest-path fuzz/Cargo.toml --locked
+        run: cargo +nightly fetch --manifest-path fuzz/Cargo.toml --locked --target x86_64-unknown-linux-gnu
       - uses: actions/cache@v4
         with:
           path: fuzz/corpus/${{ matrix.target }}
@@ -51,7 +53,8 @@ jobs:
           FUZZ_TARGET: ${{ matrix.target }}
           FUZZ_SECONDS: ${{ inputs.seconds || '60' }}
           CARGO_NET_OFFLINE: 'true'
-        run: cargo +nightly fuzz run "$FUZZ_TARGET" -- -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 -max_len=4096
+        # Prebuilt cargo-fuzz can default to musl; ASan needs the runner's GNU target.
+        run: cargo +nightly fuzz run "$FUZZ_TARGET" --target x86_64-unknown-linux-gnu -- -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 -max_len=4096
       - name: Save failure inputs
         if: failure()
         uses: actions/upload-artifact@v4
