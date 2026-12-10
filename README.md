@@ -192,6 +192,21 @@ cargo clippy --all-targets
 cargo build --target riscv32imac-unknown-none-elf --release   # no_std proof
 ```
 
+CI collects coverage with all features enabled using
+[cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and reports it to
+[Coveralls](https://coveralls.io/github/ajdnik/deco-core) using the
+`COVERALLS_REPO_TOKEN` repository secret. Fork pull requests and Dependabot runs
+still collect coverage but skip the upload because repository secrets are unavailable.
+Doctests run in the test jobs but are not included in the coverage report.
+
+To generate the same LCOV report locally:
+
+```sh
+rustup component add llvm-tools-preview
+cargo install cargo-llvm-cov --locked
+cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info
+```
+
 ## License
 
 MIT
