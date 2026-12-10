@@ -1,5 +1,8 @@
 # deco-core
 
+[![Rust CI](https://github.com/ajdnik/deco-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajdnik/deco-core/actions/workflows/ci.yml)
+[![Coverage Status](https://coveralls.io/repos/github/ajdnik/deco-core/badge.svg?branch=main)](https://coveralls.io/github/ajdnik/deco-core?branch=main)
+
 Bühlmann ZH-L16 with Gradient Factors, as a `no_std`, allocation-free Rust
 library.
 
