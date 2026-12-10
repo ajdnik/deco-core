@@ -4,6 +4,12 @@
 //! to get them from `libm`. Everything the model needs goes through here, which
 //! also makes it obvious how little transcendental math is actually involved.
 
+/// Absolute value, available without `std` on the minimum supported Rust version.
+#[inline]
+pub(crate) fn abs(x: f64) -> f64 {
+    libm::fabs(x)
+}
+
 /// `2^x`.
 #[inline]
 pub(crate) fn exp2(x: f64) -> f64 {

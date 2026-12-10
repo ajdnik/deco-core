@@ -3,6 +3,7 @@
 use crate::environment::{atmospheric_pressure, Environment};
 use crate::gas::Gas;
 use crate::gradient::GradientFactors;
+use crate::math;
 use crate::oxygen::OxygenExposure;
 use crate::tables::{Variant, COMPARTMENTS};
 use crate::tissue::Tissues;
@@ -435,7 +436,7 @@ impl DecoModel {
             // Solving M_gf(P) = tension for P with a fixed GF Low, which is
             // linear and so has a closed form.
             let denominator = 1.0 - gf_low + gf_low / b;
-            if denominator.abs() < f64::EPSILON {
+            if math::abs(denominator) < f64::EPSILON {
                 continue;
             }
             let p = (self.tissues.tension_internal(i) - gf_low * a) / denominator;
