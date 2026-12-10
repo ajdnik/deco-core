@@ -198,13 +198,14 @@ CI collects coverage with all features enabled using
 `COVERALLS_REPO_TOKEN` repository secret. Fork pull requests and Dependabot runs
 still collect coverage but skip the upload because repository secrets are unavailable.
 Doctests run in the test jobs but are not included in the coverage report.
+The coverage job fails if overall line coverage falls below 95%.
 
 To generate the same LCOV report locally:
 
 ```sh
 rustup component add llvm-tools-preview
 cargo install cargo-llvm-cov --locked
-cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info
+cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info --fail-under-lines 95
 ```
 
 ## License

@@ -22,7 +22,7 @@ jobs:
           components: llvm-tools-preview
       - uses: taiki-e/install-action@cargo-llvm-cov
       - name: Generate coverage
-        run: cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info
+        run: cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info --fail-under-lines 95
       - name: Upload coverage to Coveralls
         # Repository secrets are unavailable to fork PRs and Dependabot runs.
         if: >-
