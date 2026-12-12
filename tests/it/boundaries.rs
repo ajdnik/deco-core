@@ -1,23 +1,5 @@
+use crate::common::*;
 use deco_core::*;
-
-fn close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() < 1e-10,
-        "expected {expected}, got {actual}"
-    );
-}
-
-fn loaded() -> DecoModel {
-    let mut model = DecoModel::new(
-        Environment::default(),
-        Variant::C,
-        GradientFactors::default(),
-    );
-    model
-        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
-        .unwrap();
-    model
-}
 
 #[test]
 fn rebreather_setpoint_changes_are_atomic_and_affect_loop_gas() {
@@ -26,27 +8,27 @@ fn rebreather_setpoint_changes_are_atomic_and_affect_loop_gas() {
     assert_eq!(loop_.diluent(), diluent);
     assert_eq!(loop_.setpoint(), Bar::new(1.2));
     let gas = loop_.loop_gas(Bar::new(4.0)).unwrap();
-    close(gas.o2(), 0.30);
-    close(gas.he(), 0.35);
-    close(gas.n2(), 0.35);
+    approx(gas.o2(), 0.30);
+    approx(gas.he(), 0.35);
+    approx(gas.n2(), 0.35);
     loop_.set_setpoint(Bar::new(1.6)).unwrap();
     assert_eq!(loop_.setpoint(), Bar::new(1.6));
     assert_eq!(loop_.diluent(), diluent);
-    close(loop_.loop_gas(Bar::new(4.0)).unwrap().o2(), 0.40);
+    approx(loop_.loop_gas(Bar::new(4.0)).unwrap().o2(), 0.40);
     let before = loop_;
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert_eq!(
             loop_.set_setpoint(Bar::new(bad)),
-            Err(Error::InvalidInput("setpoint"))
+            Err(Error::InvalidInput(Field::Setpoint))
         );
         assert_eq!(loop_, before);
         assert_eq!(
             loop_.loop_gas(Bar::new(bad)),
-            Err(Error::InvalidInput("ambient pressure"))
+            Err(Error::InvalidInput(Field::AmbientPressure))
         );
         assert_eq!(
             loop_.can_hold_setpoint(Bar::new(bad)),
-            Err(Error::InvalidInput("ambient pressure"))
+            Err(Error::InvalidInput(Field::AmbientPressure))
         );
     }
 }
@@ -71,7 +53,7 @@ fn rebreather_clamps_at_surface_and_diluent_limits() {
         (6.0, false, 0.2),
     ] {
         assert_eq!(loop_.can_hold_setpoint(Bar::new(ambient)), Ok(can_hold));
-        close(loop_.loop_gas(Bar::new(ambient)).unwrap().o2(), oxygen);
+        approx(loop_.loop_gas(Bar::new(ambient)).unwrap().o2(), oxygen);
     }
     let pure_oxygen = Rebreather::new(Bar::new(1.0), Gas::OXYGEN).unwrap();
     for ambient in [0.8, 1.0, 5.0] {
@@ -85,15 +67,15 @@ fn rebreather_clamps_at_surface_and_diluent_limits() {
 
 #[test]
 fn density_and_site_conversions_preserve_pressure_and_depth() {
-    close(meters_per_bar_from_density(1000.0), 10.197162129779283);
-    close(meters_per_bar_from_density(1030.0), 9.900157407552703);
+    approx(meters_per_bar_from_density(1000.0), 10.197162129779283);
+    approx(meters_per_bar_from_density(1030.0), 9.900157407552703);
     for env in [
         Environment::SEA_LEVEL_SALT,
         Environment::SEA_LEVEL_FRESH,
         Environment::fresh_at_altitude(Meters::new(2400.0)).unwrap(),
     ] {
         for depth in [-2.0, 0.0, 10.0, 100.0] {
-            close(
+            approx(
                 env.depth_at(env.ambient_at(Meters::new(depth))).get(),
                 depth,
             );
@@ -103,12 +85,12 @@ fn density_and_site_conversions_preserve_pressure_and_depth() {
     assert_eq!(atmospheric_pressure(Meters::new(50_000.0)), Bar::ZERO);
     assert_eq!(
         Environment::fresh_at_altitude(Meters::new(50_000.0)),
-        Err(Error::InvalidInput("surface pressure"))
+        Err(Error::InvalidInput(Field::SurfacePressure))
     );
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(
             Environment::new(Bar::STANDARD_ATMOSPHERE, bad),
-            Err(Error::InvalidInput("metres per bar"))
+            Err(Error::InvalidInput(Field::MetersPerBar))
         );
     }
 }
@@ -154,7 +136,7 @@ fn gradient_factors_interpolate_and_clamp_at_both_ends() {
     assert_eq!(gf.low(), 0.4);
     assert_eq!(gf.high(), 0.8);
     for (pressure, expected) in [(0.5, 0.8), (1.0, 0.8), (2.0, 0.6), (3.0, 0.4), (4.0, 0.4)] {
-        close(
+        approx(
             gf.at(Bar::new(pressure), Bar::new(3.0), Bar::new(1.0)),
             expected,
         );
@@ -189,14 +171,14 @@ fn changing_gradient_factors_keeps_the_deep_reference_until_reset() {
     assert_eq!(model.snapshot().gradient_reference, Some(reference));
     assert_eq!(model.tissues(), &before.tissues);
     assert_eq!(model.oxygen(), &before.oxygen);
-    close(model.gradient_factor_at(reference), 0.3);
-    close(
+    approx(model.gradient_factor_at(reference), 0.3);
+    approx(
         model.gradient_factor_at(model.environment().surface_pressure()),
         0.7,
     );
     model.reset_gradient_reference();
     assert_eq!(model.snapshot().gradient_reference, None);
-    close(model.gradient_factor_at(reference), 0.7);
+    approx(model.gradient_factor_at(reference), 0.7);
 }
 
 #[test]
@@ -217,13 +199,13 @@ fn zero_length_surface_interval_and_transit_preserve_the_snapshot() {
     invalid.gradient_reference = Some(Bar::new(0.5));
     assert_eq!(
         DecoModel::restore(invalid),
-        Err(Error::InvalidInput("gradient reference"))
+        Err(Error::InvalidInput(Field::GradientReference))
     );
 }
 
 #[test]
 fn oxygen_thresholds_interpolation_and_recovery() {
-    use deco_core::oxygen::cns_limit_minutes;
+    use deco_core::cns_limit_minutes;
     for p in [-1.0, 0.49, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert_eq!(cns_limit_minutes(Bar::new(p)), None);
     }
@@ -235,14 +217,14 @@ fn oxygen_thresholds_interpolation_and_recovery() {
         (1.6, 45.0),
         (2.0, 45.0),
     ] {
-        close(cns_limit_minutes(Bar::new(p)).unwrap().get(), minutes);
+        approx(cns_limit_minutes(Bar::new(p)).unwrap().get(), minutes);
     }
     let mut oxygen = OxygenExposure::new();
     oxygen
         .accumulate(Bar::new(1.0), Minutes::new(30.0))
         .unwrap();
-    close(oxygen.cns_percent(), 10.0);
-    close(oxygen.otu(), 30.0);
+    approx(oxygen.cns_percent(), 10.0);
+    approx(oxygen.otu(), 30.0);
     let before = oxygen;
     oxygen.accumulate(Bar::new(1.6), Minutes::ZERO).unwrap();
     oxygen
@@ -257,14 +239,14 @@ fn oxygen_thresholds_interpolation_and_recovery() {
         assert_eq!(oxygen, before);
     }
     oxygen.decay_cns(Minutes::new(180.0)).unwrap();
-    close(oxygen.cns_percent(), 2.5);
+    approx(oxygen.cns_percent(), 2.5);
     assert_eq!(oxygen.otu(), before.otu());
 }
 
 #[test]
 fn errors_explain_the_failure_to_callers() {
     for (error, message) in [
-        (Error::InvalidInput("depth"), "invalid depth"),
+        (Error::InvalidInput(Field::Depth), "invalid depth"),
         (Error::NumericalFailure, "numerical calculation failed"),
         (Error::UnsupportedVersion, "unsupported snapshot version"),
     ] {
@@ -309,10 +291,9 @@ fn errors_explain_the_failure_to_callers() {
     }
 }
 
-#[cfg(feature = "std")]
 #[test]
 fn errors_support_standard_error_trait_objects() {
-    let errors: [&dyn std::error::Error; 3] = [
+    let errors: [&dyn core::error::Error; 3] = [
         &Error::NumericalFailure,
         &GasError::ImpossibleMix,
         &PlanError::NoGases,
@@ -321,4 +302,11 @@ fn errors_support_standard_error_trait_objects() {
         assert!(error.source().is_none());
         assert!(!error.to_string().is_empty());
     }
+    let wrapped = PlanError::Calculation(Error::NumericalFailure);
+    let source = core::error::Error::source(&wrapped).expect("calculation errors expose a source");
+    assert_eq!(source.to_string(), "numerical calculation failed");
+    assert_eq!(
+        Error::from(GasError::NotFinite),
+        Error::Gas(GasError::NotFinite)
+    );
 }

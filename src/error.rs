@@ -1,37 +1,294 @@
-//! Errors at numerical and state boundaries.
+//! Errors at numerical, gas and planning boundaries.
+//!
+//! Every error type is `#[non_exhaustive]`: match with a wildcard arm so new
+//! failure modes can be added without a breaking release.
+
+use core::fmt;
+
+/// The input or stored value an [`Error::InvalidInput`] refers to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
+pub enum Field {
+    /// Ambient pressure for a tissue or loop calculation.
+    AmbientPressure,
+    /// [`AscentConfig`](crate::AscentConfig) ascent rate.
+    AscentRate,
+    /// CNS oxygen clock.
+    CnsExposure,
+    /// A depth.
+    Depth,
+    /// A duration, or a zero-length move between two different depths.
+    Duration,
+    /// Pressure at the end of a transit.
+    EndingPressure,
+    /// Starting depth of a transit.
+    FromDepth,
+    /// [`AscentConfig`](crate::AscentConfig) gas switch tolerance.
+    GasSwitchTolerance,
+    /// Gradient factor high.
+    GfHigh,
+    /// Gradient factor low.
+    GfLow,
+    /// Saved gradient-factor reference pressure.
+    GradientReference,
+    /// A helium tissue tension.
+    HeliumTension,
+    /// [`AscentConfig`](crate::AscentConfig) last stop depth.
+    LastStop,
+    /// [`AscentConfig`](crate::AscentConfig) iteration budget.
+    MaxIterations,
+    /// [`AscentConfig`](crate::AscentConfig) oxygen partial pressure limit.
+    MaxPpo2,
+    /// Water density, as metres per bar.
+    MetersPerBar,
+    /// A nitrogen tissue tension.
+    NitrogenTension,
+    /// Oxygen toxicity units.
+    Otu,
+    /// Oxygen partial pressure.
+    Ppo2,
+    /// Rebreather setpoint.
+    Setpoint,
+    /// Depth an ascent starts from.
+    StartingDepth,
+    /// Pressure at the start of a transit.
+    StartingPressure,
+    /// [`AscentConfig`](crate::AscentConfig) stop spacing.
+    StopInterval,
+    /// Surface pressure of a dive site.
+    SurfacePressure,
+    /// Destination depth of a transit.
+    ToDepth,
+    /// Combined tissue tension of one compartment.
+    TotalTension,
+}
+
+impl Field {
+    /// Human-readable name, as used in error messages.
+    #[must_use]
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::AmbientPressure => "ambient pressure",
+            Self::AscentRate => "ascent rate",
+            Self::CnsExposure => "CNS exposure",
+            Self::Depth => "depth",
+            Self::Duration => "duration",
+            Self::EndingPressure => "ending pressure",
+            Self::FromDepth => "from depth",
+            Self::GasSwitchTolerance => "gas switch tolerance",
+            Self::GfHigh => "GF high",
+            Self::GfLow => "GF low",
+            Self::GradientReference => "gradient reference",
+            Self::HeliumTension => "helium tension",
+            Self::LastStop => "last stop",
+            Self::MaxIterations => "iteration budget",
+            Self::MaxPpo2 => "maximum oxygen pressure",
+            Self::MetersPerBar => "metres per bar",
+            Self::NitrogenTension => "nitrogen tension",
+            Self::Otu => "OTU",
+            Self::Ppo2 => "oxygen pressure",
+            Self::Setpoint => "setpoint",
+            Self::StartingDepth => "starting depth",
+            Self::StartingPressure => "starting pressure",
+            Self::StopInterval => "stop interval",
+            Self::SurfacePressure => "surface pressure",
+            Self::ToDepth => "to depth",
+            Self::TotalTension => "total tension",
+        }
+    }
+}
+
+impl fmt::Display for Field {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
 /// Invalid input or an unsuccessful numerical calculation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Error {
-    /// A named input is outside its supported domain.
-    InvalidInput(&'static str),
+    /// An input is outside its supported domain.
+    InvalidInput(Field),
+    /// A gas mixture was rejected.
+    Gas(GasError),
     /// A calculation produced an invalid state.
     NumericalFailure,
     /// The snapshot format is unsupported.
     UnsupportedVersion,
 }
-impl core::fmt::Display for Error {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+impl fmt::Display for Error {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidInput(field) => write!(f, "invalid {field}"),
+            Self::Gas(e) => e.fmt(f),
             Self::NumericalFailure => f.write_str("numerical calculation failed"),
             Self::UnsupportedVersion => f.write_str("unsupported snapshot version"),
         }
     }
 }
-#[cfg(feature = "std")]
-impl std::error::Error for Error {}
-pub(crate) fn nonnegative(value: f64, field: &'static str) -> Result<(), Error> {
+
+impl core::error::Error for Error {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Gas(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<GasError> for Error {
+    fn from(error: GasError) -> Self {
+        Self::Gas(error)
+    }
+}
+
+/// Something wrong with a requested gas mixture.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum GasError {
+    /// A fraction was negative, or the oxygen and helium fractions summed to
+    /// more than 1.0, leaving no room for nitrogen.
+    ImpossibleMix,
+    /// A fraction was NaN or infinite.
+    NotFinite,
+}
+
+impl fmt::Display for GasError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::ImpossibleMix => f.write_str("gas fractions do not sum to a usable mix"),
+            Self::NotFinite => f.write_str("gas fraction was not a finite number"),
+        }
+    }
+}
+
+impl core::error::Error for GasError {}
+
+/// Why a plan could not be produced.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum PlanError {
+    /// Invalid input or numerical failure.
+    Calculation(Error),
+    /// Starting position is above the model ceiling.
+    AboveCeiling,
+    /// The total iteration budget was exhausted.
+    BudgetExceeded,
+    /// Floating point arithmetic prevented progress.
+    NoProgress,
+    /// The output slice was too short. The schedule needed more stops than it
+    /// had room for; retry with a larger buffer.
+    BufferTooSmall,
+    /// No gas in the set met the upper MOD limit at some ascent depth.
+    NoGasWithinMod,
+    /// A stop ran past the planner's internal cap of 600 minutes without the
+    /// ceiling lifting, a computational limit, not a physiological conclusion.
+    StopTooLong,
+    /// The gas list was empty.
+    NoGases,
+}
+
+impl fmt::Display for PlanError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Calculation(e) => e.fmt(f),
+            Self::AboveCeiling => f.write_str("starting depth is above the ceiling"),
+            Self::BudgetExceeded => f.write_str("planner iteration budget exhausted"),
+            Self::NoProgress => f.write_str("planner made no progress"),
+            Self::BufferTooSmall => f.write_str("output buffer too small for this schedule"),
+            Self::NoGasWithinMod => {
+                f.write_str("no gas meets upper MOD limit at some ascent depth")
+            }
+            Self::StopTooLong => f.write_str("stop exceeded the maximum permitted length"),
+            Self::NoGases => f.write_str("no gases supplied"),
+        }
+    }
+}
+
+impl core::error::Error for PlanError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Calculation(e) => Some(e),
+            _ => None,
+        }
+    }
+}
+
+impl From<Error> for PlanError {
+    fn from(error: Error) -> Self {
+        Self::Calculation(error)
+    }
+}
+
+/// Classify a failed validation of a state this crate computed itself.
+///
+/// Every caller validates its inputs first, so when the state it then computes
+/// fails validation the arithmetic went wrong (overflow, NaN), whichever field
+/// the validator happened to name. That is reported as
+/// [`Error::NumericalFailure`] by design; the field would mislead callers into
+/// blaming their input.
+#[expect(
+    clippy::map_err_ignore,
+    reason = "a computed state's field name is not actionable for callers"
+)]
+pub(crate) fn computed<T, E>(result: Result<T, E>) -> Result<T, Error> {
+    result.map_err(|_| Error::NumericalFailure)
+}
+
+pub(crate) fn nonnegative(value: f64, field: Field) -> Result<(), Error> {
     if value.is_finite() && value >= 0.0 {
         Ok(())
     } else {
         Err(Error::InvalidInput(field))
     }
 }
-pub(crate) fn positive(value: f64, field: &'static str) -> Result<(), Error> {
+pub(crate) fn positive(value: f64, field: Field) -> Result<(), Error> {
     nonnegative(value, field)?;
     if value > 0.0 {
         Ok(())
     } else {
         Err(Error::InvalidInput(field))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::format;
+    use std::string::ToString;
+
+    #[test]
+    fn invalid_input_names_the_field() {
+        assert_eq!(
+            format!("{}", Error::InvalidInput(Field::StopInterval)),
+            "invalid stop interval"
+        );
+        assert_eq!(Field::Ppo2.to_string(), "oxygen pressure");
+    }
+
+    #[test]
+    fn gas_errors_keep_their_cause() {
+        let error = Error::from(GasError::NotFinite);
+        assert_eq!(error, Error::Gas(GasError::NotFinite));
+        assert_eq!(error.to_string(), GasError::NotFinite.to_string());
+        assert!(core::error::Error::source(&error).is_some());
+    }
+
+    #[test]
+    fn validators_accept_and_reject_the_documented_domains() {
+        assert_eq!(nonnegative(0.0, Field::Depth), Ok(()));
+        assert_eq!(
+            positive(0.0, Field::Depth),
+            Err(Error::InvalidInput(Field::Depth))
+        );
+        assert_eq!(
+            positive(f64::INFINITY, Field::Depth),
+            Err(Error::InvalidInput(Field::Depth))
+        );
+        assert_eq!(
+            nonnegative(f64::NAN, Field::Duration),
+            Err(Error::InvalidInput(Field::Duration))
+        );
     }
 }

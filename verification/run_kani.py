@@ -83,7 +83,7 @@ def audit(log, inventory):
 
 def source_digest():
     paths = sorted([*ROOT.glob("src/**/*.rs"), *ROOT.glob("verification/*.py"),
-                    INVENTORY, ROOT / "Cargo.toml", ROOT / "Cargo.lock", ROOT / "build.rs"])
+                    INVENTORY, ROOT / "Cargo.toml", ROOT / "Cargo.lock"])
     digest = hashlib.sha256()
     for path in paths:
         digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes() + b"\0")

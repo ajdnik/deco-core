@@ -8,28 +8,15 @@
 //! Unless stated otherwise these use `Variant::A` with raw gradient factors,
 //! because that is the configuration the article's worked examples used.
 
+use crate::common::*;
+
 use deco_core::{
-    atmospheric_pressure, plan_ascent, richest_gas_within_mod, AscentConfig, Bar, DecoModel,
-    Environment, Gas, GradientFactors, Meters, Minutes, Rebreather, Stop, Variant, MAX_PPO2_DECO,
-    MAX_PPO2_WORKING,
+    AscentConfig, Bar, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO,
+    MAX_PPO2_WORKING, Meters, Minutes, Rebreather, Stop, Variant, atmospheric_pressure,
+    richest_gas_within_mod,
 };
 
 /// Assert two floats agree to `tol`.
-#[track_caller]
-fn close(actual: f64, expected: f64, tol: f64) {
-    assert!(
-        (actual - expected).abs() <= tol,
-        "expected {expected}, got {actual} (tolerance {tol})"
-    );
-}
-
-fn raw_model() -> DecoModel {
-    DecoModel::new(
-        Environment::SEA_LEVEL_SALT,
-        Variant::A,
-        GradientFactors::RAW,
-    )
-}
 
 #[test]
 fn zh_l16a_coefficients_match_the_closed_form() {
@@ -230,10 +217,12 @@ fn maximum_operating_depths() {
         1e-6,
     );
     // A mix with no oxygen has no MOD.
-    assert!(Gas::new(0.0, 0.5)
-        .unwrap()
-        .max_operating_depth(MAX_PPO2_DECO, mpb)
-        .is_none());
+    assert!(
+        Gas::new(0.0, 0.5)
+            .unwrap()
+            .max_operating_depth(MAX_PPO2_DECO, mpb)
+            .is_none()
+    );
 }
 
 #[test]
@@ -456,17 +445,17 @@ fn schedule_is_more_conservative_than_the_articles_haldane_travel_legs() {
             .unwrap();
 
         let mut stops = [Stop::default(); 16];
-        let plan = plan_ascent(
-            &model,
-            Meters::new(40.0),
-            &[Gas::AIR],
-            &AscentConfig::default(),
-            &mut stops,
-        )
-        .expect("schedule fits");
+        let plan = model
+            .plan_ascent(
+                Meters::new(40.0),
+                &[Gas::AIR],
+                &AscentConfig::default(),
+                &mut stops,
+            )
+            .expect("schedule fits");
 
-        assert_eq!(plan.stop_count, stops_expected.len(), "stop count");
-        for (actual, &(depth, minutes)) in stops[..plan.stop_count].iter().zip(stops_expected) {
+        assert_eq!(plan.stops.len(), stops_expected.len(), "stop count");
+        for (actual, &(depth, minutes)) in plan.stops.iter().zip(stops_expected) {
             close(actual.depth.get(), depth, 1e-9);
             close(actual.duration.get(), minutes, 1e-9);
         }
@@ -474,7 +463,7 @@ fn schedule_is_more_conservative_than_the_articles_haldane_travel_legs() {
 
         // Brief deep, long shallow: stops get shallower and the last is the
         // longest.
-        for pair in stops[..plan.stop_count].windows(2) {
+        for pair in plan.stops.windows(2) {
             assert!(pair[0].depth.get() > pair[1].depth.get());
         }
         assert!(plan.time_to_surface.get() > plan.stop_time.get());
@@ -494,14 +483,14 @@ fn tighter_gradient_factors_cost_more_decompression() {
             .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
             .unwrap();
         let mut stops = [Stop::default(); 16];
-        let plan = plan_ascent(
-            &model,
-            Meters::new(40.0),
-            &[Gas::AIR],
-            &AscentConfig::default(),
-            &mut stops,
-        )
-        .unwrap();
+        let plan = model
+            .plan_ascent(
+                Meters::new(40.0),
+                &[Gas::AIR],
+                &AscentConfig::default(),
+                &mut stops,
+            )
+            .unwrap();
         *slot = plan.stop_time.get();
     }
     assert!(times[0] < times[1] && times[1] < times[2], "{times:?}");
@@ -522,24 +511,24 @@ fn deco_gases_shorten_the_schedule() {
     };
 
     let mut stops = [Stop::default(); 16];
-    let on_air = plan_ascent(
-        &build(),
-        Meters::new(40.0),
-        &[Gas::AIR],
-        &AscentConfig::default(),
-        &mut stops,
-    )
-    .unwrap();
+    let on_air = build()
+        .plan_ascent(
+            Meters::new(40.0),
+            &[Gas::AIR],
+            &AscentConfig::default(),
+            &mut stops,
+        )
+        .unwrap();
 
     let mut stops2 = [Stop::default(); 16];
-    let with_deco = plan_ascent(
-        &build(),
-        Meters::new(40.0),
-        &[Gas::AIR, Gas::EAN50, Gas::OXYGEN],
-        &AscentConfig::default(),
-        &mut stops2,
-    )
-    .unwrap();
+    let with_deco = build()
+        .plan_ascent(
+            Meters::new(40.0),
+            &[Gas::AIR, Gas::EAN50, Gas::OXYGEN],
+            &AscentConfig::default(),
+            &mut stops2,
+        )
+        .unwrap();
 
     assert!(
         with_deco.stop_time.get() < on_air.stop_time.get(),
@@ -558,14 +547,14 @@ fn planning_does_not_mutate_the_model() {
     let before = *model.tissues();
 
     let mut stops = [Stop::default(); 16];
-    let _ = plan_ascent(
-        &model,
-        Meters::new(40.0),
-        &[Gas::AIR],
-        &AscentConfig::default(),
-        &mut stops,
-    )
-    .unwrap();
+    let _ = model
+        .plan_ascent(
+            Meters::new(40.0),
+            &[Gas::AIR],
+            &AscentConfig::default(),
+            &mut stops,
+        )
+        .unwrap();
 
     assert_eq!(
         &before,
@@ -586,8 +575,7 @@ fn buffer_too_small_is_an_error_not_a_panic() {
         .unwrap();
 
     let mut stops = [Stop::default(); 1];
-    let result = plan_ascent(
-        &model,
+    let result = model.plan_ascent(
         Meters::new(45.0),
         &[Gas::AIR],
         &AscentConfig::default(),
@@ -601,13 +589,7 @@ fn no_gases_is_an_error() {
     let model = raw_model();
     let mut stops = [Stop::default(); 4];
     assert_eq!(
-        plan_ascent(
-            &model,
-            Meters::new(10.0),
-            &[],
-            &AscentConfig::default(),
-            &mut stops
-        ),
+        model.plan_ascent(Meters::new(10.0), &[], &AscentConfig::default(), &mut stops),
         Err(deco_core::PlanError::NoGases)
     );
 }
@@ -634,12 +616,16 @@ fn rebreather_holds_its_setpoint_until_the_diluent_runs_out_of_room() {
     close(at(0.0).o2(), 1.0, 1e-9);
 
     // Past 60 m this diluent alone busts the working limit.
-    assert!(loop_
-        .can_hold_setpoint(env.ambient_at(Meters::new(45.0)))
-        .unwrap());
-    assert!(!loop_
-        .can_hold_setpoint(env.ambient_at(Meters::new(60.0)))
-        .unwrap());
+    assert!(
+        loop_
+            .can_hold_setpoint(env.ambient_at(Meters::new(45.0)))
+            .unwrap()
+    );
+    assert!(
+        !loop_
+            .can_hold_setpoint(env.ambient_at(Meters::new(60.0)))
+            .unwrap()
+    );
     close(
         diluent.ppo2(env.ambient_at(Meters::new(60.0))).get(),
         1.47,
@@ -791,9 +777,11 @@ fn zero_duration_is_a_no_op_and_negative_is_rejected() {
     model
         .record(Meters::new(30.0), Minutes::ZERO, Gas::AIR)
         .unwrap();
-    assert!(model
-        .record(Meters::new(30.0), Minutes::new(-5.0), Gas::AIR)
-        .is_err());
+    assert!(
+        model
+            .record(Meters::new(30.0), Minutes::new(-5.0), Gas::AIR)
+            .is_err()
+    );
     assert_eq!(&before, model.tissues());
 }
 

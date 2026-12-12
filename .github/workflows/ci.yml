@@ -5,7 +5,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        features: ['', 'std', 'serde', 'std,serde']
+        features: ['', 'serde']
     steps:
       - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
@@ -61,7 +61,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - uses: dtolnay/rust-toolchain@1.70.0
+      - uses: dtolnay/rust-toolchain@1.85.0
         with:
           targets: riscv32imac-unknown-none-elf
       - run: cargo check --locked --all-features
@@ -71,7 +71,7 @@ jobs:
         run: |
           {
             echo "### Compatibility"
-            echo "- MSRV: 1.70.0"
+            echo "- MSRV: 1.85.0"
             echo "- Bare-metal target: \`riscv32imac-unknown-none-elf\`"
             echo "- Result: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"

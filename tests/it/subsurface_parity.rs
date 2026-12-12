@@ -32,9 +32,11 @@
 //! otherwise the comparison would be measuring unit conventions rather than
 //! decompression.
 
+use crate::common::*;
+
 use deco_core::{
-    plan_ascent, richest_gas_within_mod, AscentConfig, Bar, DecoModel, Environment, Gas,
-    GradientFactors, Meters, Minutes, Stop, Variant, MAX_PPO2_DECO,
+    AscentConfig, Bar, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO, Meters,
+    Minutes, Stop, Variant, richest_gas_within_mod,
 };
 
 /// Subsurface's seawater test salinity, in its own units.
@@ -61,14 +63,6 @@ fn subsurface_env(salinity: f64) -> Environment {
 fn droptime(depth_m: f64) -> Minutes {
     let seconds = (depth_m * 1000.0 * 60.0 / (DESCENT_RATE_M_PER_MIN * 1000.0)) as i64;
     Minutes::from_secs(seconds as f64)
-}
-
-#[track_caller]
-fn close(actual: f64, expected: f64, tol: f64) {
-    assert!(
-        (actual - expected).abs() <= tol,
-        "expected {expected}, got {actual} (tolerance {tol})"
-    );
 }
 
 #[test]
@@ -121,28 +115,27 @@ fn subsurface_test_metric_runtime() {
         )
         .unwrap();
 
-    let config = AscentConfig {
-        stop_interval: Meters::new(3.0),
-        ascent_rate: ASCENT_RATE_M_PER_MIN,
-        max_ppo2: MAX_PPO2_DECO,
+    let config = AscentConfig::default()
+        .with_stop_interval(Meters::new(3.0))
+        .with_ascent_rate(ASCENT_RATE_M_PER_MIN)
+        .with_max_ppo2(MAX_PPO2_DECO)
         // setupPrefs() sets prefs.last_stop = true, meaning 6 m.
-        last_stop: Meters::new(6.0),
-        ..AscentConfig::default()
-    };
+        .with_last_stop(Meters::new(6.0));
 
     let mut stops = [Stop::default(); 32];
-    let plan =
-        plan_ascent(&model, Meters::new(79.0), &gases, &config, &mut stops).expect("schedule fits");
+    let plan = model
+        .plan_ascent(Meters::new(79.0), &gases, &config, &mut stops)
+        .expect("schedule fits");
 
     let runtime = BOTTOM_PHASE_MINUTES + plan.time_to_surface.get();
     close(runtime, EXPECTED_RUNTIME_MINUTES, 2.0);
 
     // Sanity on the shape: stops get shallower, and the 6 m stop is the longest
     // because it is absorbing everything the 3 m stop would otherwise take.
-    for pair in stops.get(..plan.stop_count).unwrap_or(&[]).windows(2) {
+    for pair in plan.stops.windows(2) {
         assert!(pair[0].depth.get() > pair[1].depth.get());
     }
-    let last = stops.get(plan.stop_count - 1).expect("at least one stop");
+    let last = plan.stops.last().expect("at least one stop");
     close(last.depth.get(), 6.0, 1e-9);
     assert!(last.duration.get() > 20.0);
 }
@@ -175,13 +168,12 @@ fn last_stop_depth_barely_changes_total_runtime() {
 
     let mut totals = [0.0f64; 2];
     for (slot, last_stop) in totals.iter_mut().zip([6.0, 3.0]) {
-        let config = AscentConfig {
-            ascent_rate: ASCENT_RATE_M_PER_MIN,
-            last_stop: Meters::new(last_stop),
-            ..AscentConfig::default()
-        };
+        let config = AscentConfig::default()
+            .with_ascent_rate(ASCENT_RATE_M_PER_MIN)
+            .with_last_stop(Meters::new(last_stop));
         let mut stops = [Stop::default(); 32];
-        let plan = plan_ascent(&build(), Meters::new(79.0), &gases, &config, &mut stops)
+        let plan = build()
+            .plan_ascent(Meters::new(79.0), &gases, &config, &mut stops)
             .expect("schedule fits");
         *slot = 30.0 + plan.time_to_surface.get();
     }
@@ -219,18 +211,18 @@ fn last_stop_holds_until_the_ceiling_reaches_the_surface() {
         .record(Meters::new(79.0), Minutes::new(30.0) - descent, bottom_gas)
         .unwrap();
 
-    let config = AscentConfig {
-        ascent_rate: ASCENT_RATE_M_PER_MIN,
-        last_stop: Meters::new(6.0),
-        ..AscentConfig::default()
-    };
+    let config = AscentConfig::default()
+        .with_ascent_rate(ASCENT_RATE_M_PER_MIN)
+        .with_last_stop(Meters::new(6.0));
     let mut stops = [Stop::default(); 32];
-    let plan = plan_ascent(&model, Meters::new(79.0), &gases, &config, &mut stops).expect("fits");
+    let plan = model
+        .plan_ascent(Meters::new(79.0), &gases, &config, &mut stops)
+        .expect("fits");
 
     // Replay the schedule and confirm the diver is genuinely clear at the end.
     let mut replay = model;
     let mut depth = Meters::new(79.0);
-    for stop in stops.get(..plan.stop_count).unwrap_or(&[]) {
+    for stop in plan.stops {
         let leg = Minutes::new((depth.get() - stop.depth.get()) / ASCENT_RATE_M_PER_MIN);
         replay
             .record_transit(depth, stop.depth, leg, stop.gas)

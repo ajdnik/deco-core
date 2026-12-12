@@ -1,0 +1,2 @@
+# Power of 10, rule 4: no function longer than one printed page.
+too-many-lines-threshold = 60

@@ -1,27 +1,23 @@
+use crate::common::*;
 use deco_core::*;
-
-fn surface_model() -> DecoModel {
-    DecoModel::new(
-        Environment::default(),
-        Variant::C,
-        GradientFactors::default(),
-    )
-}
 
 #[test]
 fn direct_ascent_needs_no_stop_buffer_and_preserves_the_model() {
     let model = surface_model();
     let before = model.snapshot();
     let config = AscentConfig::default();
-    let summary = plan_ascent(&model, Meters::new(10.0), &[Gas::AIR], &config, &mut []).unwrap();
-    assert_eq!(summary.stop_count, 0);
+    let summary = model
+        .plan_ascent(Meters::new(10.0), &[Gas::AIR], &config, &mut [])
+        .unwrap();
+    assert_eq!(summary.stops.len(), 0);
     assert_eq!(summary.stop_time, Minutes::ZERO);
     assert_eq!(summary.time_to_surface, Minutes::new(1.0));
-    assert_eq!(summary.stops(&[]), Some([].as_slice()));
     assert_eq!(model.snapshot(), before);
-    let at_surface = plan_ascent(&model, Meters::ZERO, &[Gas::AIR], &config, &mut []).unwrap();
+    let at_surface = model
+        .plan_ascent(Meters::ZERO, &[Gas::AIR], &config, &mut [])
+        .unwrap();
     assert_eq!(at_surface.time_to_surface, Minutes::ZERO);
-    assert_eq!(at_surface.stop_count, 0);
+    assert_eq!(at_surface.stops.len(), 0);
 }
 
 #[test]
@@ -30,14 +26,14 @@ fn planner_reports_unusable_gases_and_invalid_start_depths() {
     let before = model.snapshot();
     let config = AscentConfig::default();
     assert_eq!(
-        plan_ascent(&model, Meters::new(10.0), &[Gas::OXYGEN], &config, &mut []),
+        model.plan_ascent(Meters::new(10.0), &[Gas::OXYGEN], &config, &mut []),
         Err(PlanError::NoGasWithinMod)
     );
     for bad in [-1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(
-            plan_ascent(&model, Meters::new(bad), &[Gas::AIR], &config, &mut []),
+            model.plan_ascent(Meters::new(bad), &[Gas::AIR], &config, &mut []),
             Err(PlanError::Calculation(Error::InvalidInput(
-                "starting depth"
+                Field::StartingDepth
             )))
         );
     }
@@ -51,83 +47,50 @@ fn each_editable_planner_setting_is_validated() {
     for bad in [0.0, -1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         for (config, field) in [
             (
-                AscentConfig {
-                    stop_interval: Meters::new(bad),
-                    ..defaults
-                },
-                "stop interval",
+                defaults.with_stop_interval(Meters::new(bad)),
+                Field::StopInterval,
             ),
-            (
-                AscentConfig {
-                    ascent_rate: bad,
-                    ..defaults
-                },
-                "ascent rate",
-            ),
-            (
-                AscentConfig {
-                    max_ppo2: Bar::new(bad),
-                    ..defaults
-                },
-                "maximum oxygen pressure",
-            ),
-            (
-                AscentConfig {
-                    last_stop: Meters::new(bad),
-                    ..defaults
-                },
-                "last stop",
-            ),
+            (defaults.with_ascent_rate(bad), Field::AscentRate),
+            (defaults.with_max_ppo2(Bar::new(bad)), Field::MaxPpo2),
+            (defaults.with_last_stop(Meters::new(bad)), Field::LastStop),
         ] {
             assert_eq!(config.validate(), Err(Error::InvalidInput(field)));
             assert_eq!(
-                plan_ascent(
-                    &surface_model(),
-                    Meters::ZERO,
-                    &[Gas::AIR],
-                    &config,
-                    &mut []
-                ),
+                surface_model().plan_ascent(Meters::ZERO, &[Gas::AIR], &config, &mut []),
                 Err(PlanError::Calculation(Error::InvalidInput(field)))
             );
         }
     }
     for bad in [-1.0, f64::NAN, f64::INFINITY] {
-        let config = AscentConfig {
-            gas_switch_tolerance: Meters::new(bad),
-            ..defaults
-        };
+        let config = defaults.with_gas_switch_tolerance(Meters::new(bad));
         assert_eq!(
             config.validate(),
-            Err(Error::InvalidInput("gas switch tolerance"))
+            Err(Error::InvalidInput(Field::GasSwitchTolerance))
         );
     }
     assert_eq!(
-        AscentConfig {
-            gas_switch_tolerance: Meters::ZERO,
-            ..defaults
-        }
-        .validate(),
+        defaults.with_gas_switch_tolerance(Meters::ZERO).validate(),
         Ok(())
     );
-    let no_budget = AscentConfig {
-        max_iterations: 0,
-        ..defaults
-    };
     assert_eq!(
-        no_budget.validate(),
-        Err(Error::InvalidInput("iteration budget"))
+        defaults.with_max_iterations(MAX_PLAN_ITERATIONS).validate(),
+        Ok(())
     );
     assert_eq!(
-        plan_ascent(
-            &surface_model(),
-            Meters::ZERO,
-            &[Gas::AIR],
-            &no_budget,
-            &mut []
-        ),
+        defaults
+            .with_max_iterations(MAX_PLAN_ITERATIONS + 1)
+            .validate(),
+        Err(Error::InvalidInput(Field::MaxIterations))
+    );
+    let no_budget = defaults.with_max_iterations(0);
+    assert_eq!(
+        no_budget.validate(),
+        Err(Error::InvalidInput(Field::MaxIterations))
+    );
+    assert_eq!(
+        surface_model().plan_ascent(Meters::ZERO, &[Gas::AIR], &no_budget, &mut []),
         Err(PlanError::Calculation(Error::InvalidInput(
-            "iteration budget"
+            Field::MaxIterations
         )))
     );
 }
@@ -172,8 +135,7 @@ fn pathological_schedules_terminate_without_changing_live_state() {
     // At zero GF the next step requires a tension below the inspired nitrogen
     // at this stop. Waiting cannot clear it; the per-stop cap must terminate it.
     assert_eq!(
-        plan_ascent(
-            &model,
+        model.plan_ascent(
             Meters::new(40.0),
             &[nitrogen],
             &AscentConfig::default(),
@@ -183,34 +145,18 @@ fn pathological_schedules_terminate_without_changing_live_state() {
     );
 
     // A positive but sub-ULP step cannot move the next depth in floating point.
-    let tiny_steps = AscentConfig {
-        stop_interval: Meters::new(1e-20),
-        last_stop: Meters::new(1e-20),
-        ..AscentConfig::default()
-    };
+    let tiny_steps = AscentConfig::default()
+        .with_stop_interval(Meters::new(1e-20))
+        .with_last_stop(Meters::new(1e-20));
     assert_eq!(
-        plan_ascent(
-            &model,
-            Meters::new(40.0),
-            &[nitrogen],
-            &tiny_steps,
-            &mut out
-        ),
+        model.plan_ascent(Meters::new(40.0), &[nitrogen], &tiny_steps, &mut out),
         Err(PlanError::NoProgress)
     );
 
-    let overflowing_grid = AscentConfig {
-        stop_interval: Meters::new(f64::MIN_POSITIVE),
-        ..AscentConfig::default()
-    };
+    let overflowing_grid =
+        AscentConfig::default().with_stop_interval(Meters::new(f64::MIN_POSITIVE));
     assert_eq!(
-        plan_ascent(
-            &model,
-            Meters::new(40.0),
-            &[nitrogen],
-            &overflowing_grid,
-            &mut out
-        ),
+        model.plan_ascent(Meters::new(40.0), &[nitrogen], &overflowing_grid, &mut out),
         Err(PlanError::Calculation(Error::NumericalFailure))
     );
     assert_eq!(model.snapshot(), snapshot);
@@ -222,22 +168,19 @@ fn a_deeper_last_stop_is_respected_when_the_ceiling_is_shallow() {
     model
         .record(Meters::new(30.0), Minutes::new(25.0), Gas::AIR)
         .unwrap();
-    let config = AscentConfig {
-        last_stop: Meters::new(12.0),
-        ..AscentConfig::default()
-    };
-    assert!(model.ceiling().get() > 0.0 && model.ceiling() < config.last_stop);
+    let config = AscentConfig::default().with_last_stop(Meters::new(12.0));
+    assert!(model.ceiling().get() > 0.0 && model.ceiling() < config.last_stop());
     let mut out = [Stop::default(); 32];
-    let summary = plan_ascent(
-        &model,
-        Meters::new(30.0),
-        &[Gas::AIR, Gas::EAN50],
-        &config,
-        &mut out,
-    )
-    .unwrap();
-    assert!(summary.stop_count > 0);
-    let stops = summary.stops(&out).unwrap();
-    assert!(stops.iter().all(|stop| stop.depth >= config.last_stop));
-    assert_eq!(stops.last().unwrap().depth, config.last_stop);
+    let summary = model
+        .plan_ascent(
+            Meters::new(30.0),
+            &[Gas::AIR, Gas::EAN50],
+            &config,
+            &mut out,
+        )
+        .unwrap();
+    assert!(!summary.stops.is_empty());
+    let stops = summary.stops;
+    assert!(stops.iter().all(|stop| stop.depth >= config.last_stop()));
+    assert_eq!(stops.last().unwrap().depth, config.last_stop());
 }

@@ -55,3 +55,11 @@ fn seconds_convert_without_losing_fractional_samples() {
         assert_eq!(Minutes::new(minutes).as_secs(), seconds);
     }
 }
+
+#[test]
+fn units_display_with_their_symbol_and_honour_format_flags() {
+    assert_eq!(Meters::new(21.0).to_string(), "21 m");
+    assert_eq!(format!("{:.1}", Bar::new(1.4)), "1.4 bar");
+    assert_eq!(format!("{:.0}", Minutes::new(12.4)), "12 min");
+    assert_eq!(format!("{:>5.1}", Meters::new(6.0)), "  6.0 m");
+}

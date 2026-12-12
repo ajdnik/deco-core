@@ -13,6 +13,21 @@
 //! recovery) the model must reproduce `libm::exp2` bit for bit, and the
 //! hypotheses the Lean rounded-core theorem assumes must hold.
 
+// Panicking on a bad index is the right failure mode in a test.
+#![allow(
+    clippy::indexing_slicing,
+    clippy::arithmetic_side_effects,
+    clippy::cast_lossless,
+    clippy::must_use_candidate,
+    // Tests fail by panicking; the library-code rules do not apply here.
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    clippy::missing_assert_message,
+    clippy::too_many_lines,
+    unused_results
+)]
+
 mod table;
 
 const P1: u64 = 0x3fe62e42fefa39ef;

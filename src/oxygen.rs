@@ -10,6 +10,7 @@
 //!   threshold irritates the lungs. Tracked as a running unit count across a
 //!   whole day or trip.
 
+use crate::error::Field;
 use crate::math::powf;
 use crate::units::{Bar, Minutes};
 
@@ -28,6 +29,9 @@ pub const MAX_PPO2_DECO: Bar = Bar::new(1.6);
 /// NOAA single-exposure CNS limits: `(ppO2 in bar, minutes)`.
 ///
 /// Below 0.5 bar no CNS exposure accumulates.
+// The interpolation below needs the table to exist.
+const _: () = assert!(!CNS_LIMITS.is_empty(), "the CNS table needs entries");
+
 pub(crate) const CNS_LIMITS: [(f64, f64); 11] = [
     (0.6, 720.0),
     (0.7, 570.0),
@@ -52,6 +56,7 @@ const CNS_FLOOR: f64 = 0.5;
 /// table runs out and the 1.6 figure is used, which understates the risk: past
 /// that point tolerance falls off steeply and unpredictably, and no published
 /// table is willing to name a number.
+#[must_use]
 pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     let p = ppo2.get();
     if !p.is_finite() || p < CNS_FLOOR {
@@ -72,6 +77,11 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
             } else {
                 0.0
             };
+            // The loop only reaches here with previous.0 < p <= limit_p.
+            debug_assert!(
+                (0.0..=1.0).contains(&t),
+                "interpolation stays in the bracket"
+            );
             return Some(Minutes::new(previous.1 + (limit_min - previous.1) * t));
         }
         previous = (limit_p, limit_min);
@@ -95,12 +105,13 @@ pub struct OxygenExposure {
 
 impl OxygenExposure {
     pub(crate) fn validate(&self) -> Result<(), crate::Error> {
-        crate::error::nonnegative(self.cns_percent(), "CNS exposure")?;
-        crate::error::nonnegative(self.otu, "OTU")
+        crate::error::nonnegative(self.cns_percent(), Field::CnsExposure)?;
+        crate::error::nonnegative(self.otu, Field::Otu)
     }
 
     /// A diver with no accumulated exposure.
     #[inline]
+    #[must_use]
     pub const fn new() -> Self {
         OxygenExposure {
             cns_fraction: 0.0,
@@ -110,6 +121,7 @@ impl OxygenExposure {
 
     /// CNS clock as a percentage. Computers alarm as this approaches 100.
     #[inline]
+    #[must_use]
     pub fn cns_percent(&self) -> f64 {
         self.cns_fraction * 100.0
     }
@@ -119,18 +131,24 @@ impl OxygenExposure {
     /// The REPEX limits allow roughly 850 on a single day, dropping to about
     /// 700 per day over two days and 300 per day across a ten day trip.
     #[inline]
+    #[must_use]
     pub const fn otu(&self) -> f64 {
         self.otu
     }
 
     /// Charge `duration` at a given oxygen partial pressure to both clocks.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite pressure or duration;
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if either clock would become invalid. On error
+    /// the exposure is unchanged.
     pub fn accumulate(&mut self, ppo2: Bar, duration: Minutes) -> Result<(), crate::Error> {
-        crate::error::nonnegative(ppo2.get(), "oxygen pressure")?;
-        crate::error::nonnegative(duration.get(), "duration")?;
+        crate::error::nonnegative(ppo2.get(), Field::Ppo2)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
         let mut next = *self;
         next.accumulate_unchecked(ppo2, duration);
-        next.validate()
-            .map_err(|_| crate::Error::NumericalFailure)?;
+        crate::error::computed(next.validate())?;
         *self = next;
         Ok(())
     }
@@ -153,7 +171,12 @@ impl OxygenExposure {
         }
 
         // OTU = t * ((ppO2 - 0.5) / 0.5) ^ 0.83
-        self.otu += t * powf((p - CNS_FLOOR) / CNS_FLOOR, 0.83);
+        let dose = t * powf((p - CNS_FLOOR) / CNS_FLOOR, 0.83);
+        debug_assert!(
+            crate::math::not_below(dose, 0.0),
+            "oxygen exposure never reduces OTU"
+        );
+        self.otu += dose;
     }
 
     /// Decay the CNS clock over a surface interval.
@@ -161,12 +184,17 @@ impl OxygenExposure {
     /// Dive computers commonly use a 90 minute half-time. OTU is not decayed
     /// here: it is a daily budget, and the REPEX limits already account for
     /// recovery between days.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite duration;
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the clock would become invalid. On error
+    /// the exposure is unchanged.
     pub fn decay_cns(&mut self, elapsed: Minutes) -> Result<(), crate::Error> {
-        crate::error::nonnegative(elapsed.get(), "elapsed")?;
+        crate::error::nonnegative(elapsed.get(), Field::Duration)?;
         let mut next = *self;
         next.decay_cns_unchecked(elapsed);
-        next.validate()
-            .map_err(|_| crate::Error::NumericalFailure)?;
+        crate::error::computed(next.validate())?;
         *self = next;
         Ok(())
     }

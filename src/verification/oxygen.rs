@@ -1,8 +1,8 @@
 //! Domain and range contracts for the actual CNS table lookup/interpolation.
 use super::float;
 use crate::{
-    oxygen::{cns_limit_minutes, CNS_LIMITS},
     Bar,
+    oxygen::{CNS_LIMITS, cns_limit_minutes},
 };
 
 #[kani::proof]

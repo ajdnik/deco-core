@@ -26,11 +26,11 @@
 //!
 //! - **`no_std` and allocation-free.** No `alloc`, no `std`, no heap. The
 //!   planner writes into a slice the caller owns.
-//! - **No unsafe, no panics.** `#![forbid(unsafe_code)]`. Indexing goes through
+//! - **No unsafe, no panics.** `unsafe_code` is forbidden. Indexing goes through
 //!   checked accessors and validated state boundaries reject invalid updates.
 //! - **State is plain data.** [`ModelSnapshot`] is `Copy` with no references
 //!   and preserves all restart state. Enable `serde` for serialization.
-//! - **Planning cannot corrupt live state.** [`plan_ascent`] takes the model by
+//! - **Planning cannot corrupt live state.** [`DecoModel::plan_ascent`] takes the model by
 //!   shared reference and works on a copy.
 //!
 //! # Features
@@ -38,7 +38,6 @@
 //! | Feature | Effect |
 //! |---|---|
 //! | *(none)* | `no_std`, allocation-free. The default. |
-//! | `std` | Adds `std::error::Error` impls. Nothing else changes. |
 //! | `serde` | `Serialize`/`Deserialize` on the persistable state types. |
 //!
 //! # Example
@@ -47,7 +46,7 @@
 //!
 //! ```
 //! use deco_core::{
-//!     plan_ascent, AscentConfig, DecoModel, Environment, Gas, GradientFactors,
+//!     AscentConfig, DecoModel, Environment, Gas, GradientFactors,
 //!     Meters, Minutes, Stop, Variant,
 //! };
 //!
@@ -63,19 +62,14 @@
 //!
 //! let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 //! let mut stops = [Stop::default(); 16];
-//! let plan = plan_ascent(
-//!     &model,
-//!     Meters::new(40.0),
-//!     &gases,
-//!     &AscentConfig::default(),
-//!     &mut stops,
-//! )
-//! .expect("schedule fits");
+//! let plan = model
+//!     .plan_ascent(Meters::new(40.0), &gases, &AscentConfig::default(), &mut stops)
+//!     .expect("schedule fits");
 //!
-//! for stop in &stops[..plan.stop_count] {
-//!     println!("{:>4.0} m for {:>3.0} min", stop.depth.get(), stop.duration.get());
+//! for stop in plan.stops {
+//!     println!("{:.0} for {:.0}", stop.depth, stop.duration);
 //! }
-//! println!("time to surface: {:.0} min", plan.time_to_surface.get());
+//! println!("time to surface: {:.0}", plan.time_to_surface);
 //! ```
 //!
 //! # Real-time use
@@ -89,41 +83,61 @@
 //! changing pressure.
 
 #![no_std]
-#![forbid(unsafe_code)]
-#![warn(missing_docs)]
-#![warn(clippy::indexing_slicing)]
+#![cfg_attr(docsrs, feature(doc_cfg))]
 
-#[cfg(feature = "std")]
+// Unit tests format values; the library itself never touches `std`.
+#[cfg(test)]
 extern crate std;
 
-pub mod error;
+mod ccr;
+mod environment;
+mod error;
+mod gas;
+mod gradient;
 mod math;
-pub use error::Error;
+mod model;
+mod oxygen;
+mod plan;
+mod tissue;
+mod units;
 
-pub mod ccr;
-pub mod environment;
-pub mod gas;
-pub mod gradient;
-pub mod model;
-pub mod oxygen;
-pub mod plan;
 pub mod tables;
-pub mod tissue;
-pub mod units;
 
 pub use ccr::Rebreather;
 pub use environment::{
-    atmospheric_pressure, meters_per_bar_from_density, Environment, FRESH_WATER_M_PER_BAR,
-    SALT_WATER_M_PER_BAR,
+    Environment, FRESH_WATER_M_PER_BAR, SALT_WATER_M_PER_BAR, atmospheric_pressure,
+    meters_per_bar_from_density,
 };
-pub use gas::{richest_gas_within_mod, Gas, GasError};
+pub use error::{Error, Field, GasError, PlanError};
+pub use gas::{Gas, richest_gas_within_mod};
 pub use gradient::GradientFactors;
 pub use model::{DecoModel, ModelSnapshot, Ndl};
-pub use oxygen::{OxygenExposure, MAX_PPO2_DECO, MAX_PPO2_WORKING};
-pub use plan::{next_stop_depth, plan_ascent, AscentConfig, AscentSummary, PlanError, Stop};
-pub use tables::{GasTable, Variant, COMPARTMENTS};
+pub use oxygen::{
+    CNS_HALF_TIME_MINUTES, MAX_PPO2_DECO, MAX_PPO2_WORKING, OxygenExposure, cns_limit_minutes,
+};
+pub use plan::{AscentConfig, AscentSummary, MAX_PLAN_ITERATIONS, Stop, next_stop_depth};
+pub use tables::{COMPARTMENTS, Variant};
 pub use tissue::Tissues;
 pub use units::{Bar, Meters, Minutes};
+
+/// The types most programs need, for a single glob import.
+///
+/// ```
+/// use deco_core::prelude::*;
+///
+/// let model = DecoModel::new(
+///     Environment::SEA_LEVEL_SALT,
+///     Variant::C,
+///     GradientFactors::new(0.30, 0.85).unwrap(),
+/// );
+/// assert!(!model.in_decompression());
+/// ```
+pub mod prelude {
+    pub use crate::{
+        AscentConfig, AscentSummary, Bar, DecoModel, Environment, Error, Gas, GradientFactors,
+        Meters, Minutes, Ndl, PlanError, Stop, Variant,
+    };
+}
 
 #[cfg(kani)]
 mod verification;
