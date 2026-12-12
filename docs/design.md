@@ -1,0 +1,110 @@
+What the crate guarantees, and how each guarantee is enforced.
+
+## Overview
+
+deco-core is built to survive on a dive computer, not just in a test harness.
+That means a microcontroller with no heap, no operating system, and a diver
+depending on the device not to reset or hang.
+
+## Guarantees
+
+| Property | How |
+|---|---|
+| `no_std` | Always. `libm` supplies the transcendentals. Verified by building for `riscv32imac-unknown-none-elf`. |
+| No allocation | No `alloc` dependency. The planner writes into a slice you own. |
+| No `unsafe` | `unsafe_code = "forbid"` in `[lints]`. |
+| Panic-free paths | Checked accessors and explicit validation errors. Clippy's `indexing_slicing` and `arithmetic_side_effects` lints are on. |
+| Bounded work | Every loop has a fixed bound; planning is capped at `MAX_PLAN_ITERATIONS`. |
+| Restartable | `ModelSnapshot` preserves tissues, oxygen clocks, settings and the gradient reference. |
+| Planning is pure | `DecoModel::plan_ascent` takes `&self` and works on a copy, so a planner cannot corrupt the state the diver is relying on. |
+
+## State is plain data
+
+`DecoModel`, `Tissues`, `OxygenExposure` and `ModelSnapshot` are all `Copy`,
+hold no references and own no resources. Copying a model is how the library
+itself probes the future: the planner and the no-decompression search both work
+on a copy and discard it.
+
+## Atomic updates
+
+Every state-changing method validates its inputs, computes the new state on a
+copy, validates the result, and only then commits. If anything fails the model
+is unchanged.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    let before = model;
+
+    // A negative depth is rejected, and nothing changes.
+    let result = model.record(Meters::new(-1.0), Minutes::new(1.0), Gas::AIR);
+    assert!(result.is_err());
+    assert_eq!(model, before);
+}
+```
+
+## Errors, not panics
+
+Invalid input and numerical failure are reported as values. See
+[`Error`](crate::Error). Library code is linted against `unwrap`, `expect`, `panic!`,
+`unreachable!`, slice indexing and unchecked arithmetic.
+
+`debug_assert!` checks document internal invariants. They are compiled out of
+release builds and exercised by the tests and fuzzers.
+
+## Bounded work
+
+No call can run unboundedly:
+
+- The ceiling search is a fixed 30-step bisection per compartment.
+- The no-decompression search is a fixed-depth bisection over a six-hour horizon.
+- The planner spends one unit of an iteration budget per ceiling evaluation and
+  per minute held. The budget defaults to 10 000 and cannot exceed
+  `MAX_PLAN_ITERATIONS` (100 000). A single stop is capped at 600 minutes.
+
+Exhausting a budget is a computational failure (`PlanError::BudgetExceeded`,
+`PlanError::StopTooLong`), not a physiological conclusion.
+
+## Power of 10
+
+The library follows the NASA/JPL *Power of 10* rules for safety-critical code
+where they apply to Rust. Clippy lints enforce the rules that have one. The rest
+are checked from the source by `tests/power_of_ten.rs`:
+
+| Rule | Check |
+|---|---|
+| 1. Simple control flow | No recursion. |
+| 2. Bounded loops | Every `loop`/`while` carries a `// bound:` comment naming its bound. |
+| 4. Short functions | `too_many_lines` at 60 lines. |
+| 5. Assertions | Every function over 15 lines asserts something; assertions carry messages. |
+| 7. Check return values | `unused_results`, `map_err_ignore`, no `unwrap`/`expect`/`panic`. |
+| 8. Limited preprocessor | Only allowlisted macros. |
+| 9. Restricted indirection | No `dyn` or function pointer types outside an allowlist. |
+
+## Pinned numerics
+
+`libm` is pinned to an exact version (`=0.2.16`). The numerical proofs target
+that implementation and its exact tables, so a silent upgrade would invalidate
+them. See [Validation](crate::guide::validation).
+
+## One path per item
+
+Implementation modules are private. Every public item has one canonical path at
+the crate root, with the most common ones gathered in `deco_core::prelude`.
+`deco_core::tables` is the only public code module, for the raw coefficient
+tables. `deco_core::guide` holds these pages and exists only in the
+documentation.
+
+Error enums, `Field`, `Stop` and `AscentSummary` are `#[non_exhaustive]`, so new
+variants and fields can be added without a breaking release.
+
+## Related
+
+- [Validation](crate::guide::validation) — tests, fuzzing and formal verification
+- [`Error`](crate::Error) — the error types

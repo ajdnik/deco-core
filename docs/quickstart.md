@@ -1,0 +1,127 @@
+Record a dive and plan the ascent.
+
+<div class="warning">
+
+**Not certified for use as life support.** This crate is a tested
+implementation of a published model, written to be read and reasoned about.
+Do not plan or conduct a dive with it.
+
+</div>
+
+## Create a model
+
+A `DecoModel` starts as a diver at the surface, equilibrated on air. It needs
+three settings:
+
+- an [`Environment`](crate::Environment): surface pressure and water density
+- a [`Variant`](crate::Variant): which ZH-L16 coefficient set to use
+- [`GradientFactors`](crate::guide::gradient_factors): how conservative to be
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Error> {
+    let model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::new(0.40, 0.85)?,
+    );
+
+    assert!(!model.in_decompression());
+    Ok(())
+}
+```
+
+If you are unsure what to pick, `Environment::SEA_LEVEL_SALT`, `Variant::C` and
+`GradientFactors::MODERATE` (40/85) are the common choices.
+
+## Record a dive and plan the ascent
+
+Twenty-five minutes at 40 m on air, then find the way up with EAN50 and oxygen
+as decompression gases.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), PlanError> {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::new(0.40, 0.85)?,
+    );
+
+    // Spend 25 minutes at 40 m breathing air.
+    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+    assert!(model.in_decompression());
+    println!("ceiling: {:.1}", model.ceiling());
+
+    // Plan the ascent. The planner writes stops into a buffer you own.
+    let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
+    let mut stops = [Stop::default(); 16];
+    let plan = model.plan_ascent(
+        Meters::new(40.0),
+        &gases,
+        &AscentConfig::default(),
+        &mut stops,
+    )?;
+
+    for stop in plan.stops {
+        println!("{:.0} for {:.0}", stop.depth, stop.duration); // "15 m for 1 min"
+    }
+    println!("time to surface: {:.0}", plan.time_to_surface);
+    Ok(())
+}
+```
+
+Three things to notice:
+
+- **Units are typed.** `Meters`, `Minutes` and `Bar` print with their unit, and
+  format flags such as `{:.0}` apply to the number.
+- **Planning does not move the diver.** `plan_ascent` takes `&self` and works on
+  a copy. After the call the model is still at 40 m with the same loading.
+- **Nothing allocates.** The schedule is written into `stops`; `plan.stops` is
+  the filled part of that buffer.
+
+## Ask how long you can stay
+
+Before a decompression obligation exists, `no_decompression_limit` reports how
+much longer the diver may stay at a depth.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Error> {
+    let model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+
+    match model.no_decompression_limit(Meters::new(30.0), Gas::AIR)? {
+        Ndl::Limit(time) => println!("{time:.0} of no-stop time left"),
+        Ndl::BeyondHorizon(horizon) => println!("more than {horizon:.0}"),
+        Ndl::AlreadyInDecompression => println!("already owes a stop"),
+    }
+    Ok(())
+}
+```
+
+`BeyondHorizon` means no limit was found within the six-hour search; it is not
+a promise of unlimited time.
+
+## Run the worked example
+
+The repository ships a fuller dive: a 45 m trimix dive with gas planning, a
+sampled bottom phase and a comparison of gradient factor settings.
+
+```sh
+cargo run --example plan_trimix_dive
+```
+
+[Planning a Dive](crate::guide::planning) walks through it.
+
+## Next steps
+
+- [Real-Time Use](crate::guide::real_time) — the loop a dive computer runs each sample
+- [Planning a Dive](crate::guide::planning) — gases, stops and what conservatism costs
+- [`DecoModel`](crate::DecoModel) — the full API of the central type

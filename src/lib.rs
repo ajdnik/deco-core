@@ -40,6 +40,22 @@
 //! | *(none)* | `no_std`, allocation-free. The default. |
 //! | `serde` | `Serialize`/`Deserialize` on the persistable state types. |
 //!
+//! Neither pulls in `std` or `alloc`. The minimum supported Rust version is
+//! 1.85.
+//!
+//! # Guides
+//!
+//! Background and worked examples live in [`guide`]:
+//!
+//! - [Quick start](guide::quickstart)
+//! - [The decompression model](guide::model), [gradient factors](guide::gradient_factors)
+//!   and [oxygen toxicity](guide::oxygen_toxicity)
+//! - [Real-time use](guide::real_time) on a dive computer and
+//!   [planning a dive](guide::planning)
+//! - [Repetitive dives and altitude](guide::repetitive_dives) and
+//!   [persistence](guide::persistence)
+//! - [Design](guide::design) guarantees and [validation](guide::validation)
+//!
 //! # Example
 //!
 //! Twenty-five minutes at 40 m on air, then find the way up.
@@ -141,3 +157,11 @@ pub mod prelude {
 
 #[cfg(kani)]
 mod verification;
+
+#[cfg(any(doc, doctest))]
+pub mod guide;
+
+/// Compiles and runs the README example, so it cannot drift from the API.
+#[cfg(doctest)]
+#[doc = include_str!("../README.md")]
+struct ReadmeDoctests;

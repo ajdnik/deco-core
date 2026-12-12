@@ -26,7 +26,22 @@ use crate::error::Field;
 use crate::math::clamp;
 use crate::units::Bar;
 
-/// A GF Low / GF High pair.
+/// A GF Low / GF High pair, as fractions in `0.0..=1.0`.
+///
+/// GF Low applies at the first, deepest stop and GF High at the surface; the
+/// factor in force slides linearly between them. See the
+/// [gradient factors guide](crate::guide::gradient_factors).
+///
+/// ```
+/// use deco_core::GradientFactors;
+///
+/// let gf = GradientFactors::new(0.40, 0.85)?;
+/// assert_eq!(gf, GradientFactors::MODERATE);
+///
+/// // Percentages are rejected: factors are fractions.
+/// assert!(GradientFactors::new(40.0, 85.0).is_err());
+/// # Ok::<(), deco_core::Error>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawGradientFactors"))]

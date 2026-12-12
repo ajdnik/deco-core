@@ -6,9 +6,6 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [0.2.0] - Unreleased
 
-Upgrade notes with before/after code are in the
-[migration guide](docs/MIGRATION.md).
-
 ### Breaking
 
 - Implementation modules (`gas`, `plan`, `model`, `oxygen`, `tissue`, `units`,
@@ -87,11 +84,15 @@ Upgrade notes with before/after code are in the
   cross-crate inlining.
 - Lints moved from crate attributes to `[lints]` in `Cargo.toml`; the
   `build.rs` check-cfg shim is gone.
-- The published package contains only the library sources, example, README,
+- The published package contains only the library sources, guide pages
+  (`docs/*.md`), example, README,
   license and changelog. Proofs, Lean sources and tooling stay in the
   repository.
-- Validation and formal-verification notes moved from the README to
-  `docs/VALIDATION.md`.
+- Documentation moved from the README into rustdoc. Guides and background
+  are in the new documentation-only `deco_core::guide` module, sourced from
+  `docs/*.md`; the README keeps installation and a quick start. Item docs
+  gained runnable examples and reference tables. Every example is a doctest,
+  and CI builds the documentation with warnings denied.
 
 ## [0.1.0]
 

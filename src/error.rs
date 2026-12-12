@@ -105,6 +105,37 @@ impl fmt::Display for Field {
 }
 
 /// Invalid input or an unsuccessful numerical calculation.
+///
+/// [`Error::InvalidInput`] means the caller passed something out of range, and
+/// names it. [`Error::NumericalFailure`] means the inputs were individually
+/// acceptable but the state computed from them was not, for example tensions
+/// so large that the ceiling overflows. No field is reported in that case: it
+/// would mislead callers into blaming their input.
+///
+/// A failed update leaves state unchanged.
+///
+/// ```
+/// use deco_core::prelude::*;
+/// use deco_core::{Field, GasError};
+///
+/// let mut model = DecoModel::new(
+///     Environment::SEA_LEVEL_SALT,
+///     Variant::C,
+///     GradientFactors::MODERATE,
+/// );
+///
+/// let result = model.record(Meters::new(-1.0), Minutes::new(1.0), Gas::AIR);
+/// assert_eq!(result, Err(Error::InvalidInput(Field::Depth)));
+///
+/// // Messages are short and lowercase, fit for a log line or a small screen.
+/// assert_eq!(Error::InvalidInput(Field::GfLow).to_string(), "invalid GF low");
+///
+/// // A gas error converts with `?` and is kept as the cause.
+/// fn mix(o2: f64, he: f64) -> Result<Gas, Error> {
+///     Ok(Gas::trimix(o2, he)?)
+/// }
+/// assert_eq!(mix(0.8, 0.5), Err(Error::Gas(GasError::ImpossibleMix)));
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum Error {
@@ -166,6 +197,12 @@ impl fmt::Display for GasError {
 impl core::error::Error for GasError {}
 
 /// Why a plan could not be produced.
+///
+/// [`PlanError::BudgetExceeded`] and [`PlanError::StopTooLong`] are
+/// computational limits, not physiological conclusions.
+///
+/// [`Error`] converts into [`PlanError::Calculation`], so `?` works on model
+/// calls inside a function returning `Result<_, PlanError>`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum PlanError {

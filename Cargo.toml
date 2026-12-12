@@ -9,7 +9,7 @@ repository = "https://github.com/ajdnik/deco-core"
 readme = "README.md"
 keywords = ["scuba", "diving", "decompression", "buhlmann", "no-std"]
 categories = ["science", "no-std::no-alloc", "embedded"]
-include = ["/src/*.rs", "/examples", "/benches", "/Cargo.toml", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+include = ["/src/*.rs", "/docs/*.md", "/examples", "/benches", "/Cargo.toml", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
 # Always used: the crate is no_std, and f64 transcendentals live in std.
