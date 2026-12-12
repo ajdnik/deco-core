@@ -1,0 +1,26 @@
+name: Formal verification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  kani:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned verifier
+        run: |
+          cargo install --locked kani-verifier --version 0.66.0
+          cargo kani setup
+      - name: Verify contracts
+        run: |
+          python3 -m unittest discover -s verification -p 'test_*.py'
+          python3 verification/run_kani.py
+      - name: Retain proof and reachability evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: kani-evidence
+          path: target/verification/
+          if-no-files-found: warn

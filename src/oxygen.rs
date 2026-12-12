@@ -28,7 +28,7 @@ pub const MAX_PPO2_DECO: Bar = Bar::new(1.6);
 /// NOAA single-exposure CNS limits: `(ppO2 in bar, minutes)`.
 ///
 /// Below 0.5 bar no CNS exposure accumulates.
-const CNS_LIMITS: [(f64, f64); 11] = [
+pub(crate) const CNS_LIMITS: [(f64, f64); 11] = [
     (0.6, 720.0),
     (0.7, 570.0),
     (0.8, 450.0),
@@ -87,6 +87,7 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawOxygenExposure"))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct OxygenExposure {
     cns_fraction: f64,
     otu: f64,
@@ -200,5 +201,13 @@ impl TryFrom<RawOxygenExposure> for OxygenExposure {
             value.validate()?;
             Ok(value)
         }
+    }
+}
+
+#[cfg(kani)]
+impl OxygenExposure {
+    pub(crate) fn same_bits(&self, other: &Self) -> bool {
+        self.cns_fraction.to_bits() == other.cns_fraction.to_bits()
+            && self.otu.to_bits() == other.otu.to_bits()
     }
 }

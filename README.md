@@ -274,3 +274,53 @@ contain only part of a schedule. Planning never changes the input model.
 To retain Rust 1.70 compatibility, gas fraction calculations, coefficient-table
 accessors and seconds conversions are ordinary functions rather than `const fn`.
 The lockfile pins compatible procedural-macro dependencies for CI.
+
+### Formal verification
+
+Kani checks constructor contracts, scalar validation, compartment access bounds,
+checked stop-buffer prefixes, arbitrary-state rejection and rollback contracts,
+accepted tissue invariants, snapshot field preservation, and bounded planner
+control flow under an explicit ceiling abstraction. A separate numerical harness
+proves Haldane interval containment at one, two, and four half-times for finite
+input tensions in 0–16 bar through the actual scalar calculation, without
+numerical stubs. Additional proofs cover table normalization, equilibrium, and
+a tiny-duration cancellation regression. Stationary transits reuse the stable
+constant-depth calculation. Equilibrium and interval containment are proved for
+arbitrary finite decay factors in [0,1]. Exponential range proofs connect this
+to every finite nonnegative duration and all published half-times. These are
+scalar range guarantees, not numerical accuracy or whole-model correctness proofs.
+Representative moving Schreiner ramps also have range proofs and independent
+high-precision regression tests. Planner proofs cover first-update error
+propagation and the actual budget/600-minute-cap guards.
+See the verification guide for the pinned verifier and required proof flags. The separate **Formal verification** workflow runs
+these proofs on pushes and pull requests. See [the proof inventory and roadmap](verification/README.md)
+for installation, exact bounds, trusted dependencies, and remaining work. These
+proofs do not establish numerical or physiological correctness of the full model.
+
+
+### Mathematical specification
+
+A separate [Lean specification](verification/lean/README.md) proves 16
+real-number properties of Haldane and Schreiner kinetics: initial conditions,
+the uptake differential equation, equilibrium, half-time behavior, segment
+composition, and general pressure bounds for rising and falling ramps. Lean
+and mathlib are pinned, and CI checks the proofs and their axiom dependencies.
+Nine additional theorems derive a [conditional Haldane error bound](verification/lean/ROUNDING.md).
+Eleven [binary64 rounding theorems](verification/lean/BINARY64.md) derive the
+interpolation residual bounds and division budget, including subnormals, from
+nearest-rounding semantics. Six additional [exp2 accuracy theorems](verification/lean/EXP2.md)
+cover the near-zero and underflow regions. Seven polynomial certificates bound
+the real approximation using libm's exact coefficients. Further theorems
+certify all 256 table entries and their real-arithmetic composition with that
+polynomial; the table checks run as exact rational kernel computation. The rounded
+table/polynomial core, argument reduction and subnormal scaling are proved under
+the nearest-rounding contracts, giving `|exp2(x) - 2^x| <= 2^x/10^12 + 2^-1075` on
+the central region and a Haldane bound with no exp2 error premise. The connection
+to Rust execution is tested bit for bit (`tests/exp2_model`) but not proved, so
+the total accuracy guarantee is still conditional.
+
+The [gradient/ceiling specification](verification/lean/GRADIENT_CEILING.md) adds
+17 theorems for interpolation, blending, and constant-GF ceiling algebra. The
+[oxygen specification](verification/lean/OXYGEN.md) adds eight theorems for
+accumulation and CNS recovery. These real-number results do not yet establish
+whole-model floating-point correctness or planner safety.

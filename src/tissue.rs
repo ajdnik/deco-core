@@ -14,6 +14,7 @@ use crate::units::{Bar, Minutes};
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawTissues"))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Tissues {
     n2: [f64; COMPARTMENTS],
     he: [f64; COMPARTMENTS],
@@ -182,6 +183,11 @@ impl Tissues {
         if !crate::math::is_positive(t) {
             return self;
         }
+        if from == to {
+            // Schreiner reduces to Haldane at constant pressure. Reuse its
+            // stable expression rather than losing small tensions to cancellation.
+            return self.constant_depth_unchecked(from, gas, duration, variant);
+        }
         let start = (from - Bar::WATER_VAPOUR).get();
         let end = (to - Bar::WATER_VAPOUR).get();
 
@@ -290,23 +296,52 @@ impl Tissues {
 
 /// Weighted blend of two coefficients by the tension of each gas.
 #[inline]
-fn blend(n2: f64, he: f64, a_n2: f64, a_he: f64) -> f64 {
+pub(crate) fn blend(n2: f64, he: f64, a_n2: f64, a_he: f64) -> f64 {
     let total = n2 + he;
     if total <= 0.0 {
         // No inert gas present at all. Fall back to the nitrogen coefficient
         // rather than dividing by zero.
         return a_n2;
     }
-    (a_n2 * n2 + a_he * he) / total
+    // Preserve pure-gas coefficients exactly, including subnormal tensions.
+    if he == 0.0 {
+        return a_n2;
+    }
+    if n2 == 0.0 {
+        return a_he;
+    }
+    // Multiplying a coefficient by a tension before dividing can underflow or
+    // overflow even when both tensions and their sum are valid. Normalize first.
+    math::lerp(a_n2, a_he, he / total)
+}
+
+/// Scalar Haldane kernel, shared with the numerical verification harnesses.
+#[inline]
+pub(crate) fn haldane_tension(initial: f64, inspired: f64, duration: f64, half_time: f64) -> f64 {
+    let decay = math::exp2(-duration / half_time);
+    math::lerp(inspired, initial, decay)
 }
 
 /// Haldane decay across every compartment for one gas.
 #[inline]
 fn decay_all(tensions: &mut [f64; COMPARTMENTS], table: &GasTable, p_alv: f64, t: f64) {
     for (tension, &half_time) in tensions.iter_mut().zip(table.half_times.iter()) {
-        let decay = math::exp2(-t / half_time);
-        *tension = p_alv + (*tension - p_alv) * decay;
+        *tension = haldane_tension(*tension, p_alv, t, half_time);
     }
+}
+
+/// Scalar moving-pressure kernel, shared with numerical verification.
+#[inline]
+pub(crate) fn schreiner_tension(
+    initial: f64,
+    inspired_start: f64,
+    rate: f64,
+    duration: f64,
+    half_time: f64,
+) -> f64 {
+    let k = LN_2 / half_time;
+    let e = math::exp(-k * duration);
+    inspired_start + rate * (duration - 1.0 / k) - (inspired_start - initial - rate / k) * e
 }
 
 /// Schreiner integration across every compartment for one gas.
@@ -319,9 +354,7 @@ fn schreiner_all(
     t: f64,
 ) {
     for (tension, &half_time) in tensions.iter_mut().zip(table.half_times.iter()) {
-        let k = LN_2 / half_time;
-        let e = math::exp(-k * t);
-        *tension = p_alv0 + rate * (t - 1.0 / k) - (p_alv0 - *tension - rate / k) * e;
+        *tension = schreiner_tension(*tension, p_alv0, rate, t, half_time);
     }
 }
 

@@ -29,6 +29,7 @@ use crate::units::Bar;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawGradientFactors"))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct GradientFactors {
     low: f64,
     high: f64,
@@ -93,7 +94,7 @@ impl GradientFactors {
             return self.high;
         }
         let fraction = clamp((first_stop - pressure).get() / span, 0.0, 1.0);
-        self.low + (self.high - self.low) * fraction
+        crate::math::lerp(self.low, self.high, fraction)
     }
 }
 

@@ -1,0 +1,39 @@
+name: Mathematical specification
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  lean:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      MATHLIB_NO_CACHE_ON_UPDATE: '1'
+    defaults:
+      run:
+        working-directory: verification/lean
+    steps:
+      - uses: actions/checkout@v4
+      # Needed only to fetch the pinned libm source for the table check.
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned elan
+        run: |
+          export ELAN_HOME="$RUNNER_TEMP/deco-elan"
+          echo "ELAN_HOME=$ELAN_HOME" >> "$GITHUB_ENV"
+          curl -fsSL https://github.com/leanprover/elan/releases/download/v4.1.2/elan-x86_64-unknown-linux-gnu.tar.gz -o "$RUNNER_TEMP/elan.tar.gz"
+          mkdir -p "$RUNNER_TEMP/elan-installer"
+          tar -xzf "$RUNNER_TEMP/elan.tar.gz" -C "$RUNNER_TEMP/elan-installer"
+          "$RUNNER_TEMP/elan-installer/elan-init" -y --no-modify-path --default-toolchain none
+          echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
+      - name: Fetch pinned proof dependencies
+        run: |
+          lake exe cache get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring Mathlib.Analysis.SpecialFunctions.Pow.Real Mathlib.Analysis.SpecialFunctions.Log.Deriv Mathlib.Tactic.IntervalCases
+          git diff --exit-code -- lake-manifest.json lean-toolchain
+      - name: Check pinned libm table encodings
+        run: |
+          cargo fetch --locked --manifest-path ../../Cargo.toml
+          python3 ../generate_exp2_table.py --check
+      - name: Check proofs and audit axioms
+        run: |
+          lake build
+          python3 check_axioms.py
+          python3 ../check_rounding_contracts.py

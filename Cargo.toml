@@ -13,7 +13,8 @@ exclude = ["/.github", "/fuzz"]
 
 [dependencies]
 # Always used: the crate is no_std, and f64 transcendentals live in std.
-libm = "0.2"
+# The numerical certificates target this implementation and its exact tables.
+libm = "=0.2.16"
 serde = { version = "1", optional = true, default-features = false, features = ["derive"] }
 
 [features]
