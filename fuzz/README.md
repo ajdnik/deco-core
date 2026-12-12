@@ -2,10 +2,9 @@
 
 Four coverage-guided libFuzzer targets exercise `deco-core` through its public
 APIs. AddressSanitizer, debug assertions and overflow checks are enabled by
-`cargo-fuzz`. The harness uses `std`; the library is built with `serde` and
-without its `std` feature. The independent workspace and lockfile keep these
-dependencies and nightly tooling out of the library's Rust 1.70 build and
-published package.
+`cargo-fuzz`. The harness uses `std`; the library is built with `serde`. The independent
+workspace and lockfile keep these dependencies and nightly tooling out of the
+library's Rust 1.85 build and published package.
 
 | Target | Inputs and assertions |
 |---|---|
