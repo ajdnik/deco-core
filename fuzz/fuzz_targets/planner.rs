@@ -1,7 +1,7 @@
 #![no_main]
 
 use deco_core::*;
-use deco_core_fuzz::{assert_model, Input};
+use deco_core_fuzz::{Input, assert_model};
 use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
