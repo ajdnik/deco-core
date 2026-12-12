@@ -87,6 +87,7 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawOxygenExposure"))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct OxygenExposure {
     cns_fraction: f64,
     otu: f64,
@@ -200,5 +201,13 @@ impl TryFrom<RawOxygenExposure> for OxygenExposure {
             value.validate()?;
             Ok(value)
         }
+    }
+}
+
+#[cfg(kani)]
+impl OxygenExposure {
+    pub(crate) fn same_bits(&self, other: &Self) -> bool {
+        self.cns_fraction.to_bits() == other.cns_fraction.to_bits()
+            && self.otu.to_bits() == other.otu.to_bits()
     }
 }

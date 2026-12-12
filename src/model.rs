@@ -36,6 +36,7 @@ pub enum Ndl {
 /// Complete restart state. Restore with `DecoModel::restore`.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ModelSnapshot {
     /// Format version; currently 1.
     pub version: u32,
@@ -61,6 +62,7 @@ pub struct ModelSnapshot {
 /// Save [`DecoModel::snapshot`] and resume with [`DecoModel::restore`].
 /// This retains the gradient reference as well as tissue and oxygen loading.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct DecoModel {
     tissues: Tissues,
     oxygen: OxygenExposure,

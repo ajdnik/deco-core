@@ -46,6 +46,7 @@ pub fn atmospheric_pressure(altitude: Meters) -> Bar {
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawEnvironment"))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct Environment {
     surface_pressure: Bar,
     meters_per_bar: f64,

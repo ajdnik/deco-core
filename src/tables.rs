@@ -43,6 +43,7 @@ pub struct GasTable {
 /// Which published set of nitrogen coefficients to use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Variant {
     /// The original closed-form set. Least conservative.
     A,

@@ -29,6 +29,7 @@ use crate::units::Bar;
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawGradientFactors"))]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct GradientFactors {
     low: f64,
     high: f64,

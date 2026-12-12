@@ -124,3 +124,6 @@ pub use plan::{next_stop_depth, plan_ascent, AscentConfig, AscentSummary, PlanEr
 pub use tables::{GasTable, Variant, COMPARTMENTS};
 pub use tissue::Tissues;
 pub use units::{Bar, Meters, Minutes};
+
+#[cfg(kani)]
+mod verification;

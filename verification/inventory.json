@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "kani_version": "0.66.0",
+  "harnesses": {
+    "verification::accepted_snapshot_preserves_fields": {
+      "source": "src/verification.rs",
+      "domain": "Every accepted snapshot preserves all fields bit-for-bit; Arbitrary snapshot, including version/reference; abstract validation outcome",
+      "stubs": [
+        "DecoModel::validate, arbitrary_validation"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::accepted_tissues_have_valid_tensions": {
+      "source": "src/verification.rs",
+      "domain": "Accepted tissue arrays have finite nonnegative individual and total tensions; Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::gas_constructor_contract": {
+      "source": "src/verification.rs",
+      "domain": "Acceptance matches finite, nonnegative fractions with floating-point sum at most one; accepted fields preserve input bits; All pairs of f64 bit patterns",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::gradient_constructor_contract": {
+      "source": "src/verification.rs",
+      "domain": "Acceptance matches finite fractions in [0,1]; accepted fields preserve input bits; All f64 pairs; low greater than high is intentionally permitted",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::record_validation_failure_is_atomic": {
+      "source": "src/verification.rs",
+      "domain": "A rejected candidate never changes original state bits; Arbitrary starting fields, constructor-valid environment; arbitrary depth, positive finite duration, air",
+      "stubs": [
+        "DecoModel::record_unchecked, arbitrary_record",
+        "DecoModel::validate, failed_validation"
+      ],
+      "minimum_covers": 1
+    },
+    "verification::rejected_record_preserves_state": {
+      "source": "src/verification.rs",
+      "domain": "Invalid depth/duration returns an error before numerical work and preserves snapshot bits; Arbitrary invalid f64 inputs and arbitrary model fields (including invalid states); air",
+      "stubs": [
+        "DecoModel::record_unchecked, unreachable_record"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::rejected_surface_interval_preserves_state": {
+      "source": "src/verification.rs",
+      "domain": "Invalid duration rejects without mutation; Arbitrary model fields and invalid duration",
+      "stubs": [
+        "DecoModel::surface_interval_unchecked, unreachable_surface"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::rejected_transit_preserves_state": {
+      "source": "src/verification.rs",
+      "domain": "Invalid endpoints/duration and zero-duration movement reject without mutation; Arbitrary model fields and invalid input triples; air",
+      "stubs": [
+        "DecoModel::record_transit_unchecked, unreachable_transit"
+      ],
+      "minimum_covers": 1
+    },
+    "verification::scalar_validation_contract": {
+      "source": "src/verification.rs",
+      "domain": "Positive/nonnegative validators accept exactly their finite domains; All f64 bit patterns",
+      "stubs": [],
+      "minimum_covers": 6
+    },
+    "verification::snapshot_rejects_invalid_reference": {
+      "source": "src/verification.rs",
+      "domain": "Nonfinite or below-surface references reject; Otherwise initial model snapshot",
+      "stubs": [
+        "DecoModel::validate, unreachable_validate"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::snapshot_rejects_unknown_version": {
+      "source": "src/verification.rs",
+      "domain": "Every version other than 1 returns UnsupportedVersion; Otherwise initial model snapshot",
+      "stubs": [
+        "DecoModel::validate, unreachable_validate"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::summary_prefix_bounds": {
+      "source": "src/verification.rs",
+      "domain": "Checked slice returns the requested prefix exactly when it fits; All usize counts; buffer lengths 0 through 4",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::surface_snapshot_roundtrip": {
+      "source": "src/verification.rs",
+      "domain": "Restore/snapshot preserves all fields and floating-point bits; Initial model snapshot; actual validation, unwind 65",
+      "stubs": [],
+      "minimum_covers": 0,
+      "no_cover_reason": "Deterministic initial surface snapshot; no symbolic inputs."
+    },
+    "verification::surface_validation_failure_is_atomic": {
+      "source": "src/verification.rs",
+      "domain": "Same guarantee for surface intervals; Arbitrary starting fields; positive finite duration",
+      "stubs": [
+        "DecoModel::surface_interval_unchecked, arbitrary_surface",
+        "DecoModel::validate, failed_validation"
+      ],
+      "minimum_covers": 1
+    },
+    "verification::tissue_accessor_bounds": {
+      "source": "src/verification.rs",
+      "domain": "`tension` is present exactly for indices below 16 and returns zero for zero tissues; All usize indices, zero tissue state; unwind 17",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::transit_validation_failure_is_atomic": {
+      "source": "src/verification.rs",
+      "domain": "Same guarantee for transit; Arbitrary starting fields, constructor-valid environment; arbitrary endpoints, positive finite duration, air",
+      "stubs": [
+        "DecoModel::record_transit_unchecked, arbitrary_transit",
+        "DecoModel::validate, failed_validation"
+      ],
+      "minimum_covers": 1
+    },
+    "verification::numerical::containment_offgas_near_initial": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial > inspired; decay > 0.5.",
+      "stubs": [],
+      "minimum_covers": 5
+    },
+    "verification::numerical::containment_offgas_near_inspired": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial > inspired; decay <= 0.5.",
+      "stubs": [],
+      "minimum_covers": 5
+    },
+    "verification::numerical::containment_uptake_near_initial": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial <= inspired; decay > 0.5.",
+      "stubs": [],
+      "minimum_covers": 5
+    },
+    "verification::numerical::containment_uptake_near_inspired": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial <= inspired; decay <= 0.5.",
+      "stubs": [],
+      "minimum_covers": 5
+    },
+    "verification::numerical::exp2_nonpositive_polynomial_range": {
+      "source": "src/verification/numerical.rs",
+      "domain": "For -1075 < x <= -2^-54, exp2(x) is finite and in [0,1], including table reduction, polynomial evaluation, and scaling",
+      "stubs": [],
+      "minimum_covers": 4
+    },
+    "verification::numerical::exp2_nonpositive_tiny_range": {
+      "source": "src/verification/numerical.rs",
+      "domain": "For -2^-54 < x <= 0, exp2(x) is finite and in [0,1]",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::exp2_nonpositive_underflow_range": {
+      "source": "src/verification/numerical.rs",
+      "domain": "For finite x <= -1075, exp2(x) is zero",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::haldane_exponent_is_finite_nonpositive": {
+      "source": "src/verification/numerical.rs",
+      "domain": "For finite duration >= 0 and finite half-time >= 1, the actual `-duration / half_time` is finite and <= 0",
+      "stubs": [],
+      "minimum_covers": 5
+    },
+    "verification::numerical::haldane_four_half_times_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite initial/inspired tensions in [0,16]. At 16/4 minutes, decay is exactly 0.0625 and result is finite and between the input tensions",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::haldane_fractional_half_time_equilibrium": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite initial/inspired tensions in [0,16]. At 1/4 minutes (a non-power-of-two decay factor), equal tensions remain equal",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::haldane_half_time_stays_between_tensions": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite initial/inspired tensions in [0,16]. At duration/half-time 4/4 minutes, exp2 returns exactly 0.5; result is finite, between the input tensions, and preserves equilibrium",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::haldane_tiny_duration_preserves_tension": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite initial/inspired tensions in [0,16]. At 1e-300/4 minutes, exp2 rounds to 1 and every initial tension is preserved numerically, independently of inspired tension",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::haldane_two_half_times_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite initial/inspired tensions in [0,16]. At 8/4 minutes, decay is exactly 0.25 and result is finite and between the input tensions",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::interpolation_endpoints_are_exact": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite initial/inspired tensions in [0,16]; decay exactly 0 or 1; numeric equality, not signed-zero bit preservation.",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::interpolation_equilibrium_for_any_decay": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Finite equal initial/inspired tensions in [0,16]; arbitrary finite decay in [0,1].",
+      "stubs": [],
+      "minimum_covers": 4
+    },
+    "verification::numerical::published_half_times_normalize_exactly": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Every entry of both nitrogen tables and the helium table is finite and positive; durations h, 2h, 4h produce exact exp2 arguments -1, -2, -4",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::schreiner_c_falling_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 5 / 5 (fastest C nitrogen compartment).",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::schreiner_c_rising_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 5 / 5 (fastest C nitrogen compartment).",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::schreiner_falling_pressure_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 4 / 4 (fastest A nitrogen compartment).",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::schreiner_helium_falling_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 1.51 / 1.51 (fastest helium compartment).",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::schreiner_helium_rising_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 1.51 / 1.51 (fastest helium compartment).",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::schreiner_rising_pressure_containment": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 4 / 4 (fastest A nitrogen compartment).",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::planner::planner_config_contract": {
+      "source": "src/verification/planner.rs",
+      "domain": "Configuration accepts exactly its documented finite positive/nonnegative domains and a nonzero budget; All f64 bit patterns and u32 budgets; actual validation",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::planner::planner_hold_cap_precedes_budget": {
+      "source": "src/verification/planner.rs",
+      "domain": "All u32 hold minutes and budget values; 600-minute cap precedes budget consumption.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::planner::planner_hold_failure_is_propagated": {
+      "source": "src/verification/planner.rs",
+      "domain": "Abstract ceiling/model validation/transit and failing hold that can mutate its private probe; first hold only; buffer lengths 0..2; input state and buffer preserved.",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::record, failed_hold"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::planner::planner_iteration_budget_contract": {
+      "source": "src/verification/planner.rs",
+      "domain": "All u32 budget values; zero rejects, otherwise decrement exactly once.",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::planner::planner_last_stop_buffer_and_summary": {
+      "source": "src/verification/planner.rs",
+      "domain": "Last-stop clearance, buffer error priority, written prefix, untouched tail, exact summary, and input-model preservation; Budgets 1\u20134, buffer lengths 0\u20132, start/last stop 6 m, interval 3 m, air",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::record, clearing_hold"
+      ],
+      "minimum_covers": 3
+    },
+    "verification::planner::planner_persistent_ceiling_exhausts_budget": {
+      "source": "src/verification/planner.rs",
+      "domain": "A ceiling that never clears exhausts the iteration budget without writing stops or modifying the input model; Budgets 1\u20134, start/last stop 6 m, interval 3 m, air, two slots",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::record, persistent_hold"
+      ],
+      "minimum_covers": 1
+    },
+    "verification::planner::planner_rejects_invalid_depth_before_model_work": {
+      "source": "src/verification/planner.rs",
+      "domain": "Invalid starting depth rejects before model validation and preserves model and buffer; Arbitrary model state and invalid depth; default configuration, air, two slots; panic-only model-validation stub",
+      "stubs": [
+        "DecoModel::validate, unreachable_validate"
+      ],
+      "minimum_covers": 2
+    },
+    "verification::planner::planner_transit_failure_is_propagated": {
+      "source": "src/verification/planner.rs",
+      "domain": "Abstract ceiling/model validation and failing transit that can mutate its private probe; first transit only; buffer lengths 0..2; input state and buffer preserved.",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, failed_transit",
+        "DecoModel::record, clearing_hold"
+      ],
+      "minimum_covers": 2
+    }
+  },
+  "excluded_experiments": {
+    "interpolation_containment_for_any_decay": "timeout; exhaustive four-way partition passes instead",
+    "exp2_negative_infinity_is_zero": "generated NaN-on-division failure; outside finite production exponent domain",
+    "planner_stop_cap_and_budget_precedence": "timeout for complete 600-minute loop; scalar guards are proved",
+    "schreiner_symbolic_rising_containment": "timeout",
+    "schreiner_symbolic_falling_containment": "timeout",
+    "schreiner_partition_rising_below": "timeout",
+    "schreiner_partition_rising_inside": "timeout",
+    "schreiner_partition_rising_above": "timeout",
+    "schreiner_partition_falling_below": "timeout",
+    "schreiner_partition_falling_inside": "timeout",
+    "schreiner_partition_falling_above": "timeout"
+  },
+  "remaining_obligations": [
+    {
+      "id": "haldane-accuracy",
+      "status": "open",
+      "acceptance": "Certified pinned exp2 error and formal Rust-to-Lean correspondence; total error bound on documented input domain."
+    },
+    {
+      "id": "whole-model",
+      "status": "open",
+      "acceptance": "Actual numerical updates preserve valid state across all compartments; actual numerical failures preserve original state."
+    },
+    {
+      "id": "snapshot-restoration",
+      "status": "open",
+      "acceptance": "Arbitrary valid snapshots accepted and preserved by the real numerical validator."
+    },
+    {
+      "id": "moving-schreiner",
+      "status": "open",
+      "acceptance": "General implementation correctness and numerical error bounds, including short transits and cancellation."
+    },
+    {
+      "id": "physiological-model-specification",
+      "status": "open",
+      "acceptance": "Ceiling, gradient-factor, blended-coefficient and oxygen-exposure mathematical specifications and implementation contracts."
+    },
+    {
+      "id": "planner",
+      "status": "open",
+      "acceptance": "Actual-loop termination, multiple stops/gas switches, failure after buffer prefix, and continuous ascent clearance."
+    },
+    {
+      "id": "hosted-ci",
+      "status": "unverified",
+      "acceptance": "Successful hosted verification of this revision and required checks configured."
+    }
+  ]
+}

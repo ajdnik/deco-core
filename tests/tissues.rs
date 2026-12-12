@@ -241,3 +241,99 @@ fn blended_coefficients_and_ceilings_agree_at_the_m_value() {
         }
     }
 }
+
+#[test]
+fn tiny_positive_uptake_does_not_erase_existing_tension() {
+    let initial = 1e-20;
+    let mut tissues = Tissues::from_tensions([initial; COMPARTMENTS], [0.0; COMPARTMENTS]).unwrap();
+    tissues
+        .constant_depth(
+            Bar::new(1.0 + Bar::WATER_VAPOUR.get()),
+            Gas::new(0.0, 0.0).unwrap(),
+            Minutes::new(1e-300),
+            Variant::C,
+        )
+        .unwrap();
+    for &tension in tissues.nitrogen() {
+        assert!(
+            tension >= initial,
+            "uptake lowered tissue tension to {tension}"
+        );
+    }
+}
+
+#[test]
+fn stationary_transit_matches_constant_depth_for_tiny_exposures() {
+    for variant in [Variant::A, Variant::C] {
+        for gas in [Gas::new(0.0, 0.0).unwrap(), Gas::new(0.0, 1.0).unwrap()] {
+            let initial =
+                Tissues::from_tensions([1e-20; COMPARTMENTS], [1e-20; COMPARTMENTS]).unwrap();
+            let pressure = Bar::new(1.0 + Bar::WATER_VAPOUR.get());
+            let mut constant = initial;
+            let mut stationary = initial;
+            constant
+                .constant_depth(pressure, gas, Minutes::new(1e-300), variant)
+                .unwrap();
+            stationary
+                .transit(pressure, pressure, gas, Minutes::new(1e-300), variant)
+                .unwrap();
+            for (&a, &b) in constant
+                .nitrogen()
+                .iter()
+                .chain(constant.helium())
+                .zip(stationary.nitrogen().iter().chain(stationary.helium()))
+            {
+                assert_eq!(a.to_bits(), b.to_bits());
+            }
+        }
+    }
+}
+
+#[test]
+fn maximum_finite_duration_reaches_inspired_tensions() {
+    let ambient = Bar::new(4.0);
+    let gas = Gas::trimix(0.20, 0.40).unwrap();
+    let dry = ambient.get() - Bar::WATER_VAPOUR.get();
+    for variant in [Variant::A, Variant::C] {
+        let mut tissues = Tissues::from_tensions([1.0; COMPARTMENTS], [0.0; COMPARTMENTS]).unwrap();
+        tissues
+            .constant_depth(ambient, gas, Minutes::new(f64::MAX), variant)
+            .unwrap();
+        for (&n, &h) in tissues.nitrogen().iter().zip(tissues.helium()) {
+            assert_eq!(n, dry * gas.n2());
+            assert_eq!(h, dry * gas.he());
+        }
+    }
+}
+
+#[test]
+fn moving_transit_matches_high_precision_reference() {
+    // Independent 100-digit Decimal evaluation of the real Schreiner equation
+    // (ln(2)/4), rounded once to f64. These are accuracy tests, not proofs.
+    let cases = [
+        (0.0, 1.0, 2.0, 4.0, 0.7786524795555183),
+        (3.0, 2.0, 1.0, 4.0, 2.221347520444482),
+        (1.0, 1.0, 4.0, 1.0, 1.2455445675865247),
+        (2.0, 4.0, 1.0, 1.0, 2.072662601906046),
+        (1.0, 1.0, 2.0, 0.01, 1.0008659337205483),
+    ];
+    let gas = Gas::new(0.0, 0.0).unwrap();
+    for (initial, start, end, duration, expected) in cases {
+        let mut tissues =
+            Tissues::from_tensions([initial; COMPARTMENTS], [0.0; COMPARTMENTS]).unwrap();
+        tissues
+            .transit(
+                Bar::new(start + Bar::WATER_VAPOUR.get()),
+                Bar::new(end + Bar::WATER_VAPOUR.get()),
+                gas,
+                Minutes::new(duration),
+                Variant::A,
+            )
+            .unwrap();
+        let actual = tissues.nitrogen()[0];
+        assert!(
+            (actual - expected).abs() <= 1e-12,
+            "{start}->{end} in {duration}: {actual} vs {expected}"
+        );
+    }
+}

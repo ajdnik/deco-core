@@ -14,6 +14,7 @@ macro_rules! scalar_newtype {
         #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
         #[repr(transparent)]
+        #[cfg_attr(kani, derive(kani::Arbitrary))]
         pub struct $name(f64);
 
         impl $name {

@@ -171,6 +171,19 @@ pub fn next_stop_depth(ceiling: Meters, interval: Meters) -> Meters {
     Meters::new(ceil(ceiling.get() / step) * step).non_negative()
 }
 
+// Keep resource checks shared with the proof harnesses, in their original order.
+pub(crate) fn spend_iteration(budget: &mut u32) -> Result<(), PlanError> {
+    *budget = budget.checked_sub(1).ok_or(PlanError::BudgetExceeded)?;
+    Ok(())
+}
+
+pub(crate) fn check_hold_budget(minutes: u32, budget: &mut u32) -> Result<(), PlanError> {
+    if minutes >= MAX_STOP_MINUTES {
+        return Err(PlanError::StopTooLong);
+    }
+    spend_iteration(budget)
+}
+
 /// Compute the decompression schedule for surfacing from `from_depth`.
 ///
 /// Writes stops into `out` and returns a summary. Stops that come out at zero
@@ -206,13 +219,9 @@ pub fn plan_ascent(
     let mut travel_time = 0.0f64;
     let rate = config.ascent_rate;
     let mut budget = config.max_iterations;
-    let spend = |budget: &mut u32| -> Result<(), PlanError> {
-        *budget = budget.checked_sub(1).ok_or(PlanError::BudgetExceeded)?;
-        Ok(())
-    };
 
     loop {
-        spend(&mut budget)?;
+        spend_iteration(&mut budget)?;
         let ceiling = probe.ceiling();
         let mut target = next_stop_depth(ceiling, config.stop_interval);
 
@@ -272,10 +281,7 @@ pub fn plan_ascent(
         }
         let mut minutes = 0u32;
         while probe.ceiling().get() > next_up {
-            if minutes >= MAX_STOP_MINUTES {
-                return Err(PlanError::StopTooLong);
-            }
-            spend(&mut budget)?;
+            check_hold_budget(minutes, &mut budget)?;
             probe.record(depth, Minutes::new(1.0), stop_gas)?;
             minutes += 1;
         }

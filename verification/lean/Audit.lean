@@ -1,0 +1,45 @@
+import DecoSpec
+
+-- Kernel dependency audit for every public theorem in the specification.
+#print axioms DecoSpec.haldane_initial
+#print axioms DecoSpec.haldane_equilibrium
+#print axioms DecoSpec.schreiner_initial
+#print axioms DecoSpec.schreiner_stationary
+#print axioms DecoSpec.decay_range
+#print axioms DecoSpec.haldane_containment
+#print axioms DecoSpec.haldane_ode
+#print axioms DecoSpec.schreiner_ode
+#print axioms DecoSpec.decayRate_positive
+#print axioms DecoSpec.ramp_weight_bounds
+#print axioms DecoSpec.schreiner_convex_form
+#print axioms DecoSpec.schreiner_bounds
+#print axioms DecoSpec.haldane_at_halfTime
+#print axioms DecoSpec.haldane_split
+#print axioms DecoSpec.schreiner_split
+#print axioms DecoSpec.schreiner_bounds_nonnegative_time
+#print axioms DecoSpec.interpolation_decay_sensitivity
+#print axioms DecoSpec.interpolation_low_error
+#print axioms DecoSpec.interpolation_high_error
+#print axioms DecoSpec.interpolation_rounding_bound
+#print axioms DecoSpec.haldane_rounding_bound
+#print axioms DecoSpec.haldane_rounding_budget
+#print axioms DecoSpec.nonpositive_exp_lipschitz
+#print axioms DecoSpec.haldane_decay_error_sources
+#print axioms DecoSpec.haldane_forward_error
+#print axioms DecoSpec.binary64_decode_value
+#print axioms DecoSpec.binary64_nearest_nonpositive
+#print axioms DecoSpec.binary64_nearest_exact
+#print axioms DecoSpec.binary64_grid_error
+#print axioms DecoSpec.binary64_small_error
+#print axioms DecoSpec.binary64_subnormal_error
+#print axioms DecoSpec.binary64_rounding_error
+#print axioms DecoSpec.binary64_haldane_division_error
+#print axioms DecoSpec.binary64_interpolation_residuals
+#print axioms DecoSpec.binary64_haldane_rounding_bound
+#print axioms DecoSpec.binary64_haldane_forward_error
+#print axioms DecoSpec.exp2_tiny_accuracy
+#print axioms DecoSpec.exp2_underflow_cutoff
+#print axioms DecoSpec.exp2_underflow_accuracy
+#print axioms DecoSpec.haldane_underflow_decay_error
+#print axioms DecoSpec.binary64_haldane_underflow_error
+#print axioms DecoSpec.binary64_haldane_tiny_error
