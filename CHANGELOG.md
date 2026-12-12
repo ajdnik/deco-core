@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.2.1](https://github.com/ajdnik/deco-core/compare/deco-core-v0.2.0...deco-core-v0.2.1) (2026-12-12)
+
+
+### Bug Fixes
+
+* **docs:** list published crates.io release in README ([#17](https://github.com/ajdnik/deco-core/issues/17)) ([186b377](https://github.com/ajdnik/deco-core/commit/186b37746edb96ff30a125cf7686ea8aa9a679be))
+* repair CI breakage and publish via crates.io trusted publishing ([#15](https://github.com/ajdnik/deco-core/issues/15)) ([bdb8e7c](https://github.com/ajdnik/deco-core/commit/bdb8e7c78397a03f10ddaac360355127447ecc42))
+
 ## [0.2.0](https://github.com/ajdnik/deco-core/compare/deco-core-v0.1.0...deco-core-v0.2.0) (2026-12-12)
 
 
