@@ -6,9 +6,6 @@ to [Semantic Versioning](https://semver.org/).
 
 ## [0.2.0] - Unreleased
 
-Upgrade notes with before/after code are in the
-[migration guide](docs/MIGRATION.md).
-
 ### Breaking
 
 - Implementation modules (`gas`, `plan`, `model`, `oxygen`, `tissue`, `units`,
@@ -90,8 +87,12 @@ Upgrade notes with before/after code are in the
 - The published package contains only the library sources, example, README,
   license and changelog. Proofs, Lean sources and tooling stay in the
   repository.
-- Validation and formal-verification notes moved from the README to
-  `docs/VALIDATION.md`.
+- Documentation moved to the [wiki](https://github.com/ajdnik/deco-core/wiki).
+  Its pages live in `docs/` and are published by the `Sync Wiki` workflow; the
+  README keeps installation and a quick start. Validation and
+  formal-verification notes are on the wiki's
+  [Validation](https://github.com/ajdnik/deco-core/wiki/validation) page.
+- Rust examples in `docs/` and the README are compiled and run as doctests.
 
 ## [0.1.0]
 

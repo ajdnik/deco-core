@@ -1,0 +1,91 @@
+name: Sync Wiki
+# docs/ is the source of the GitHub wiki. Pull requests check the pages;
+# pushes to main publish them.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'docs/**'
+      - '.github/scripts/check_wiki.py'
+      - '.github/workflows/sync-wiki.yml'
+  pull_request:
+    paths:
+      - 'docs/**'
+      - '.github/scripts/check_wiki.py'
+      - '.github/workflows/sync-wiki.yml'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    name: Check wiki pages
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v5
+      - name: Check links and sidebar
+        run: python3 .github/scripts/check_wiki.py docs
+  sync:
+    name: Publish to wiki
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      # The wiki is a second git repository behind the same permission.
+      contents: write
+    concurrency:
+      group: sync-wiki
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+      - name: Mirror docs/ to the wiki
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+
+          wiki_url="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+          if ! git ls-remote "${wiki_url}" >/dev/null 2>&1; then
+            echo "::error::Cannot access ${GITHUB_REPOSITORY}.wiki.git."
+            echo "::error::Enable the wiki in the repository settings and create a first page in the web UI; the wiki repository does not exist until then."
+            exit 1
+          fi
+
+          git clone --quiet "${wiki_url}" wiki-repo
+
+          # docs/ is authoritative. A wiki is a flat namespace (page slug =
+          # file name), so replace every root-level page and let anything no
+          # longer in docs/ disappear.
+          find wiki-repo -maxdepth 1 -type f -name '*.md' -delete
+          cp docs/*.md wiki-repo/
+
+          cd wiki-repo
+          git add -A
+          pages="$(find . -maxdepth 1 -type f -name '*.md' | wc -l | tr -d ' ')"
+
+          if git diff --cached --quiet; then
+            echo "No wiki changes to publish."
+            {
+              echo "### Wiki sync"
+              echo "- Pages: ${pages}"
+              echo "- Result: already up to date"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          changed="$(git diff --cached --name-status)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "docs: sync wiki from ${GITHUB_REPOSITORY}@${GITHUB_SHA::7}"
+          git push --quiet
+
+          {
+            echo "### Wiki sync"
+            echo "- Pages: ${pages}"
+            echo "- Source: \`${GITHUB_SHA::7}\`"
+            echo "- Wiki: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/wiki"
+            echo
+            echo '```text'
+            echo "${changed}"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

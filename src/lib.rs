@@ -141,3 +141,51 @@ pub mod prelude {
 
 #[cfg(kani)]
 mod verification;
+
+/// Compiles and runs the Rust examples in the wiki pages under `docs/`, so
+/// they cannot drift from the API. Never part of a build.
+#[cfg(doctest)]
+mod wiki_docs {
+    #[doc = include_str!("../README.md")]
+    mod readme {}
+    #[doc = include_str!("../docs/Home.md")]
+    mod home {}
+    #[doc = include_str!("../docs/installation.md")]
+    mod installation {}
+    #[doc = include_str!("../docs/quickstart.md")]
+    mod quickstart {}
+    #[doc = include_str!("../docs/gradient-factors.md")]
+    mod gradient_factors {}
+    #[doc = include_str!("../docs/coefficients.md")]
+    mod coefficients {}
+    #[doc = include_str!("../docs/design.md")]
+    mod design {}
+    #[doc = include_str!("../docs/deco-model.md")]
+    mod deco_model {}
+    #[doc = include_str!("../docs/ascent-planning.md")]
+    mod ascent_planning {}
+    #[doc = include_str!("../docs/gas.md")]
+    mod gas {}
+    #[doc = include_str!("../docs/environment.md")]
+    mod environment {}
+    #[doc = include_str!("../docs/units.md")]
+    mod units {}
+    #[doc = include_str!("../docs/tissues.md")]
+    mod tissues {}
+    #[doc = include_str!("../docs/oxygen-exposure.md")]
+    mod oxygen_exposure {}
+    #[doc = include_str!("../docs/rebreather.md")]
+    mod rebreather {}
+    #[doc = include_str!("../docs/errors.md")]
+    mod errors {}
+    #[doc = include_str!("../docs/real-time-use.md")]
+    mod real_time_use {}
+    #[doc = include_str!("../docs/planning-a-dive.md")]
+    mod planning_a_dive {}
+    #[doc = include_str!("../docs/repetitive-dives.md")]
+    mod repetitive_dives {}
+    // Its examples serialize snapshots.
+    #[cfg(feature = "serde")]
+    #[doc = include_str!("../docs/persistence.md")]
+    mod persistence {}
+}

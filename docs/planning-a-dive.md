@@ -1,0 +1,259 @@
+# Planning a Dive
+
+> A worked 45 m trimix dive, from gas plan to schedule
+
+> [!CAUTION]
+> **Not certified for use as life support.** The numbers on this page illustrate
+> the API. Do not plan or conduct a dive with them.
+
+## The dive
+
+A 45 m dive for 20 minutes on 21/35 trimix, with EAN50 and oxygen for
+decompression, at gradient factors 40/85. This is the dive in the repository's
+example:
+
+```sh
+cargo run --example plan_trimix_dive
+```
+
+The sections below build it up step by step.
+
+## Step 1: Check the gases
+
+Each gas has a maximum operating depth, which depends on the oxygen limit in
+force: 1.4 bar while working, 1.6 bar while resting at a stop.
+
+```rust
+use deco_core::{Gas, MAX_PPO2_DECO, MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR};
+
+fn main() -> Result<(), deco_core::GasError> {
+    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+
+    for gas in [bottom_mix, Gas::EAN50, Gas::OXYGEN] {
+        let working = gas.max_operating_depth(MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR);
+        let deco = gas.max_operating_depth(MAX_PPO2_DECO, SALT_WATER_M_PER_BAR);
+        if let (Some(working), Some(deco)) = (working, deco) {
+            println!(
+                "{:.0}/{:.0}  MOD {working:.1} working, {deco:.1} at a stop",
+                gas.o2() * 100.0,
+                gas.he() * 100.0,
+            );
+        }
+    }
+    Ok(())
+}
+```
+
+```text
+21/35  MOD 56.7 m working, 66.2 m at a stop
+50/0  MOD 18.0 m working, 22.0 m at a stop
+100/0  MOD 4.0 m working, 6.0 m at a stop
+```
+
+The bottom mix is good to 56.7 m while working, comfortably past the 45 m
+target. EAN50 becomes usable at 22 m and oxygen at 6 m.
+
+## Step 2: Descend and spend the bottom time
+
+A planner projects moves that have not happened yet, so the descent uses
+`record_transit`. The bottom phase is at constant depth, so it uses `record`.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Error> {
+    let bottom = Meters::new(45.0);
+    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::new(0.40, 0.85)?,
+    );
+
+    // Descend at 20 m/min.
+    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)?;
+    assert!(!model.in_decompression());
+
+    // Twenty minutes on the bottom.
+    model.record(bottom, Minutes::new(20.0), bottom_mix)?;
+    assert!(model.in_decompression());
+
+    println!(
+        "ceiling {:.1}, CNS {:.0}%, OTU {:.0}",
+        model.ceiling(),
+        model.oxygen().cns_percent(),
+        model.oxygen().otu(),
+    );
+    Ok(())
+}
+```
+
+On arrival there are about 3 minutes of no-stop time. After 20 minutes the
+ceiling is at 18.3 m, with the CNS clock at 9% and 26 OTU.
+
+## Step 3: Plan the ascent
+
+Hand the planner every gas carried. It picks the richest usable one at each
+depth.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bottom = Meters::new(45.0);
+    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+    let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
+
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::new(0.40, 0.85)?,
+    );
+    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)?;
+    model.record(bottom, Minutes::new(20.0), bottom_mix)?;
+
+    let mut stops = [Stop::default(); 24];
+    let plan = model.plan_ascent(bottom, &gases, &AscentConfig::default(), &mut stops)?;
+
+    for stop in plan.stops {
+        println!(
+            "{:>4.0}  {:>3.0}  on {:.0}/{:.0}",
+            stop.depth,
+            stop.duration,
+            stop.gas.o2() * 100.0,
+            stop.gas.he() * 100.0,
+        );
+    }
+    println!("stop time {:.0}, time to surface {:.0}", plan.stop_time, plan.time_to_surface);
+
+    assert_eq!(plan.stops.len(), 5);
+    assert_eq!(plan.stops.last().map(|stop| stop.gas), Some(Gas::OXYGEN));
+    Ok(())
+}
+```
+
+```text
+  15 m    1 min  on 50/0
+  12 m    1 min  on 50/0
+   9 m    2 min  on 50/0
+   6 m    4 min  on 100/0
+   3 m    6 min  on 100/0
+stop time 14 min, time to surface 18 min
+```
+
+Two things to read off the schedule:
+
+- **The first stop is at 15 m, not 18.3 m.** The ceiling was 18.3 m on the
+  bottom, but the diver off-gasses on the way up. By the time they reach 21 m
+  and 18 m the ceiling has already lifted, so those stops come out at zero
+  minutes and are not written.
+- **Gas switches happen by themselves.** EAN50 is picked from 21 m and oxygen
+  from 6 m, because they are the richest gases within their MOD there.
+
+## Step 4: See what conservatism costs
+
+Because the model is `Copy` and planning does not modify it, comparing settings
+is a matter of copying the model and changing one thing.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bottom = Meters::new(45.0);
+    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+    let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
+
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)?;
+    model.record(bottom, Minutes::new(20.0), bottom_mix)?;
+
+    let mut previous = Minutes::ZERO;
+    for gf in [
+        GradientFactors::RAW,
+        GradientFactors::MODERATE,
+        GradientFactors::CONSERVATIVE,
+    ] {
+        let mut what_if = model;
+        what_if.set_gradient_factors(gf);
+
+        let mut stops = [Stop::default(); 24];
+        let plan = what_if.plan_ascent(bottom, &gases, &AscentConfig::default(), &mut stops)?;
+        println!(
+            "GF {:.0}/{:.0}: {} stops, TTS {:.0}",
+            gf.low() * 100.0,
+            gf.high() * 100.0,
+            plan.stops.len(),
+            plan.time_to_surface,
+        );
+
+        assert!(plan.time_to_surface > previous);
+        previous = plan.time_to_surface;
+    }
+    Ok(())
+}
+```
+
+| Gradient factors | Stops | Stop time | Time to surface |
+|---|---|---|---|
+| 100/100 | 3 | 10 min | 14 min |
+| 40/85 | 5 | 14 min | 18 min |
+| 30/70 | 6 | 19 min | 24 min |
+
+> [!NOTE]
+> This comparison changes the factors after the bottom phase was recorded at
+> 40/85, exactly as the example does. The [gradient reference](gradient-factors)
+> therefore reflects the 40/85 loading. To compare whole dives at different
+> settings, build a separate model for each and replay the dive.
+
+## Variations
+
+### A 6 m last stop
+
+Many divers prefer to finish on oxygen at 6 m rather than 3 m.
+
+```rust
+use deco_core::{AscentConfig, Meters};
+
+fn main() {
+    let config = AscentConfig::default().with_last_stop(Meters::new(6.0));
+    assert!(config.validate().is_ok());
+}
+```
+
+The planner then discharges the whole remaining obligation at 6 m before
+surfacing.
+
+### A slower ascent
+
+```rust
+use deco_core::AscentConfig;
+
+fn main() {
+    let config = AscentConfig::default().with_ascent_rate(9.0);
+    assert_eq!(config.ascent_rate(), 9.0);
+}
+```
+
+### Lost decompression gas
+
+To see the schedule without a gas, leave it out of the list. Planning on the
+bottom mix alone shows the contingency.
+
+## What the planner does not do
+
+- It does not plan gas *volumes*. It tells you which gas and for how long;
+  consumption is up to you.
+- It does not check minimum oxygen pressure. A hypoxic mix in the list will be
+  selected wherever it is the richest within MOD.
+- It plans open-circuit ascents only. See [Rebreather](rebreather).
+
+## Related
+
+- [Ascent Planning](ascent-planning) — the API reference
+- [Gas](gas) — maximum operating depth
+- [Gradient Factors](gradient-factors)

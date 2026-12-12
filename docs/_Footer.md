@@ -1,0 +1,1 @@
+[Repository](https://github.com/ajdnik/deco-core) · [Changelog](https://github.com/ajdnik/deco-core/blob/main/CHANGELOG.md) · [License](https://github.com/ajdnik/deco-core/blob/main/LICENSE) · Not certified for use as life support
