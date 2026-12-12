@@ -34,7 +34,8 @@ factors, oxygen toxicity), real-time use on a dive computer, planning a dive,
 repetitive dives, persistence, the design guarantees and how the implementation
 is validated.
 
-The crate is not yet published, so build the documentation locally:
+Read it online at [docs.rs/deco-core](https://docs.rs/deco-core), or build it
+locally:
 
 ```sh
 cargo doc --open --all-features
@@ -44,11 +45,17 @@ The guide pages are also readable as Markdown in [`docs/`](https://github.com/aj
 
 ## Installing
 
-The crate is not yet published on crates.io. Depend on the repository:
+Add the crate from [crates.io](https://crates.io/crates/deco-core):
+
+```sh
+cargo add deco-core
+```
+
+or in `Cargo.toml`:
 
 ```toml
 [dependencies]
-deco-core = { git = "https://github.com/ajdnik/deco-core" }
+deco-core = "0.2.0"
 ```
 
 Add `features = ["serde"]` to serialize the persistable state types. Requires
