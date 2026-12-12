@@ -17,7 +17,7 @@ on:
 permissions: {}
 jobs:
   check:
-    name: Check wiki pages
+    name: Check Wiki Pages
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -26,7 +26,7 @@ jobs:
       - name: Check links and sidebar
         run: python3 .github/scripts/check_wiki.py docs
   sync:
-    name: Publish to wiki
+    name: Publish To Wiki
     needs: check
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest

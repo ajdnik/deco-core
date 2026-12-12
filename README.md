@@ -77,7 +77,3 @@ A fuller worked dive, including gas planning and what conservatism costs:
 ```sh
 cargo run --example plan_trimix_dive
 ```
-
-## License
-
-deco-core is released under the MIT license. See [LICENSE](https://github.com/ajdnik/deco-core/blob/main/LICENSE).
