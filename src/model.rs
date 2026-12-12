@@ -145,7 +145,11 @@ impl DecoModel {
     pub(crate) fn validate(&self) -> Result<(), crate::Error> {
         crate::error::computed(self.tissues.validate())?;
         crate::error::computed(self.oxygen.validate())?;
-        if !self.ceiling_pressure().is_finite()
+        // A finite ceiling pressure can still overflow when converted to a
+        // depth (tensions near f64::MAX), and callers read the depth.
+        let ceiling_pressure = self.ceiling_pressure();
+        if !ceiling_pressure.is_finite()
+            || !self.environment.depth_at(ceiling_pressure).is_finite()
             || self.gradient_reference.is_some_and(|p| !p.is_finite())
         {
             return Err(crate::Error::NumericalFailure);

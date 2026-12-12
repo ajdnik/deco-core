@@ -59,6 +59,13 @@ Upgrade notes with before/after code are in the
 - `# Errors` documentation on every fallible public function, and
   `#[must_use]` on pure queries and value-returning methods.
 
+### Fixed
+
+- `DecoModel::restore` (and every update) accepted a state whose tissue
+  tensions were finite but so large that the ceiling, converted to a depth,
+  overflowed to infinity. Validation now also requires a finite ceiling
+  depth. Found by the `persistence` fuzz target; also present in 0.1.
+
 ### Changed
 
 - Planning is split into a 59-line driver and small single-purpose helpers,

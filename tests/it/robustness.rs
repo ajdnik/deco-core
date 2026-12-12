@@ -221,3 +221,15 @@ fn every_validated_state_type_round_trips_and_rejects_corruption() {
     tissues["n2"][0] = serde_json::json!(-1.0);
     assert!(serde_json::from_value::<Tissues>(tissues).is_err());
 }
+
+/// Fuzzer find: a finite helium tension near `f64::MAX` gave a finite ceiling
+/// pressure whose depth overflowed to infinity, and `restore` accepted it.
+#[test]
+fn restore_rejects_state_whose_ceiling_depth_overflows() {
+    let model = loaded();
+    let mut helium = *model.tissues().helium();
+    helium[9] = 4.551_770_361_7e307;
+    let mut snapshot = model.snapshot();
+    snapshot.tissues = Tissues::from_tensions(*model.tissues().nitrogen(), helium).unwrap();
+    assert_eq!(DecoModel::restore(snapshot), Err(Error::NumericalFailure));
+}
