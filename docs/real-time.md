@@ -1,10 +1,11 @@
-# Real-Time Use
+The loop a dive computer runs each sample.
 
-> The loop a dive computer runs each sample
+<div class="warning">
 
-> [!CAUTION]
-> **Not certified for use as life support.** This guide shows how the API is
-> meant to be driven. It is not a design for a device a diver depends on.
+**Not certified for use as life support.** This guide shows how the API is
+meant to be driven. It is not a design for a device a diver depends on.
+
+</div>
 
 ## The sample loop
 
@@ -71,7 +72,7 @@ second or two the depth change within one tick is negligible, so the assumption
 is harmless.
 
 `record_transit` (Schreiner's equation) is for projecting a move that has not
-happened yet. See [The Decompression Model](decompression-model).
+happened yet. See [The Decompression Model](crate::guide::model).
 
 ## Use the measured interval
 
@@ -124,7 +125,7 @@ breathing on each call. A switch is simply a different argument on the next
 sample.
 
 For a rebreather, compute the loop gas at the current depth each sample. See
-[Rebreather](rebreather).
+[`Rebreather`](crate::Rebreather).
 
 ## Showing a schedule
 
@@ -160,7 +161,7 @@ fn main() -> Result<(), PlanError> {
 
 The cost of one plan is bounded by `AscentConfig::max_iterations`. On a slow
 processor, lower it and treat `PlanError::BudgetExceeded` as "no schedule this
-tick". See [Ascent Planning](ascent-planning).
+tick". See [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent).
 
 ## Cost per sample
 
@@ -175,9 +176,9 @@ tick". See [Ascent Planning](ascent-planning).
 ## Surviving a power cycle
 
 Save `model.snapshot()` to non-volatile storage periodically and restore it on
-start-up. See [Persistence](persistence).
+start-up. See [Persistence](crate::guide::persistence).
 
 ## Related
 
-- [DecoModel](deco-model) — the full API
-- [Repetitive Dives and Altitude](repetitive-dives) — what to do at the surface
+- [`DecoModel`](crate::DecoModel) — the full API
+- [Repetitive Dives and Altitude](crate::guide::repetitive_dives) — what to do at the surface

@@ -1,6 +1,4 @@
-# Validation
-
-> Reference tests, fuzzing, Kani proofs and the Lean specification
+Reference tests, fuzzing, Kani proofs and the Lean specification.
 
 ## Reference tests
 
@@ -99,7 +97,7 @@ input tensions in 0–16 bar through the actual scalar calculation, without
 numerical stubs. Additional proofs cover table normalization, equilibrium, and
 a tiny-duration cancellation regression. Stationary transits reuse the stable
 constant-depth calculation. Equilibrium and interval containment are proved for
-arbitrary finite decay factors in [0,1]. Exponential range proofs connect this
+arbitrary finite decay factors in \[0,1\]. Exponential range proofs connect this
 to every finite nonnegative duration and all published half-times. These are
 scalar range guarantees, not numerical accuracy or whole-model correctness proofs.
 Representative moving Schreiner ramps also have range proofs and independent

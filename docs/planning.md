@@ -1,10 +1,11 @@
-# Planning a Dive
+A worked 45 m trimix dive, from gas plan to schedule.
 
-> A worked 45 m trimix dive, from gas plan to schedule
+<div class="warning">
 
-> [!CAUTION]
-> **Not certified for use as life support.** The numbers on this page illustrate
-> the API. Do not plan or conduct a dive with them.
+**Not certified for use as life support.** The numbers on this page illustrate
+the API. Do not plan or conduct a dive with them.
+
+</div>
 
 ## The dive
 
@@ -204,9 +205,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | 40/85 | 5 | 14 min | 18 min |
 | 30/70 | 6 | 19 min | 24 min |
 
-> [!NOTE]
-> This comparison changes the factors after the bottom phase was recorded at
-> 40/85, exactly as the example does. The [gradient reference](gradient-factors)
+> **Note:** This comparison changes the factors after the bottom phase was recorded at
+> 40/85, exactly as the example does. The [gradient reference](crate::guide::gradient_factors)
 > therefore reflects the 40/85 loading. To compare whole dives at different
 > settings, build a separate model for each and replay the dive.
 
@@ -250,10 +250,10 @@ bottom mix alone shows the contingency.
   consumption is up to you.
 - It does not check minimum oxygen pressure. A hypoxic mix in the list will be
   selected wherever it is the richest within MOD.
-- It plans open-circuit ascents only. See [Rebreather](rebreather).
+- It plans open-circuit ascents only. See [`Rebreather`](crate::Rebreather).
 
 ## Related
 
-- [Ascent Planning](ascent-planning) — the API reference
-- [Gas](gas) — maximum operating depth
-- [Gradient Factors](gradient-factors)
+- [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent) — the API reference
+- [`Gas`](crate::Gas) — maximum operating depth
+- [Gradient Factors](crate::guide::gradient_factors)

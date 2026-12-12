@@ -13,7 +13,42 @@ use crate::error::Field;
 use crate::gas::Gas;
 use crate::units::Bar;
 
-/// A rebreather loop.
+/// A closed-circuit rebreather loop.
+///
+/// On open circuit the oxygen fraction is fixed and its partial pressure
+/// climbs with depth. A rebreather inverts that: a controller holds the
+/// partial pressure at a setpoint by injecting oxygen, so it is the *fraction*
+/// that changes with depth.
+///
+/// Nothing in the decompression model needs to know about this. The loop
+/// produces a [`Gas`] like any other: work out the loop gas at the current
+/// depth each sample and record it.
+///
+/// ```
+/// use deco_core::prelude::*;
+/// use deco_core::Rebreather;
+///
+/// let mut model = DecoModel::new(
+///     Environment::SEA_LEVEL_SALT,
+///     Variant::C,
+///     GradientFactors::MODERATE,
+/// );
+/// let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR)?;
+///
+/// let depth = Meters::new(30.0);
+/// let ambient = model.environment().ambient_at(depth);
+/// let loop_gas = ccr.loop_gas(ambient)?;
+/// model.record(depth, Minutes::new(1.0), loop_gas)?;
+///
+/// // The loop holds 1.3 bar of oxygen at 30 m.
+/// assert!((loop_gas.ppo2(ambient).get() - 1.3).abs() < 1e-9);
+/// # Ok::<(), Error>(())
+/// ```
+///
+/// [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent) plans
+/// open-circuit ascents from a list of fixed gases. To project a
+/// closed-circuit ascent, step the model yourself, recomputing the loop gas at
+/// each depth.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawRebreather"))]
@@ -76,6 +111,22 @@ impl Rebreather {
     /// Whatever is not oxygen is inert, split between nitrogen and helium in
     /// the diluent's own ratio.
     ///
+    /// ```
+    /// use deco_core::{Bar, Gas, Rebreather};
+    ///
+    /// let ccr = Rebreather::new(Bar::new(1.3), Gas::trimix(0.10, 0.50)?)?;
+    ///
+    /// // At the surface 1.3 bar is unreachable: the loop is pure oxygen.
+    /// assert_eq!(ccr.loop_gas(Bar::new(1.0))?.o2(), 1.0);
+    /// assert!(!ccr.can_hold_setpoint(Bar::new(1.0))?);
+    ///
+    /// // At 6.5 bar the loop is 20% oxygen, the rest in the diluent's He:N2 ratio.
+    /// let deep = ccr.loop_gas(Bar::new(6.5))?;
+    /// assert!((deep.o2() - 0.20).abs() < 1e-12);
+    /// assert!((deep.he() / deep.n2() - 0.50 / 0.40).abs() < 1e-9);
+    /// # Ok::<(), deco_core::Error>(())
+    /// ```
+    ///
     /// # Errors
     ///
     /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not a finite positive pressure;
@@ -118,8 +169,10 @@ impl Rebreather {
 
     /// Whether the loop can still hold its setpoint at this depth.
     ///
-    /// False means the diluent's own oxygen fraction already exceeds the
-    /// setpoint, and the diver needs a leaner diluent for this depth.
+    /// False means either that ambient pressure is below the setpoint, so even
+    /// pure oxygen falls short, or that the diluent's own oxygen partial
+    /// pressure already exceeds the setpoint and the diver needs a leaner
+    /// diluent for this depth.
     ///
     /// # Errors
     ///

@@ -1,6 +1,4 @@
-# Repetitive Dives and Altitude
-
-> Surface intervals, second dives, and going up after diving
+Surface intervals, second dives, and going up after diving.
 
 ## Overview
 
@@ -83,7 +81,7 @@ CNS clock.
 
 If the device was off, or the interval is unknown, there are two honest options:
 
-- Restore the last [snapshot](persistence) and apply the real elapsed time as a
+- Restore the last [snapshot](crate::guide::persistence) and apply the real elapsed time as a
   surface interval, if a clock kept running.
 - If the elapsed time is genuinely unknown, do not guess a long one. Assuming
   less surface time than really passed is the conservative error.
@@ -117,11 +115,14 @@ fn main() -> Result<(), Error> {
 }
 ```
 
-> [!WARNING]
-> This answers what the *model* permits. It is not the same question as what is
-> wise: agency guidance on flying after diving comes from chamber trials rather
-> than from any dissolved gas model, and recommends waiting far longer than this
-> will report. **Do not use it to clear a flight.**
+<div class="warning">
+
+This answers what the *model* permits. It is not the same question as what is
+wise: agency guidance on flying after diving comes from chamber trials rather
+than from any dissolved gas model, and recommends waiting far longer than this
+will report. **Do not use it to clear a flight.**
+
+</div>
 
 `ceiling_pressure()` gives the underlying figure: the lowest ambient pressure
 the loading tolerates, not clamped at the surface. `atmospheric_pressure`
@@ -129,7 +130,7 @@ converts an altitude to a pressure for comparison.
 
 ## Diving at altitude
 
-A dive in a mountain lake needs an [environment](environment) with the lower
+A dive in a mountain lake needs an [environment](crate::Environment) with the lower
 surface pressure:
 
 ```rust
@@ -153,6 +154,6 @@ loaded diver to a different site.
 
 ## Related
 
-- [DecoModel](deco-model) — `surface_interval`, `permits_altitude`
-- [Environment](environment) — altitude and water density
-- [Persistence](persistence) — keeping state between dives
+- [`DecoModel`](crate::DecoModel) — `surface_interval`, `permits_altitude`
+- [`Environment`](crate::Environment) — altitude and water density
+- [Persistence](crate::guide::persistence) — keeping state between dives

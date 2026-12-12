@@ -1,6 +1,4 @@
-# Gradient Factors
-
-> How much of the M-value the model is allowed to spend
+How much of the M-value the model is allowed to spend.
 
 ## Overview
 
@@ -71,7 +69,7 @@ has demanded so far on this dive.
 Carrying the reference into the next dive would bias every gradient factor on
 that dive toward GF Low.
 
-The reference is part of [`ModelSnapshot`](persistence), so a restored model
+The reference is part of [`ModelSnapshot`](crate::guide::persistence), so a restored model
 continues with the same factors.
 
 ```rust
@@ -141,5 +139,5 @@ This crate does not pick for you.
 
 ## Related
 
-- [The Decompression Model](decompression-model) — where M-values come from
-- [DecoModel](deco-model) — `ceiling`, `raw_ceiling` and `gradient_factor_at`
+- [The Decompression Model](crate::guide::model) — where M-values come from
+- [`DecoModel`](crate::DecoModel) — `ceiling`, `raw_ceiling` and `gradient_factor_at`

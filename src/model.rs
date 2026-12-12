@@ -34,7 +34,12 @@ pub enum Ndl {
     /// No limit found within this horizon; this is not unlimited time.
     BeyondHorizon(Minutes),
 }
-/// Complete restart state. Restore with `DecoModel::restore`.
+/// Complete restart state. Restore with [`DecoModel::restore`].
+///
+/// Plain `Copy` data with no references. It includes the gradient reference,
+/// without which a model restored mid-ascent would compute a different ceiling
+/// from the one the diver was following. See the
+/// [persistence guide](crate::guide::persistence).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
@@ -57,6 +62,32 @@ pub struct ModelSnapshot {
 
 /// A diver, their tissue loading, their oxygen exposure, and the settings the
 /// model is running under.
+///
+/// The model is `Copy` and holds no references. Every update either succeeds
+/// completely or leaves it unchanged. See the guides on
+/// [real-time use](crate::guide::real_time) and
+/// [planning a dive](crate::guide::planning).
+///
+/// ```
+/// use deco_core::prelude::*;
+///
+/// let mut model = DecoModel::new(
+///     Environment::SEA_LEVEL_SALT,
+///     Variant::C,
+///     GradientFactors::MODERATE,
+/// );
+/// let before = model;
+///
+/// // A rejected update changes nothing.
+/// assert!(model.record(Meters::new(-1.0), Minutes::new(1.0), Gas::AIR).is_err());
+/// assert_eq!(model, before);
+///
+/// model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+/// assert!(model.in_decompression());
+/// // Gradient factors only ever make the ceiling deeper.
+/// assert!(model.ceiling() >= model.raw_ceiling());
+/// # Ok::<(), Error>(())
+/// ```
 ///
 /// # Persisting across a power cycle
 ///
@@ -210,7 +241,8 @@ impl DecoModel {
 
     /// Spend `duration` at a fixed depth breathing `gas`.
     ///
-    /// This is the call a dive computer makes every sample tick.
+    /// This is the call a dive computer makes every sample tick. A zero
+    /// duration is accepted and does nothing.
     ///
     /// # Errors
     ///
@@ -311,6 +343,12 @@ impl DecoModel {
 
     /// A surface interval, breathing air.
     ///
+    /// Off-gasses the tissues at the surface, decays the CNS clock with a
+    /// [90 minute half-time](crate::CNS_HALF_TIME_MINUTES), and clears the
+    /// gradient reference so the next dive's GF Low is pinned to its own first
+    /// stop. OTU is a daily budget and is left alone. See
+    /// [repetitive dives](crate::guide::repetitive_dives).
+    ///
     /// # Errors
     ///
     /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite duration;
@@ -379,6 +417,27 @@ impl DecoModel {
     ///
     /// Searches up to six hours. The result distinguishes existing obligations,
     /// calculated limits, and reaching the search horizon without finding a limit.
+    /// The model is not modified.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    ///
+    /// match model.no_decompression_limit(Meters::new(30.0), Gas::AIR)? {
+    ///     Ndl::Limit(time) => assert!(time > Minutes::new(10.0)),
+    ///     other => panic!("30 m on air has a no-stop limit, got {other:?}"),
+    /// }
+    ///
+    /// // Shallow enough, and six hours is not long enough to owe a stop.
+    /// let shallow = model.no_decompression_limit(Meters::new(3.0), Gas::AIR)?;
+    /// assert!(matches!(shallow, Ndl::BeyondHorizon(_)));
+    /// # Ok::<(), Error>(())
+    /// ```
     ///
     /// # Errors
     ///

@@ -8,6 +8,20 @@ use crate::units::{Bar, Meters};
 /// helium fractions, with nitrogen making up the remainder.
 ///
 /// `Gas::trimix(0.21, 0.35)` is the mix a diver would call "21/35".
+///
+/// Fractions are fractions, not percentages: `Gas::nitrox(32.0)` is rejected.
+///
+/// ```
+/// use deco_core::{Gas, GasError};
+///
+/// let ean32 = Gas::nitrox(0.32)?;
+/// let tx2135 = Gas::trimix(0.21, 0.35)?;
+///
+/// assert_eq!(ean32.he(), 0.0);
+/// assert!((tx2135.n2() - 0.44).abs() < 1e-12);
+/// assert_eq!(Gas::nitrox(32.0), Err(GasError::ImpossibleMix));
+/// # Ok::<(), GasError>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawGas"))]
@@ -127,6 +141,17 @@ impl Gas {
     /// [`Gas::is_within_mod`] for how gas selection copes.
     ///
     /// Returns `None` for a mix with no oxygen in it.
+    ///
+    /// ```
+    /// use deco_core::{Gas, MAX_PPO2_DECO, MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR};
+    ///
+    /// let working = Gas::EAN50.max_operating_depth(MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR);
+    /// let deco = Gas::EAN50.max_operating_depth(MAX_PPO2_DECO, SALT_WATER_M_PER_BAR);
+    ///
+    /// // 18 m while working, 22 m while resting at a stop.
+    /// assert!(working.is_some_and(|depth| (depth.get() - 18.0).abs() < 1e-9));
+    /// assert!(deco.is_some_and(|depth| (depth.get() - 22.0).abs() < 1e-9));
+    /// ```
     #[must_use]
     pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: f64) -> Option<Meters> {
         if self.o2 <= 0.0 {
@@ -189,6 +214,20 @@ impl Default for Gas {
 /// limit.
 ///
 /// Returns `None` if nothing in the set is usable at that depth.
+///
+/// ```
+/// use deco_core::{Environment, Gas, MAX_PPO2_DECO, Meters, richest_gas_within_mod};
+///
+/// let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
+/// let env = Environment::SEA_LEVEL_SALT;
+/// let pick = |depth: f64| {
+///     richest_gas_within_mod(&gases, Meters::new(depth), MAX_PPO2_DECO, Meters::new(0.3), &env)
+/// };
+///
+/// assert_eq!(pick(30.0), Some(Gas::AIR));
+/// assert_eq!(pick(21.0), Some(Gas::EAN50));
+/// assert_eq!(pick(6.0), Some(Gas::OXYGEN));
+/// ```
 #[must_use]
 pub fn richest_gas_within_mod(
     gases: &[Gas],

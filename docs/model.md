@@ -1,6 +1,4 @@
-# The Decompression Model
-
-> Compartments, gas kinetics, M-values and the ceiling
+Compartments, gas kinetics, M-values and the ceiling.
 
 ## Overview
 
@@ -27,7 +25,7 @@ Fast compartments load and unload quickly and control short, deep dives. Slow
 compartments dominate long exposures and repetitive diving.
 
 Each compartment holds a nitrogen *tension* and a helium tension, both in bar.
-See [Tissues](tissues) for the type that stores them.
+See [`Tissues`](crate::Tissues) for the type that stores them.
 
 ## Inspired gas pressure
 
@@ -94,7 +92,7 @@ M(P) = a + P / b
 ```
 
 `a` and `b` are published per compartment and per gas; see
-[Coefficient Tables](coefficients). Fast compartments tolerate large excesses,
+[coefficient tables](crate::tables). Fast compartments tolerate large excesses,
 slow compartments very little.
 
 ### Trimix
@@ -117,14 +115,14 @@ P_ceiling = (tension - a) * b
 ```
 
 The diver's ceiling is the highest of the 16, set by the *controlling
-compartment*. Converted to a depth through the [environment](environment), it
+compartment*. Converted to a depth through the [environment](crate::Environment), it
 is the shallowest depth the diver may ascend to right now.
 
 - Ceiling at or above the surface: the diver may surface directly.
 - Ceiling below the surface: the diver owes decompression.
 
 `DecoModel::raw_ceiling` reports this unmodified Bühlmann ceiling.
-`DecoModel::ceiling` applies [Gradient Factors](gradient-factors) first, which
+`DecoModel::ceiling` applies [Gradient Factors](crate::guide::gradient_factors) first, which
 is the figure a diver must respect.
 
 ## From ceiling to schedule
@@ -137,8 +135,8 @@ must wait to go shallower. The planner closes that gap with a loop:
 3. Hold, one minute at a time, until the ceiling lifts past the next increment.
 4. Repeat until the surface is reachable.
 
-See [Ascent Planning](ascent-planning) for the API and
-[Planning a Dive](planning-a-dive) for a worked example.
+See [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent) for the API and
+[Planning a Dive](crate::guide::planning) for a worked example.
 
 ## What the model does not do
 

@@ -84,15 +84,15 @@ to [Semantic Versioning](https://semver.org/).
   cross-crate inlining.
 - Lints moved from crate attributes to `[lints]` in `Cargo.toml`; the
   `build.rs` check-cfg shim is gone.
-- The published package contains only the library sources, example, README,
+- The published package contains only the library sources, guide pages
+  (`docs/*.md`), example, README,
   license and changelog. Proofs, Lean sources and tooling stay in the
   repository.
-- Documentation moved to the [wiki](https://github.com/ajdnik/deco-core/wiki).
-  Its pages live in `docs/` and are published by the `Sync Wiki` workflow; the
-  README keeps installation and a quick start. Validation and
-  formal-verification notes are on the wiki's
-  [Validation](https://github.com/ajdnik/deco-core/wiki/validation) page.
-- Rust examples in `docs/` and the README are compiled and run as doctests.
+- Documentation moved from the README into rustdoc. Guides and background
+  are in the new documentation-only `deco_core::guide` module, sourced from
+  `docs/*.md`; the README keeps installation and a quick start. Item docs
+  gained runnable examples and reference tables. Every example is a doctest,
+  and CI builds the documentation with warnings denied.
 
 ## [0.1.0]
 

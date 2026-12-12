@@ -45,7 +45,34 @@ pub fn atmospheric_pressure(altitude: Meters) -> Bar {
     Bar::new(1.01325 * math::powf(base, 5.25588))
 }
 
-/// The dive site.
+/// The dive site: how much atmosphere is overhead, and how heavy the water is.
+///
+/// Both matter. Every M-value is anchored to the surface pressure, so a dive
+/// in a mountain lake is a different problem from the same profile at sea
+/// level. And denser water adds a bar in fewer metres, so the same depth gauge
+/// reading means a different ambient pressure in the sea than in a lake.
+///
+/// ```
+/// use deco_core::{Bar, Environment, Meters, meters_per_bar_from_density};
+///
+/// // 1.01325 bar of atmosphere plus 3 bar of water.
+/// let ambient = Environment::SEA_LEVEL_SALT.ambient_at(Meters::new(30.0));
+/// assert!((ambient.get() - 4.01325).abs() < 1e-12);
+///
+/// // A lake at 2000 m.
+/// let lake = Environment::fresh_at_altitude(Meters::new(2000.0))?;
+/// assert!(lake.surface_pressure() < Bar::STANDARD_ATMOSPHERE);
+///
+/// // Seawater at a measured density, with a measured barometer reading.
+/// let site = Environment::new(Bar::new(1.013), meters_per_bar_from_density(1030.0))?;
+/// assert!((site.meters_per_bar() - 9.9).abs() < 0.01);
+/// # Ok::<(), deco_core::Error>(())
+/// ```
+///
+/// The environment is fixed for the life of a [`DecoModel`](crate::DecoModel).
+/// A model built at altitude starts equilibrated with that site's surface
+/// pressure; a diver who has just arrived from sea level still carries extra
+/// nitrogen, which that starting state does not represent.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawEnvironment"))]

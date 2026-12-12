@@ -1,6 +1,4 @@
-# Oxygen Toxicity
-
-> The CNS clock and OTU, tracked separately from inert gas
+The CNS clock and OTU, tracked separately from inert gas.
 
 ## Overview
 
@@ -15,7 +13,7 @@ decompression. Two clocks run at once:
   trip.
 
 `DecoModel` updates both on every `record` and `record_transit`. Read them
-through `model.oxygen()`; see [Oxygen Exposure](oxygen-exposure) for the API.
+through `model.oxygen()`; see [`OxygenExposure`](crate::OxygenExposure) for the API.
 
 ## Partial pressure of oxygen
 
@@ -87,7 +85,7 @@ across days is up to the caller.
 | `MAX_PPO2_DECO` | 1.6 bar | A decompression stop, where the diver is stationary and resting. |
 
 The decompression limit is what gas switch depths are computed against, and it
-is what puts pure oxygen at 6 m. See [Gas](gas) for maximum operating depth.
+is what puts pure oxygen at 6 m. See [`Gas`](crate::Gas) for maximum operating depth.
 
 ## True pressure, not convention
 
@@ -100,5 +98,5 @@ On a travel leg, oxygen is charged at the mean ambient pressure across the leg.
 
 ## Related
 
-- [Oxygen Exposure](oxygen-exposure) — the `OxygenExposure` type
-- [Rebreather](rebreather) — holding ppO2 at a setpoint
+- [`OxygenExposure`](crate::OxygenExposure) — the two clocks as a type
+- [`Rebreather`](crate::Rebreather) — holding ppO2 at a setpoint

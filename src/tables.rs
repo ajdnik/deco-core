@@ -12,8 +12,28 @@
 //! - [`Variant::C`] tightens `a` across compartments 5 through 15 and is the
 //!   set Bühlmann intended for real-time dive computers.
 //!
-//! ZH-L16B, the printed-table variant, is deliberately **not** included. See
-//! the note at the bottom of this module.
+//! Helium has a single table, shared by both variants.
+//!
+//! ```
+//! use deco_core::Variant;
+//! use deco_core::tables::COMPARTMENTS;
+//!
+//! let n2 = Variant::C.nitrogen();
+//! assert_eq!(COMPARTMENTS, 16);
+//! assert_eq!(n2.half_times[0], 5.0);
+//! assert_eq!(n2.b[3], 0.7825); // compartment 4, as published
+//! assert_eq!(Variant::A.helium(), Variant::C.helium());
+//! ```
+//!
+//! # ZH-L16B is not included
+//!
+//! It exists for generating printed tables, where rounding to whole minutes
+//! and metres supplies its own conservatism, and it is not the set Bühlmann
+//! intended for a computer sampling continuously. It is also the variant with
+//! the least consistent agreement between published sources, and shipping a
+//! coefficient table this crate cannot cross-check against two independent
+//! implementations would be the wrong trade for something calling itself a
+//! decompression model.
 //!
 //! # A note on ZH-L16C compartment 4
 //!
@@ -132,11 +152,3 @@ pub static ZH_L16_HE: GasTable = GasTable {
         0.9073, 0.9122, 0.9171, 0.9217, 0.9267,
     ],
 };
-
-// ZH-L16B is omitted on purpose. It exists for generating printed tables, where
-// rounding to whole minutes and metres supplies its own conservatism, and it is
-// not the set Bühlmann intended for a computer sampling continuously. It is
-// also the variant with the least consistent agreement between published
-// sources, and shipping a coefficient table this crate cannot cross-check
-// against two independent implementations would be the wrong trade for
-// something calling itself a decompression model.

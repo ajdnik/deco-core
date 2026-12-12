@@ -1,6 +1,4 @@
-# Persistence
-
-> Saving a model and resuming exactly where it left off
+Saving a model and resuming exactly where it left off.
 
 ## Overview
 
@@ -37,14 +35,14 @@ fn main() -> Result<(), Error> {
 | `DecoModel::restore(snapshot)` | `Result<DecoModel, Error>` | Rebuild a model from a complete, validated snapshot. |
 
 `ModelSnapshot` is `Copy`, holds no references, and has public fields. See
-[DecoModel](deco-model) for the field list.
+[`ModelSnapshot`](crate::ModelSnapshot) for the field list.
 
 ### Why the gradient reference matters
 
 The snapshot includes the deep gradient reference, not just tissue loading.
 Without it a model restored mid-ascent would compute different gradient factors
 and a different ceiling from the one the diver was following. See
-[Gradient Factors](gradient-factors).
+[Gradient Factors](crate::guide::gradient_factors).
 
 ## Validation on restore
 
@@ -93,6 +91,7 @@ target: a compact binary format on a microcontroller, JSON on a host.
 use deco_core::prelude::*;
 use deco_core::ModelSnapshot;
 
+# #[cfg(feature = "serde")]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
@@ -111,6 +110,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     assert_eq!(model, restored);
     Ok(())
 }
+# #[cfg(not(feature = "serde"))]
+# fn main() {}
 ```
 
 This example needs `serde_json` built with its `float_roundtrip` feature.
@@ -125,6 +126,7 @@ data fails at the format boundary rather than producing an invalid value:
 ```rust
 use deco_core::{Gas, GradientFactors};
 
+# #[cfg(feature = "serde")]
 fn main() {
     // Fractions summing above 1.0.
     assert!(serde_json::from_str::<Gas>(r#"{"o2":0.8,"he":0.5}"#).is_err());
@@ -132,6 +134,8 @@ fn main() {
     // Percentages instead of fractions.
     assert!(serde_json::from_str::<GradientFactors>(r#"{"low":40,"high":85}"#).is_err());
 }
+# #[cfg(not(feature = "serde"))]
+# fn main() {}
 ```
 
 `restore` then validates the snapshot as a whole. Always go through `restore`;
@@ -143,7 +147,7 @@ deserializing a `ModelSnapshot` alone does not give you a model.
   interval. After a restore, account for the time the device was off by
   recording it, at the best depth estimate available.
 - **On surfacing and during the surface interval**, so residual loading is
-  carried into the next dive. See [Repetitive Dives and Altitude](repetitive-dives).
+  carried into the next dive. See [Repetitive Dives and Altitude](crate::guide::repetitive_dives).
 
 Store a timestamp alongside the snapshot. The snapshot holds state, not the time
 it was taken, and the elapsed time since is what the model needs to hear about.
@@ -157,6 +161,6 @@ misread.
 
 ## Related
 
-- [DecoModel](deco-model) — `ModelSnapshot` fields
-- [Errors](errors)
-- [Installation](installation) — enabling the `serde` feature
+- [`ModelSnapshot`](crate::ModelSnapshot) — the fields
+- [`Error`](crate::Error)
+- [Crate features](crate#features) — enabling `serde`

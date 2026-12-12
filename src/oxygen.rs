@@ -56,6 +56,18 @@ const CNS_FLOOR: f64 = 0.5;
 /// table runs out and the 1.6 figure is used, which understates the risk: past
 /// that point tolerance falls off steeply and unpredictably, and no published
 /// table is willing to name a number.
+///
+/// | ppO2 (bar) | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 | 1.6 |
+/// |---|---|---|---|---|---|---|---|---|---|---|---|
+/// | Limit (min) | 720 | 570 | 450 | 360 | 300 | 240 | 210 | 180 | 150 | 120 | 45 |
+///
+/// ```
+/// use deco_core::{Bar, Minutes, cns_limit_minutes};
+///
+/// assert_eq!(cns_limit_minutes(Bar::new(0.4)), None);
+/// assert_eq!(cns_limit_minutes(Bar::new(1.4)), Some(Minutes::new(150.0)));
+/// assert_eq!(cns_limit_minutes(Bar::new(2.0)), Some(Minutes::new(45.0)));
+/// ```
 #[must_use]
 pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     let p = ppo2.get();
@@ -92,6 +104,28 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
 }
 
 /// Running oxygen exposure, both clocks.
+///
+/// [`DecoModel`](crate::DecoModel) owns one and charges it on every update, at
+/// the true ambient pressure. It also works on its own, for example to track a
+/// daily OTU budget across several dives. See the
+/// [oxygen toxicity guide](crate::guide::oxygen_toxicity).
+///
+/// ```
+/// use deco_core::{Bar, Minutes, OxygenExposure};
+///
+/// let mut exposure = OxygenExposure::new();
+///
+/// // 30 minutes at 1.4 bar: 30 of the 150 minutes NOAA allows.
+/// exposure.accumulate(Bar::new(1.4), Minutes::new(30.0))?;
+/// assert!((exposure.cns_percent() - 20.0).abs() < 1e-9);
+///
+/// // One half-time at the surface halves the CNS clock and leaves OTU alone.
+/// let otu = exposure.otu();
+/// exposure.decay_cns(Minutes::new(90.0))?;
+/// assert!((exposure.cns_percent() - 10.0).abs() < 1e-9);
+/// assert_eq!(exposure.otu(), otu);
+/// # Ok::<(), deco_core::Error>(())
+/// ```
 ///
 /// Like [`crate::Tissues`] this is plain data that survives a power cycle.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]

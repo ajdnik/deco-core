@@ -1,20 +1,21 @@
-# Quick Start
+Record a dive and plan the ascent.
 
-> Record a dive and plan the ascent
+<div class="warning">
 
-> [!CAUTION]
-> **Not certified for use as life support.** This crate is a tested
-> implementation of a published model, written to be read and reasoned about.
-> Do not plan or conduct a dive with it.
+**Not certified for use as life support.** This crate is a tested
+implementation of a published model, written to be read and reasoned about.
+Do not plan or conduct a dive with it.
+
+</div>
 
 ## Create a model
 
 A `DecoModel` starts as a diver at the surface, equilibrated on air. It needs
 three settings:
 
-- an [`Environment`](environment): surface pressure and water density
-- a [`Variant`](coefficients): which ZH-L16 coefficient set to use
-- [`GradientFactors`](gradient-factors): how conservative to be
+- an [`Environment`](crate::Environment): surface pressure and water density
+- a [`Variant`](crate::Variant): which ZH-L16 coefficient set to use
+- [`GradientFactors`](crate::guide::gradient_factors): how conservative to be
 
 ```rust
 use deco_core::prelude::*;
@@ -117,10 +118,10 @@ sampled bottom phase and a comparison of gradient factor settings.
 cargo run --example plan_trimix_dive
 ```
 
-[Planning a Dive](planning-a-dive) walks through it.
+[Planning a Dive](crate::guide::planning) walks through it.
 
 ## Next steps
 
-- [Real-Time Use](real-time-use) — the loop a dive computer runs each sample
-- [Planning a Dive](planning-a-dive) — gases, stops and what conservatism costs
-- [DecoModel](deco-model) — the full API of the central type
+- [Real-Time Use](crate::guide::real_time) — the loop a dive computer runs each sample
+- [Planning a Dive](crate::guide::planning) — gases, stops and what conservatism costs
+- [`DecoModel`](crate::DecoModel) — the full API of the central type

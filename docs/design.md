@@ -1,6 +1,4 @@
-# Design
-
-> What the crate guarantees, and how each guarantee is enforced
+What the crate guarantees, and how each guarantee is enforced.
 
 ## Overview
 
@@ -54,7 +52,7 @@ fn main() {
 ## Errors, not panics
 
 Invalid input and numerical failure are reported as values. See
-[Errors](errors). Library code is linted against `unwrap`, `expect`, `panic!`,
+[`Error`](crate::Error). Library code is linted against `unwrap`, `expect`, `panic!`,
 `unreachable!`, slice indexing and unchecked arithmetic.
 
 `debug_assert!` checks document internal invariants. They are compiled out of
@@ -93,18 +91,20 @@ are checked from the source by `tests/power_of_ten.rs`:
 
 `libm` is pinned to an exact version (`=0.2.16`). The numerical proofs target
 that implementation and its exact tables, so a silent upgrade would invalidate
-them. See [Validation](validation).
+them. See [Validation](crate::guide::validation).
 
 ## One path per item
 
 Implementation modules are private. Every public item has one canonical path at
 the crate root, with the most common ones gathered in `deco_core::prelude`.
-`deco_core::tables` is the only public module, for the raw coefficient tables.
+`deco_core::tables` is the only public code module, for the raw coefficient
+tables. `deco_core::guide` holds these pages and exists only in the
+documentation.
 
 Error enums, `Field`, `Stop` and `AscentSummary` are `#[non_exhaustive]`, so new
 variants and fields can be added without a breaking release.
 
 ## Related
 
-- [Validation](validation) — tests, fuzzing and formal verification
-- [Errors](errors) — the error types
+- [Validation](crate::guide::validation) — tests, fuzzing and formal verification
+- [`Error`](crate::Error) — the error types

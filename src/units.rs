@@ -152,6 +152,28 @@ scalar_newtype!(
 
 scalar_newtype!(
     /// Depth of water in metres, measured down from the surface.
+    ///
+    /// Pressure, depth and time are separate types so the compiler catches the
+    /// conversion you forgot: a ceiling is a *pressure*, and turning it into a
+    /// depth needs an [`Environment`](crate::Environment). The unit types
+    /// themselves are unrestricted, so `Meters::new(-5.0)` constructs; the
+    /// operations that consume them validate their domains.
+    ///
+    /// Like quantities add and subtract, scaling by a bare `f64` keeps the
+    /// unit, and dividing two like quantities gives a dimensionless ratio.
+    /// `Display` prints the number followed by the unit symbol.
+    ///
+    /// ```
+    /// use deco_core::{Bar, Meters, Minutes};
+    ///
+    /// let depth = Meters::new(30.0) - Meters::new(9.0);
+    /// assert_eq!(depth / 2.0, Meters::new(10.5));
+    /// assert_eq!(Minutes::new(30.0) / Minutes::new(10.0), 3.0);
+    ///
+    /// assert_eq!(format!("{depth}"), "21 m");
+    /// assert_eq!(format!("{:.1}", Bar::new(1.4)), "1.4 bar");
+    /// assert_eq!(format!("{:.0}", Minutes::new(12.4)), "12 min");
+    /// ```
     Meters,
     "metres",
     "m"

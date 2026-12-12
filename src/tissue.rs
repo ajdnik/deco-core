@@ -11,7 +11,28 @@ use crate::units::{Bar, Minutes};
 /// This stores inert gas loading only. Use [`crate::ModelSnapshot`] to persist
 /// the complete model, including its gradient reference and oxygen clocks.
 ///
-/// Tensions are absolute partial pressures in bar.
+/// Tensions are absolute partial pressures in bar. Compartments are indexed
+/// from 0, fastest first; per-compartment queries return `None` for an index
+/// of [`COMPARTMENTS`] or more.
+///
+/// [`DecoModel`](crate::DecoModel) is the type most programs should drive.
+/// Updating `Tissues` directly bypasses oxygen tracking and the gradient
+/// reference. See the [model guide](crate::guide::model) for the formulas.
+///
+/// ```
+/// use deco_core::{Bar, Gas, Minutes, Tissues, Variant};
+///
+/// let mut tissues = Tissues::equilibrated(Bar::STANDARD_ATMOSPHERE, Gas::AIR)?;
+/// let start = tissues.nitrogen()[0];
+///
+/// // 5 minutes at 4 bar is one half-time for ZH-L16C compartment 1.
+/// tissues.constant_depth(Bar::new(4.0), Gas::AIR, Minutes::new(5.0), Variant::C)?;
+///
+/// let inspired = 0.79 * (4.0 - Bar::WATER_VAPOUR.get());
+/// let halfway = start + (inspired - start) / 2.0;
+/// assert!((tissues.nitrogen()[0] - halfway).abs() < 1e-9);
+/// # Ok::<(), deco_core::Error>(())
+/// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawTissues"))]

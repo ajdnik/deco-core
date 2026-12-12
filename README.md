@@ -8,7 +8,7 @@
   <a href="https://github.com/ajdnik/deco-core/actions/workflows/ci.yml"><img src="https://github.com/ajdnik/deco-core/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://coveralls.io/github/ajdnik/deco-core?branch=main"><img src="https://coveralls.io/repos/github/ajdnik/deco-core/badge.svg?branch=main" alt="Coverage Status"></a>
   <a href="https://github.com/ajdnik/deco-core/blob/main/Cargo.toml"><img src="https://img.shields.io/badge/rust-1.85%2B-orange.svg" alt="Minimum supported Rust version 1.85"></a>
-  <a href="https://github.com/ajdnik/deco-core/wiki/design"><img src="https://img.shields.io/badge/no__std-yes-blue.svg" alt="no_std"></a>
+  <a href="https://github.com/ajdnik/deco-core/blob/main/docs/design.md"><img src="https://img.shields.io/badge/no__std-yes-blue.svg" alt="no_std"></a>
   <a href="https://github.com/ajdnik/deco-core/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey.svg" alt="MIT license"></a>
 </p>
 
@@ -25,14 +25,19 @@ library.
 
 ## Documentation
 
-Full documentation lives on the [wiki](https://github.com/ajdnik/deco-core/wiki).
-It covers installation and a quick start, the concepts behind the model
-(compartments, M-values, gradient factors, oxygen toxicity, the coefficient
-tables), an API reference for every public type, guides for real-time use on a
-dive computer, planning a dive, repetitive dives and persistence, the design
-guarantees (`no_std`, no allocation, no `unsafe`, bounded work), and how the
-implementation is validated: reference tests against Subsurface, fuzzing, Kani
-proofs and a Lean specification.
+Everything lives in the crate documentation: the API reference, and a `guide`
+module covering the concepts behind the model (compartments, M-values, gradient
+factors, oxygen toxicity), real-time use on a dive computer, planning a dive,
+repetitive dives, persistence, the design guarantees and how the implementation
+is validated.
+
+The crate is not yet published, so build the documentation locally:
+
+```sh
+cargo doc --open --all-features
+```
+
+The guide pages are also readable as Markdown in [`docs/`](https://github.com/ajdnik/deco-core/tree/main/docs).
 
 ## Installing
 

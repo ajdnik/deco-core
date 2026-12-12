@@ -67,6 +67,18 @@ impl Default for Stop {
 
 /// Knobs for the ascent.
 ///
+/// | Setting | Default | |
+/// |---|---|---|
+/// | `stop_interval` | 3 m | Spacing between stops. |
+/// | `last_stop` | 3 m | Shallowest stop scheduled. Some divers prefer 6 m. |
+/// | `ascent_rate` | 10 | Metres per minute. |
+/// | `max_ppo2` | 1.6 bar | Oxygen limit used when choosing decompression gases. |
+/// | `gas_switch_tolerance` | 0.3 m | How far past its MOD a gas may still be selected. |
+/// | `max_iterations` | 10 000 | Total loop iterations, including one-minute holds. |
+///
+/// Each setting has a getter of the same name and a `with_*` builder.
+/// [`AscentConfig::validate`] rejects values that are out of range.
+///
 /// Start from [`AscentConfig::default`] and adjust with the `with_*` methods:
 ///
 /// ```
@@ -231,6 +243,13 @@ pub struct AscentSummary<'a> {
 }
 
 /// Round a ceiling up to the next stop increment.
+///
+/// ```
+/// use deco_core::{Meters, next_stop_depth};
+///
+/// let stop = next_stop_depth(Meters::new(7.2), Meters::new(3.0));
+/// assert_eq!(stop, Meters::new(9.0));
+/// ```
 #[must_use]
 pub fn next_stop_depth(ceiling: Meters, interval: Meters) -> Meters {
     let step = interval.get();
@@ -268,6 +287,63 @@ impl DecoModel {
     ///
     /// `self` is not modified. On error, discard the output buffer: it may
     /// contain an incomplete prefix of the attempted schedule.
+    ///
+    /// # How it works
+    ///
+    /// 1. Round the ceiling up to the next stop increment, never shallower
+    ///    than `last_stop` unless the surface is reachable.
+    /// 2. Travel there at `ascent_rate`, on the richest gas usable at the depth
+    ///    being left. Travel is integrated with Schreiner's equation.
+    /// 3. Switch to the richest gas usable at the stop and hold, one minute at
+    ///    a time, until the ceiling lifts past the next increment. From the
+    ///    last stop the next move is the surface, so the whole remaining
+    ///    obligation is discharged there.
+    /// 4. Repeat until the diver surfaces.
+    ///
+    /// Gases are chosen with [`richest_gas_within_mod`], by upper MOD only. A
+    /// hypoxic mix in the list is selected wherever it is the richest within
+    /// its MOD. The planner models open-circuit ascents; it does not model a
+    /// rebreather setpoint.
+    ///
+    /// # Sizing the buffer
+    ///
+    /// Nothing is allocated, so the caller chooses the capacity. One stop per
+    /// `stop_interval` from the first stop to the surface is the upper bound:
+    /// 16 slots cover a first stop at 48 m with the default 3 m spacing. A
+    /// buffer that is too short fails with [`PlanError::BufferTooSmall`] rather
+    /// than truncating the schedule.
+    ///
+    /// # Example
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let mut model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let depth = Meters::new(40.0);
+    /// model.record(depth, Minutes::new(25.0), Gas::AIR)?;
+    /// let before = model;
+    ///
+    /// let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
+    /// let mut stops = [Stop::default(); 16];
+    /// let plan = model.plan_ascent(depth, &gases, &AscentConfig::default(), &mut stops)?;
+    ///
+    /// // Stops come back in ascent order, finishing on the richest gas.
+    /// assert!(plan.stops.windows(2).all(|pair| pair[0].depth > pair[1].depth));
+    /// assert_eq!(plan.stops.last().map(|stop| stop.gas), Some(Gas::OXYGEN));
+    /// assert!(plan.time_to_surface > plan.stop_time);
+    ///
+    /// // The live model is untouched.
+    /// assert_eq!(model, before);
+    ///
+    /// let mut too_small = [Stop::default(); 1];
+    /// let result = model.plan_ascent(depth, &gases, &AscentConfig::default(), &mut too_small);
+    /// assert_eq!(result.unwrap_err(), PlanError::BufferTooSmall);
+    /// # Ok::<(), PlanError>(())
+    /// ```
     ///
     /// # Errors
     ///
