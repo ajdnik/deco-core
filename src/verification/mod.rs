@@ -44,11 +44,11 @@ fn gradient_constructor_contract() {
 fn scalar_validation_contract() {
     let x = float();
     assert_eq!(
-        crate::error::nonnegative(x, "x").is_ok(),
+        crate::error::nonnegative(x, Field::Depth).is_ok(),
         x.is_finite() && x >= 0.0
     );
     assert_eq!(
-        crate::error::positive(x, "x").is_ok(),
+        crate::error::positive(x, Field::Depth).is_ok(),
         x.is_finite() && x > 0.0
     );
     kani::cover!(x.to_bits() == 0, "positive zero");
@@ -73,25 +73,19 @@ fn tissue_accessor_bounds() {
 }
 
 #[kani::proof]
-fn summary_prefix_bounds() {
+fn written_prefix_bounds() {
     let buffer = [Stop::default(); 4];
     let len: usize = kani::any();
     kani::assume(len <= buffer.len());
     let input = buffer.get(..len).unwrap();
-    let count: usize = kani::any();
-    let summary = AscentSummary {
-        stop_count: count,
-        time_to_surface: Minutes::ZERO,
-        stop_time: Minutes::ZERO,
-    };
-    let result = summary.stops(input);
-    assert_eq!(result.is_some(), count <= len);
-    if let Some(prefix) = result {
-        assert_eq!(prefix.len(), count);
-        assert_eq!(prefix.as_ptr(), input.as_ptr());
-    }
-    kani::cover!(count == len);
-    kani::cover!(count > len);
+    let written: usize = kani::any();
+    // The planner only ever passes a count it has written, so at most `len`.
+    kani::assume(written <= len);
+    let prefix = crate::plan::written_prefix(input, written);
+    assert_eq!(prefix.len(), written);
+    assert_eq!(prefix.as_ptr(), input.as_ptr());
+    kani::cover!(written == len);
+    kani::cover!(written < len);
 }
 
 fn surface_model() -> DecoModel {
@@ -153,9 +147,11 @@ fn rejected_record_preserves_state() {
     let depth = float();
     let duration = float();
     kani::assume(!depth.is_finite() || depth < 0.0 || !duration.is_finite() || duration < 0.0);
-    assert!(model
-        .record(Meters::new(depth), Minutes::new(duration), Gas::AIR)
-        .is_err());
+    assert!(
+        model
+            .record(Meters::new(depth), Minutes::new(duration), Gas::AIR)
+            .is_err()
+    );
     same_state(before, model.snapshot());
     kani::cover!(depth.is_nan());
     kani::cover!(depth == 10.0 && duration < 0.0);
@@ -179,14 +175,16 @@ fn rejected_transit_preserves_state() {
             || duration < 0.0
             || (duration == 0.0 && from != to),
     );
-    assert!(model
-        .record_transit(
-            Meters::new(from),
-            Meters::new(to),
-            Minutes::new(duration),
-            Gas::AIR
-        )
-        .is_err());
+    assert!(
+        model
+            .record_transit(
+                Meters::new(from),
+                Meters::new(to),
+                Minutes::new(duration),
+                Gas::AIR
+            )
+            .is_err()
+    );
     same_state(before, model.snapshot());
     kani::cover!(from == 0.0 && to == 10.0 && duration == 0.0);
 }

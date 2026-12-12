@@ -1,9 +1,9 @@
 #![no_main]
 
 use deco_core::*;
-use deco_core_fuzz::{assert_gas, assert_model, assert_oxygen, assert_tissues, Input};
+use deco_core_fuzz::{Input, assert_gas, assert_model, assert_oxygen, assert_tissues};
 use libfuzzer_sys::fuzz_target;
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{Serialize, de::DeserializeOwned};
 use std::fmt::Debug;
 
 fn round_trip<T: Serialize + DeserializeOwned + PartialEq + Debug>(value: &T) {

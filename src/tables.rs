@@ -30,7 +30,7 @@
 pub const COMPARTMENTS: usize = 16;
 
 /// Coefficients for one inert gas across all 16 compartments.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GasTable {
     /// Half-times in minutes, fastest first.
     pub half_times: [f64; COMPARTMENTS],
@@ -55,6 +55,7 @@ pub enum Variant {
 impl Variant {
     /// Nitrogen coefficients for this variant.
     #[inline]
+    #[must_use]
     pub fn nitrogen(self) -> &'static GasTable {
         match self {
             Variant::A => &ZH_L16A_N2,
@@ -65,6 +66,7 @@ impl Variant {
     /// Helium coefficients. Bühlmann published one helium table, shared by all
     /// nitrogen variants.
     #[inline]
+    #[must_use]
     pub fn helium(self) -> &'static GasTable {
         &ZH_L16_HE
     }

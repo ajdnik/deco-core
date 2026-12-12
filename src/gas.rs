@@ -1,29 +1,8 @@
 //! Breathing gas mixtures.
 
-use crate::units::{Bar, Meters};
 use crate::Environment;
-
-/// Something wrong with a requested gas mixture.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum GasError {
-    /// A fraction was negative, or the oxygen and helium fractions summed to
-    /// more than 1.0, leaving no room for nitrogen.
-    ImpossibleMix,
-    /// A fraction was NaN or infinite.
-    NotFinite,
-}
-
-impl core::fmt::Display for GasError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            GasError::ImpossibleMix => f.write_str("gas fractions do not sum to a usable mix"),
-            GasError::NotFinite => f.write_str("gas fraction was not a finite number"),
-        }
-    }
-}
-
-#[cfg(feature = "std")]
-impl std::error::Error for GasError {}
+use crate::error::GasError;
+use crate::units::{Bar, Meters};
 
 /// A breathing gas, described the way divers label cylinders: by its oxygen and
 /// helium fractions, with nitrogen making up the remainder.
@@ -50,6 +29,12 @@ impl Gas {
     pub const EAN50: Gas = Gas { o2: 0.50, he: 0.0 };
 
     /// A mix with the given oxygen and helium fractions.
+    ///
+    /// # Errors
+    ///
+    /// [`GasError::NotFinite`](crate::GasError::NotFinite) for a NaN or infinite fraction;
+    /// [`GasError::ImpossibleMix`](crate::GasError::ImpossibleMix) for a negative fraction or fractions summing
+    /// above 1.0.
     pub fn new(o2: f64, he: f64) -> Result<Self, GasError> {
         if !o2.is_finite() || !he.is_finite() {
             return Err(GasError::NotFinite);
@@ -61,11 +46,19 @@ impl Gas {
     }
 
     /// Nitrox: oxygen and nitrogen, no helium.
+    ///
+    /// # Errors
+    ///
+    /// As [`Gas::new`].
     pub fn nitrox(o2: f64) -> Result<Self, GasError> {
         Self::new(o2, 0.0)
     }
 
     /// Trimix, named the way a diver would say it: oxygen first, helium second.
+    ///
+    /// # Errors
+    ///
+    /// As [`Gas::new`].
     pub fn trimix(o2: f64, he: f64) -> Result<Self, GasError> {
         Self::new(o2, he)
     }
@@ -76,31 +69,34 @@ impl Gas {
     /// Passing fractions that sum above 1.0 yields a negative nitrogen
     /// fraction, which will produce meaningless tissue loading rather than any
     /// kind of error.
-    #[inline]
     pub(crate) const fn new_unchecked(o2: f64, he: f64) -> Self {
         Gas { o2, he }
     }
 
     /// Oxygen fraction.
     #[inline]
+    #[must_use]
     pub const fn o2(self) -> f64 {
         self.o2
     }
 
     /// Helium fraction.
     #[inline]
+    #[must_use]
     pub const fn he(self) -> f64 {
         self.he
     }
 
     /// Nitrogen fraction, whatever is left over.
     #[inline]
+    #[must_use]
     pub fn n2(self) -> f64 {
         1.0 - (self.o2 + self.he)
     }
 
     /// Total inert gas fraction, nitrogen plus helium.
     #[inline]
+    #[must_use]
     pub fn inert(self) -> f64 {
         self.n2() + self.he
     }
@@ -111,6 +107,7 @@ impl Gas {
     /// vapour, which is the convention every oxygen exposure limit is quoted
     /// against.
     #[inline]
+    #[must_use]
     pub fn ppo2(self, ambient: Bar) -> Bar {
         Bar::new(self.o2 * ambient.get())
     }
@@ -130,6 +127,7 @@ impl Gas {
     /// [`Gas::is_within_mod`] for how gas selection copes.
     ///
     /// Returns `None` for a mix with no oxygen in it.
+    #[must_use]
     pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: f64) -> Option<Meters> {
         if self.o2 <= 0.0 {
             return None;
@@ -154,6 +152,7 @@ impl Gas {
     /// a great deal of decompression. Subsurface solves the same problem by
     /// rounding switch depths up from 0.9 of a stop increment. Pass
     /// [`Meters::ZERO`] for a strict comparison.
+    #[must_use]
     pub fn is_within_mod(
         self,
         depth: Meters,
@@ -190,6 +189,7 @@ impl Default for Gas {
 /// limit.
 ///
 /// Returns `None` if nothing in the set is usable at that depth.
+#[must_use]
 pub fn richest_gas_within_mod(
     gases: &[Gas],
     depth: Meters,
@@ -208,6 +208,10 @@ pub fn richest_gas_within_mod(
             _ => best = Some(gas),
         }
     }
+    debug_assert!(
+        best.is_none_or(|choice| gases.contains(&choice)),
+        "the choice comes from the caller's list"
+    );
     best
 }
 
@@ -221,6 +225,6 @@ struct RawGas {
 impl TryFrom<RawGas> for Gas {
     type Error = crate::Error;
     fn try_from(raw: RawGas) -> Result<Self, Self::Error> {
-        Self::new(raw.o2, raw.he).map_err(|_| crate::Error::InvalidInput("gas"))
+        Self::new(raw.o2, raw.he).map_err(crate::Error::Gas)
     }
 }

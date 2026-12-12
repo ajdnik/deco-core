@@ -8,15 +8,32 @@
 //! cargo run --example plan_trimix_dive
 //! ```
 
+// Demonstration code: panicking on a broken invariant is the right failure.
+#![allow(
+    clippy::unwrap_used,
+    clippy::expect_used,
+    clippy::panic,
+    unused_results
+)]
+
 use deco_core::{
-    plan_ascent, AscentConfig, DecoModel, Environment, Gas, GradientFactors, Meters, Minutes, Stop,
-    Variant, MAX_PPO2_DECO, MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR,
+    AscentConfig, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO, MAX_PPO2_WORKING,
+    Meters, Minutes, SALT_WATER_M_PER_BAR, Stop, Variant,
 };
 
 fn main() {
     let bottom_mix = Gas::trimix(0.21, 0.35).expect("valid mix");
     let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
+    let bottom = Meters::new(45.0);
 
+    print_gas_plan(&gases);
+    let model = dive(bottom, bottom_mix);
+    print_schedule(&model, bottom, &gases);
+    compare_conservatism(&model, bottom, &gases);
+}
+
+/// Where each gas may be breathed while working and while resting at a stop.
+fn print_gas_plan(gases: &[Gas]) {
     println!("gas plan");
     for gas in gases {
         let working = gas
@@ -35,15 +52,17 @@ fn main() {
             deco,
         );
     }
+}
 
+/// Descend at 20 m/min, then spend 20 minutes on the bottom, the way a dive
+/// computer would see it: one sample at a time.
+fn dive(bottom: Meters, bottom_mix: Gas) -> DecoModel {
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
         GradientFactors::new(0.40, 0.85).unwrap(),
     );
 
-    // Descend at 20 m/min, then 20 minutes on the bottom.
-    let bottom = Meters::new(45.0);
     model
         .record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)
         .unwrap();
@@ -62,51 +81,56 @@ fn main() {
         model.record(bottom, Minutes::new(1.0), bottom_mix).unwrap();
         if minute % 5 == 0 {
             println!(
-                "  {minute:>2} min: ceiling {:>5.1} m   CNS {:>4.0}%   OTU {:>4.0}",
-                model.ceiling().get(),
+                "  {minute:>2} min: ceiling {:>5.1}   CNS {:>4.0}%   OTU {:>4.0}",
+                model.ceiling(),
                 model.oxygen().cns_percent(),
                 model.oxygen().otu(),
             );
         }
     }
+    model
+}
 
-    // Plan the way up. This does not touch the live model.
+/// Plan the way up. This does not touch the live model.
+fn print_schedule(model: &DecoModel, bottom: Meters, gases: &[Gas]) {
     let mut stops = [Stop::default(); 24];
-    let plan = plan_ascent(&model, bottom, &gases, &AscentConfig::default(), &mut stops)
+    let plan = model
+        .plan_ascent(bottom, gases, &AscentConfig::default(), &mut stops)
         .expect("schedule fits the buffer");
 
     println!("\nascent schedule");
-    for stop in stops.get(..plan.stop_count).unwrap_or(&[]) {
+    for stop in plan.stops {
         println!(
-            "  {:>4.0} m  {:>3.0} min  on {:.0}/{:.0}",
-            stop.depth.get(),
-            stop.duration.get(),
+            "  {:>4.0}  {:>3.0}  on {:.0}/{:.0}",
+            stop.depth,
+            stop.duration,
             stop.gas.o2() * 100.0,
             stop.gas.he() * 100.0,
         );
     }
     println!(
-        "  stop time {:.0} min, time to surface {:.0} min",
-        plan.stop_time.get(),
-        plan.time_to_surface.get()
+        "  stop time {:.0}, time to surface {:.0}",
+        plan.stop_time, plan.time_to_surface
     );
+}
 
-    // What conservatism costs.
+/// What conservatism costs: the same dive at other gradient factors.
+fn compare_conservatism(model: &DecoModel, bottom: Meters, gases: &[Gas]) {
     println!("\nthe same dive at other settings");
     for (name, gf) in [
         ("100/100", GradientFactors::RAW),
         (" 40/85", GradientFactors::MODERATE),
         (" 30/70", GradientFactors::CONSERVATIVE),
     ] {
-        let mut variant = model;
+        let mut variant = *model;
         variant.set_gradient_factors(gf);
         let mut buf = [Stop::default(); 24];
-        match plan_ascent(&variant, bottom, &gases, &AscentConfig::default(), &mut buf) {
+        match variant.plan_ascent(bottom, gases, &AscentConfig::default(), &mut buf) {
             Ok(p) => println!(
-                "  GF {name}: {:>2} stops, {:>3.0} min hanging, TTS {:>3.0} min",
-                p.stop_count,
-                p.stop_time.get(),
-                p.time_to_surface.get()
+                "  GF {name}: {:>2} stops, {:>3.0} hanging, TTS {:>3.0}",
+                p.stops.len(),
+                p.stop_time,
+                p.time_to_surface
             ),
             Err(e) => println!("  GF {name}: {e}"),
         }

@@ -1,11 +1,12 @@
 //! The model a dive computer or planner drives.
 
-use crate::environment::{atmospheric_pressure, Environment};
+use crate::environment::{Environment, atmospheric_pressure};
+use crate::error::Field;
 use crate::gas::Gas;
 use crate::gradient::GradientFactors;
 use crate::math;
 use crate::oxygen::OxygenExposure;
-use crate::tables::{Variant, COMPARTMENTS};
+use crate::tables::{COMPARTMENTS, Variant};
 use crate::tissue::Tissues;
 use crate::units::{Bar, Meters, Minutes};
 
@@ -76,6 +77,7 @@ pub struct DecoModel {
 
 impl DecoModel {
     /// A diver at the surface, equilibrated on air.
+    #[must_use]
     pub fn new(
         environment: Environment,
         variant: Variant,
@@ -92,6 +94,7 @@ impl DecoModel {
     }
 
     /// Capture all state required to resume exactly.
+    #[must_use]
     pub fn snapshot(&self) -> ModelSnapshot {
         ModelSnapshot {
             version: 1,
@@ -104,14 +107,20 @@ impl DecoModel {
         }
     }
     /// Restore a complete, validated snapshot.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::UnsupportedVersion`](crate::Error::UnsupportedVersion) for an unknown snapshot version;
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) or [`Error::NumericalFailure`](crate::Error::NumericalFailure) if any field fails
+    /// validation.
     pub fn restore(state: ModelSnapshot) -> Result<Self, crate::Error> {
         if state.version != 1 {
             return Err(crate::Error::UnsupportedVersion);
         }
         if let Some(p) = state.gradient_reference {
-            crate::error::positive(p.get(), "gradient reference")?;
+            crate::error::positive(p.get(), Field::GradientReference)?;
             if p < state.environment.surface_pressure() {
-                return Err(crate::Error::InvalidInput("gradient reference"));
+                return Err(crate::Error::InvalidInput(Field::GradientReference));
             }
         }
         let model = Self {
@@ -122,18 +131,25 @@ impl DecoModel {
             gradient_factors: state.gradient_factors,
             gradient_reference: state.gradient_reference,
         };
+        debug_assert!(
+            model.gradient_reference.is_none_or(|p| math::not_below(
+                p.get(),
+                model.environment.surface_pressure().get()
+            )),
+            "a restored reference is never shallower than the surface"
+        );
         model.validate()?;
         Ok(model)
     }
 
     pub(crate) fn validate(&self) -> Result<(), crate::Error> {
-        self.tissues
-            .validate()
-            .map_err(|_| crate::Error::NumericalFailure)?;
-        self.oxygen
-            .validate()
-            .map_err(|_| crate::Error::NumericalFailure)?;
-        if !self.ceiling_pressure().is_finite()
+        crate::error::computed(self.tissues.validate())?;
+        crate::error::computed(self.oxygen.validate())?;
+        // A finite ceiling pressure can still overflow when converted to a
+        // depth (tensions near f64::MAX), and callers read the depth.
+        let ceiling_pressure = self.ceiling_pressure();
+        if !ceiling_pressure.is_finite()
+            || !self.environment.depth_at(ceiling_pressure).is_finite()
             || self.gradient_reference.is_some_and(|p| !p.is_finite())
         {
             return Err(crate::Error::NumericalFailure);
@@ -143,30 +159,35 @@ impl DecoModel {
 
     /// Current tissue loading.
     #[inline]
+    #[must_use]
     pub const fn tissues(&self) -> &Tissues {
         &self.tissues
     }
 
     /// Current oxygen exposure.
     #[inline]
+    #[must_use]
     pub const fn oxygen(&self) -> &OxygenExposure {
         &self.oxygen
     }
 
     /// The dive site.
     #[inline]
+    #[must_use]
     pub const fn environment(&self) -> &Environment {
         &self.environment
     }
 
     /// Which coefficient set is in use.
     #[inline]
+    #[must_use]
     pub const fn variant(&self) -> Variant {
         self.variant
     }
 
     /// The gradient factors in use.
     #[inline]
+    #[must_use]
     pub const fn gradient_factors(&self) -> GradientFactors {
         self.gradient_factors
     }
@@ -190,18 +211,28 @@ impl DecoModel {
     /// Spend `duration` at a fixed depth breathing `gas`.
     ///
     /// This is the call a dive computer makes every sample tick.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite depth or duration;
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the update would produce an invalid state.
+    /// On error the model is unchanged.
     pub fn record(
         &mut self,
         depth: Meters,
         duration: Minutes,
         gas: Gas,
     ) -> Result<(), crate::Error> {
-        crate::error::nonnegative(depth.get(), "depth")?;
-        crate::error::nonnegative(duration.get(), "duration")?;
+        crate::error::nonnegative(depth.get(), Field::Depth)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
         if duration.get() == 0.0 {
             return Ok(());
         }
-        crate::error::positive(self.environment.ambient_at(depth).get(), "ambient pressure")?;
+        crate::error::positive(
+            self.environment.ambient_at(depth).get(),
+            Field::AmbientPressure,
+        )?;
+        debug_assert!(duration.get() > 0.0, "zero-length records returned early");
         let mut next = *self;
         next.record_unchecked(depth, duration, gas);
         next.validate()?;
@@ -224,6 +255,13 @@ impl DecoModel {
     /// pressure the diver was actually at throughout rather than at either
     /// endpoint. Planners want this; a real-time computer sampling every second
     /// can get away with [`DecoModel::record`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for negative or non-finite depths or duration, or a
+    /// zero-duration move between different depths; [`Error::NumericalFailure`](crate::Error::NumericalFailure)
+    /// if the update would produce an invalid state. On error the model is
+    /// unchanged.
     pub fn record_transit(
         &mut self,
         from: Meters,
@@ -231,18 +269,22 @@ impl DecoModel {
         duration: Minutes,
         gas: Gas,
     ) -> Result<(), crate::Error> {
-        crate::error::nonnegative(from.get(), "from depth")?;
-        crate::error::nonnegative(to.get(), "to depth")?;
-        crate::error::nonnegative(duration.get(), "duration")?;
+        crate::error::nonnegative(from.get(), Field::FromDepth)?;
+        crate::error::nonnegative(to.get(), Field::ToDepth)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
         if duration.get() == 0.0 {
             return if from == to {
                 Ok(())
             } else {
-                Err(crate::Error::InvalidInput("zero-duration movement"))
+                Err(crate::Error::InvalidInput(Field::Duration))
             };
         }
-        crate::error::positive(self.environment.ambient_at(from).get(), "starting pressure")?;
-        crate::error::positive(self.environment.ambient_at(to).get(), "ending pressure")?;
+        crate::error::positive(
+            self.environment.ambient_at(from).get(),
+            Field::StartingPressure,
+        )?;
+        crate::error::positive(self.environment.ambient_at(to).get(), Field::EndingPressure)?;
+        debug_assert!(duration.get() > 0.0, "zero-length transits returned early");
         let mut next = *self;
         next.record_transit_unchecked(from, to, duration, gas);
         next.validate()?;
@@ -268,9 +310,14 @@ impl DecoModel {
     }
 
     /// A surface interval, breathing air.
-    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite duration;
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the update would produce an invalid state.
+    /// On error the model is unchanged.
     pub fn surface_interval(&mut self, duration: Minutes) -> Result<(), crate::Error> {
-        crate::error::nonnegative(duration.get(), "duration")?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
         if duration.get() == 0.0 {
             return Ok(());
         }
@@ -288,6 +335,7 @@ impl DecoModel {
     }
 
     /// The raw Bühlmann ceiling, ignoring gradient factors entirely.
+    #[must_use]
     pub fn raw_ceiling(&self) -> Meters {
         self.environment
             .depth_at(self.tissues.controlling_pressure(self.variant))
@@ -298,6 +346,7 @@ impl DecoModel {
     ///
     /// The shallowest depth any compartment permits right now. Zero means the
     /// diver may surface directly.
+    #[must_use]
     pub fn ceiling(&self) -> Meters {
         self.environment
             .depth_at(self.ceiling_pressure())
@@ -308,20 +357,19 @@ impl DecoModel {
     ///
     /// Unlike [`DecoModel::ceiling`] this is not clamped at the surface, so it
     /// can answer questions about going *above* sea level.
+    #[must_use]
     pub fn ceiling_pressure(&self) -> Bar {
         let reference = self.effective_reference();
         let mut worst = f64::NEG_INFINITY;
         for i in 0..COMPARTMENTS {
-            let p = self.compartment_ceiling(i, reference).get();
-            if p > worst {
-                worst = p;
-            }
+            worst = math::max_or_nan(worst, self.compartment_ceiling(i, reference).get());
         }
         Bar::new(worst)
     }
 
     /// Whether the diver currently owes decompression.
     #[inline]
+    #[must_use]
     pub fn in_decompression(&self) -> bool {
         self.ceiling_pressure().get() > self.environment.surface_pressure().get()
     }
@@ -331,8 +379,14 @@ impl DecoModel {
     ///
     /// Searches up to six hours. The result distinguishes existing obligations,
     /// calculated limits, and reaching the search horizon without finding a limit.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite depth;
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if a projected exposure produces an invalid
+    /// state.
     pub fn no_decompression_limit(&self, depth: Meters, gas: Gas) -> Result<Ndl, crate::Error> {
-        crate::error::nonnegative(depth.get(), "depth")?;
+        crate::error::nonnegative(depth.get(), Field::Depth)?;
         if self.in_decompression() {
             return Ok(Ndl::AlreadyInDecompression);
         }
@@ -358,6 +412,10 @@ impl DecoModel {
                 lo = mid;
             }
         }
+        debug_assert!(
+            (0.0..=NDL_SEARCH_CEILING_MINUTES).contains(&lo) && lo <= hi,
+            "bisection stays inside the search horizon"
+        );
         Ok(Ndl::Limit(Minutes::new(lo)))
     }
 
@@ -368,11 +426,13 @@ impl DecoModel {
     /// what is wise: agency guidance on flying after diving comes from chamber
     /// trials rather than from any dissolved gas model, and recommends waiting
     /// far longer than this will report. Do not use it to clear a flight.
+    #[must_use]
     pub fn permits_altitude(&self, altitude: Meters) -> bool {
         atmospheric_pressure(altitude).get() >= self.ceiling_pressure().get()
     }
 
     /// The gradient factor currently in force at `pressure`.
+    #[must_use]
     pub fn gradient_factor_at(&self, pressure: Bar) -> f64 {
         self.gradient_factors.at(
             pressure,
@@ -383,7 +443,6 @@ impl DecoModel {
 
     /// Reference pressure GF Low is pinned to, falling back to the surface when
     /// no obligation has appeared yet.
-    #[inline]
     fn effective_reference(&self) -> Bar {
         self.gradient_reference
             .unwrap_or(self.environment.surface_pressure())
@@ -427,6 +486,7 @@ impl DecoModel {
     fn refresh_gradient_reference(&mut self) {
         let gf_low = self.gradient_factors.low();
         let surface = self.environment.surface_pressure().get();
+        let previous = self.gradient_reference;
         let mut deepest = surface;
 
         for i in 0..COMPARTMENTS {
@@ -460,5 +520,29 @@ impl DecoModel {
                 self.gradient_reference = Some(Bar::new(deepest));
             }
         }
+        debug_assert!(
+            previous.is_none_or(|old| {
+                self.gradient_reference
+                    .is_some_and(|new| math::not_below(new.get(), old.get()))
+            }),
+            "the gradient reference only ever deepens"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validation_rejects_a_non_finite_gradient_reference() {
+        let mut model = DecoModel::new(
+            Environment::default(),
+            Variant::C,
+            GradientFactors::default(),
+        );
+        assert_eq!(model.validate(), Ok(()));
+        model.gradient_reference = Some(Bar::new(f64::NAN));
+        assert_eq!(model.validate(), Err(crate::Error::NumericalFailure));
     }
 }

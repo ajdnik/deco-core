@@ -1,11 +1,5 @@
+use crate::common::*;
 use deco_core::*;
-
-fn close(actual: f64, expected: f64) {
-    assert!(
-        (actual - expected).abs() < 1e-10,
-        "expected {expected}, got {actual}"
-    );
-}
 
 #[test]
 fn equilibrium_uses_dry_gas_pressure_in_every_compartment() {
@@ -13,14 +7,14 @@ fn equilibrium_uses_dry_gas_pressure_in_every_compartment() {
     let pressure = Bar::new(1.0 + Bar::WATER_VAPOUR.get());
     let tissues = Tissues::equilibrated(pressure, gas).unwrap();
     for i in 0..16 {
-        close(tissues.nitrogen()[i], 0.40);
-        close(tissues.helium()[i], 0.40);
-        close(tissues.tension(i).unwrap(), 0.80);
+        approx(tissues.nitrogen()[i], 0.40);
+        approx(tissues.helium()[i], 0.40);
+        approx(tissues.tension(i).unwrap(), 0.80);
     }
     for pressure in [0.0, Bar::WATER_VAPOUR.get(), -1.0, f64::NAN, f64::INFINITY] {
         assert_eq!(
             Tissues::equilibrated(Bar::new(pressure), gas),
-            Err(Error::InvalidInput("surface pressure"))
+            Err(Error::InvalidInput(Field::SurfacePressure))
         );
     }
 }
@@ -38,7 +32,7 @@ fn each_inert_gas_moves_halfway_to_equilibrium_in_its_half_time() {
                 tissues
                     .constant_depth(ambient, gas, Minutes::new(half_time), variant)
                     .unwrap();
-                close(tissues.tension(i).unwrap(), 2.0);
+                approx(tissues.tension(i).unwrap(), 2.0);
                 let absent_gas = if helium {
                     tissues.nitrogen()
                 } else {
@@ -49,7 +43,7 @@ fn each_inert_gas_moves_halfway_to_equilibrium_in_its_half_time() {
                 tissues
                     .constant_depth(ambient, Gas::OXYGEN, Minutes::new(half_time), variant)
                     .unwrap();
-                close(tissues.tension(i).unwrap(), 1.0);
+                approx(tissues.tension(i).unwrap(), 1.0);
             }
         }
     }
@@ -120,8 +114,8 @@ fn transit_agrees_with_constant_pressure_and_subdivided_travel() {
             )
             .unwrap();
         for i in 0..16 {
-            close(stationary.nitrogen()[i], constant.nitrogen()[i]);
-            close(stationary.helium()[i], constant.helium()[i]);
+            approx(stationary.nitrogen()[i], constant.nitrogen()[i]);
+            approx(stationary.helium()[i], constant.helium()[i]);
         }
 
         // A linear ramp integrated in one piece must match the same ramp in two pieces.
@@ -150,8 +144,8 @@ fn transit_agrees_with_constant_pressure_and_subdivided_travel() {
                 .transit(Bar::new(3.0), Bar::new(to), gas, Minutes::new(2.0), variant)
                 .unwrap();
             for i in 0..16 {
-                close(whole.nitrogen()[i], split.nitrogen()[i]);
-                close(whole.helium()[i], split.helium()[i]);
+                approx(whole.nitrogen()[i], split.nitrogen()[i]);
+                approx(whole.helium()[i], split.helium()[i]);
             }
         }
     }
@@ -164,7 +158,7 @@ fn rejected_tissue_updates_preserve_both_gases() {
     for bad in [-1.0, f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         assert_eq!(
             tissues.constant_depth(Bar::new(4.0), Gas::AIR, Minutes::new(bad), Variant::C),
-            Err(Error::InvalidInput("duration"))
+            Err(Error::InvalidInput(Field::Duration))
         );
         assert_eq!(
             tissues.transit(
@@ -174,14 +168,14 @@ fn rejected_tissue_updates_preserve_both_gases() {
                 Minutes::new(bad),
                 Variant::C
             ),
-            Err(Error::InvalidInput("duration"))
+            Err(Error::InvalidInput(Field::Duration))
         );
         assert_eq!(tissues, initial);
     }
     for bad in [0.0, Bar::WATER_VAPOUR.get(), f64::NAN, f64::INFINITY] {
         assert_eq!(
             tissues.constant_depth(Bar::new(bad), Gas::AIR, Minutes::new(1.0), Variant::C),
-            Err(Error::InvalidInput("pressure"))
+            Err(Error::InvalidInput(Field::AmbientPressure))
         );
         for (from, to) in [
             (Bar::new(bad), Bar::new(4.0)),
@@ -189,7 +183,7 @@ fn rejected_tissue_updates_preserve_both_gases() {
         ] {
             assert_eq!(
                 tissues.transit(from, to, Gas::AIR, Minutes::new(1.0), Variant::C),
-                Err(Error::InvalidInput("pressure"))
+                Err(Error::InvalidInput(Field::AmbientPressure))
             );
             assert_eq!(tissues, initial);
         }
@@ -202,7 +196,7 @@ fn rejected_tissue_updates_preserve_both_gases() {
             Minutes::ZERO,
             Variant::C
         ),
-        Err(Error::InvalidInput("zero-duration movement"))
+        Err(Error::InvalidInput(Field::Duration))
     );
     assert_eq!(tissues, initial);
     tissues
@@ -240,16 +234,16 @@ fn restored_tensions_reject_corruption_in_either_gas() {
         corrupted[15] = bad;
         assert_eq!(
             Tissues::from_tensions(corrupted, [0.0; 16]),
-            Err(Error::InvalidInput("nitrogen tension"))
+            Err(Error::InvalidInput(Field::NitrogenTension))
         );
         assert_eq!(
             Tissues::from_tensions([0.0; 16], corrupted),
-            Err(Error::InvalidInput("helium tension"))
+            Err(Error::InvalidInput(Field::HeliumTension))
         );
     }
     assert_eq!(
         Tissues::from_tensions([f64::MAX; 16], [f64::MAX; 16]),
-        Err(Error::InvalidInput("total tension"))
+        Err(Error::InvalidInput(Field::TotalTension))
     );
 }
 
@@ -262,21 +256,21 @@ fn blended_coefficients_and_ceilings_agree_at_the_m_value() {
         for i in 0..16 {
             let a = tissues.blended_a(i, variant).unwrap();
             let b = tissues.blended_b(i, variant).unwrap();
-            close(
+            approx(
                 a,
                 0.75 * variant.nitrogen().a[i] + 0.25 * variant.helium().a[i],
             );
-            close(
+            approx(
                 b,
                 0.75 * variant.nitrogen().b[i] + 0.25 * variant.helium().b[i],
             );
             let ceiling = tissues.ceiling_pressure(i, variant).unwrap();
-            close(tissues.m_value(i, ceiling, variant).unwrap().get(), 4.0);
+            approx(tissues.m_value(i, ceiling, variant).unwrap().get(), 4.0);
             highest = highest.max(ceiling.get());
             assert_eq!(empty.blended_a(i, variant), Some(variant.nitrogen().a[i]));
             assert_eq!(empty.blended_b(i, variant), Some(variant.nitrogen().b[i]));
         }
-        close(tissues.controlling_pressure(variant).get(), highest);
+        approx(tissues.controlling_pressure(variant).get(), highest);
         for i in [16, usize::MAX] {
             assert_eq!(tissues.tension(i), None);
             assert_eq!(tissues.blended_a(i, variant), None);

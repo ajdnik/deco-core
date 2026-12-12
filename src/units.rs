@@ -6,10 +6,11 @@
 //! surface pressure of the dive site. Keeping them in separate types means the
 //! compiler catches the conversion you forgot.
 
+use core::fmt;
 use core::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 
 macro_rules! scalar_newtype {
-    ($(#[$meta:meta])* $name:ident, $unit:literal) => {
+    ($(#[$meta:meta])* $name:ident, $unit:literal, $symbol:literal) => {
         $(#[$meta])*
         #[derive(Debug, Clone, Copy, PartialEq, PartialOrd, Default)]
         #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
@@ -35,6 +36,7 @@ macro_rules! scalar_newtype {
 
             /// The larger of two values. Returns `other` if either is NaN-free
             /// comparison fails, which keeps this total and panic-free.
+            #[must_use]
             #[inline]
             pub fn max(self, other: Self) -> Self {
                 if self.0 > other.0 {
@@ -45,6 +47,7 @@ macro_rules! scalar_newtype {
             }
 
             /// The smaller of two values.
+            #[must_use]
             #[inline]
             pub fn min(self, other: Self) -> Self {
                 if self.0 < other.0 {
@@ -55,6 +58,7 @@ macro_rules! scalar_newtype {
             }
 
             /// Clamped to be no lower than zero.
+            #[must_use]
             #[inline]
             pub fn non_negative(self) -> Self {
                 if self.0 > 0.0 {
@@ -74,7 +78,6 @@ macro_rules! scalar_newtype {
 
         impl Add for $name {
             type Output = Self;
-            #[inline]
             fn add(self, rhs: Self) -> Self {
                 Self(self.0 + rhs.0)
             }
@@ -82,15 +85,22 @@ macro_rules! scalar_newtype {
 
         impl Sub for $name {
             type Output = Self;
-            #[inline]
             fn sub(self, rhs: Self) -> Self {
                 Self(self.0 - rhs.0)
             }
         }
 
+        /// Formats the number followed by the unit symbol. Width, precision
+        /// and sign flags apply to the number: `format!("{:.1}", x)`.
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                fmt::Display::fmt(&self.0, f)?;
+                f.write_str(concat!(" ", $symbol))
+            }
+        }
+
         impl Neg for $name {
             type Output = Self;
-            #[inline]
             fn neg(self) -> Self {
                 Self(-self.0)
             }
@@ -98,7 +108,6 @@ macro_rules! scalar_newtype {
 
         impl Mul<f64> for $name {
             type Output = Self;
-            #[inline]
             fn mul(self, rhs: f64) -> Self {
                 Self(self.0 * rhs)
             }
@@ -106,7 +115,6 @@ macro_rules! scalar_newtype {
 
         impl Div<f64> for $name {
             type Output = Self;
-            #[inline]
             fn div(self, rhs: f64) -> Self {
                 Self(self.0 / rhs)
             }
@@ -115,21 +123,18 @@ macro_rules! scalar_newtype {
         /// Ratio of two like quantities, which is dimensionless.
         impl Div for $name {
             type Output = f64;
-            #[inline]
             fn div(self, rhs: Self) -> f64 {
                 self.0 / rhs.0
             }
         }
 
         impl AddAssign for $name {
-            #[inline]
             fn add_assign(&mut self, rhs: Self) {
                 self.0 += rhs.0;
             }
         }
 
         impl SubAssign for $name {
-            #[inline]
             fn sub_assign(&mut self, rhs: Self) {
                 self.0 -= rhs.0;
             }
@@ -141,20 +146,23 @@ scalar_newtype!(
     /// Absolute pressure in bar. Note *absolute*, not gauge: at sea level a
     /// diver on the surface is at roughly `Bar(1.01325)`, not `Bar(0.0)`.
     Bar,
+    "bar",
     "bar"
 );
 
 scalar_newtype!(
     /// Depth of water in metres, measured down from the surface.
     Meters,
-    "metres"
+    "metres",
+    "m"
 );
 
 scalar_newtype!(
     /// Elapsed time in minutes. Half-times are in minutes throughout, so this
     /// is the natural unit for the whole model.
     Minutes,
-    "minutes"
+    "minutes",
+    "min"
 );
 
 impl Bar {
@@ -171,12 +179,14 @@ impl Minutes {
     /// Construct from seconds, which is the sampling unit a dive computer
     /// actually works in.
     #[inline]
+    #[must_use]
     pub fn from_secs(secs: f64) -> Self {
         Self(secs / 60.0)
     }
 
     /// The value expressed in seconds.
     #[inline]
+    #[must_use]
     pub fn as_secs(self) -> f64 {
         self.0 * 60.0
     }

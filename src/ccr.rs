@@ -9,6 +9,7 @@
 //! produces a [`Gas`] like any other, and [`crate::DecoModel::record`] cannot
 //! tell whether the fractions came from a cylinder valve or a solenoid.
 
+use crate::error::Field;
 use crate::gas::Gas;
 use crate::units::Bar;
 
@@ -23,26 +24,37 @@ pub struct Rebreather {
 
 impl Rebreather {
     /// A loop running `diluent` at `setpoint`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `setpoint` is not a finite positive pressure.
     #[inline]
     pub fn new(setpoint: Bar, diluent: Gas) -> Result<Self, crate::Error> {
-        crate::error::positive(setpoint.get(), "setpoint")?;
+        crate::error::positive(setpoint.get(), Field::Setpoint)?;
         Ok(Rebreather { setpoint, diluent })
     }
 
     /// The oxygen partial pressure the controller is holding.
     #[inline]
+    #[must_use]
     pub const fn setpoint(&self) -> Bar {
         self.setpoint
     }
 
     /// The diluent in use.
     #[inline]
+    #[must_use]
     pub const fn diluent(&self) -> Gas {
         self.diluent
     }
 
     /// Raise or lower the setpoint, which is what a diver does on ascent to
     /// speed up off-gassing.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `setpoint` is not a finite positive pressure.
+    /// The loop is left unchanged.
     #[inline]
     pub fn set_setpoint(&mut self, setpoint: Bar) -> Result<(), crate::Error> {
         *self = Self::new(setpoint, self.diluent)?;
@@ -63,10 +75,15 @@ impl Rebreather {
     ///
     /// Whatever is not oxygen is inert, split between nitrogen and helium in
     /// the diluent's own ratio.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not a finite positive pressure;
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the computed mix is not a valid gas.
     pub fn loop_gas(&self, ambient: Bar) -> Result<Gas, crate::Error> {
-        crate::error::positive(ambient.get(), "ambient pressure")?;
+        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
         let gas = self.loop_gas_internal(ambient);
-        Gas::new(gas.o2(), gas.he()).map_err(|_| crate::Error::NumericalFailure)
+        crate::error::computed(Gas::new(gas.o2(), gas.he()))
     }
     fn loop_gas_internal(&self, ambient: Bar) -> Gas {
         let ambient = ambient.get();
@@ -91,6 +108,11 @@ impl Rebreather {
 
         let inert = 1.0 - fraction_o2;
         let he = inert * (self.diluent.he() / diluent_inert);
+        debug_assert!(
+            crate::math::not_below(fraction_o2, diluent_o2)
+                && crate::math::not_above(fraction_o2, 1.0),
+            "loop oxygen stays between the diluent's and pure oxygen"
+        );
         Gas::new_unchecked(fraction_o2, he)
     }
 
@@ -98,8 +120,12 @@ impl Rebreather {
     ///
     /// False means the diluent's own oxygen fraction already exceeds the
     /// setpoint, and the diver needs a leaner diluent for this depth.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not a finite positive pressure.
     pub fn can_hold_setpoint(&self, ambient: Bar) -> Result<bool, crate::Error> {
-        crate::error::positive(ambient.get(), "ambient pressure")?;
+        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
         Ok(self.setpoint <= ambient && self.diluent.ppo2(ambient).get() <= self.setpoint.get())
     }
 }

@@ -22,6 +22,7 @@
 //! produced *more* decompression sickness, not less. Recommended `low` values
 //! have drifted upward since. This crate does not pick for you.
 
+use crate::error::Field;
 use crate::math::clamp;
 use crate::units::Bar;
 
@@ -60,23 +61,33 @@ impl GradientFactors {
     /// Build a pair from two fractions in `0.0..=1.0`.
     ///
     /// Rejects non-finite values and fractions outside the unit interval.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if either factor is not finite or lies outside
+    /// `[0, 1]`.
     pub fn new(low: f64, high: f64) -> Result<Self, crate::Error> {
-        crate::error::nonnegative(low, "GF low")?;
-        crate::error::nonnegative(high, "GF high")?;
-        if low > 1.0 || high > 1.0 {
-            return Err(crate::Error::InvalidInput("gradient factors"));
+        crate::error::nonnegative(low, Field::GfLow)?;
+        crate::error::nonnegative(high, Field::GfHigh)?;
+        if low > 1.0 {
+            return Err(crate::Error::InvalidInput(Field::GfLow));
+        }
+        if high > 1.0 {
+            return Err(crate::Error::InvalidInput(Field::GfHigh));
         }
         Ok(Self { low, high })
     }
 
     /// GF Low, applied at the first stop.
     #[inline]
+    #[must_use]
     pub const fn low(&self) -> f64 {
         self.low
     }
 
     /// GF High, applied at the surface.
     #[inline]
+    #[must_use]
     pub const fn high(&self) -> f64 {
         self.high
     }
@@ -86,14 +97,16 @@ impl GradientFactors {
     ///
     /// Above the first stop (deeper than it) this returns `low`; at or shallower
     /// than the surface it returns `high`.
+    #[must_use]
     pub fn at(&self, pressure: Bar, first_stop: Bar, surface: Bar) -> f64 {
-        let span = (first_stop - surface).get();
+        let span = first_stop.get() - surface.get();
         if !crate::math::is_positive(span) {
             // No deco obligation was ever established, so there is no deep end
             // to interpolate from. GF High governs the whole ascent.
             return self.high;
         }
-        let fraction = clamp((first_stop - pressure).get() / span, 0.0, 1.0);
+        let fraction = clamp((first_stop.get() - pressure.get()) / span, 0.0, 1.0);
+        debug_assert!((0.0..=1.0).contains(&fraction), "clamp maps NaN to 0");
         crate::math::lerp(self.low, self.high, fraction)
     }
 }

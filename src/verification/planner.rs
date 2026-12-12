@@ -15,6 +15,7 @@ fn planner_config_contract() {
     let positive = |v: f64| v.is_finite() && v > 0.0;
     let tolerance = config.gas_switch_tolerance.get();
     let valid = config.max_iterations > 0
+        && config.max_iterations <= MAX_PLAN_ITERATIONS
         && positive(config.stop_interval.get())
         && positive(config.ascent_rate)
         && positive(config.max_ppo2.get())
@@ -98,13 +99,21 @@ fn planner_last_stop_buffer_and_summary() {
         gas: Gas::OXYGEN,
     };
     let mut buffer = [sentinel; 2];
-    let result = plan_ascent(
-        &model,
-        Meters::new(6.0),
-        &[Gas::AIR],
-        &config,
-        buffer.get_mut(..len).unwrap(),
-    );
+    let result = model
+        .plan_ascent(
+            Meters::new(6.0),
+            &[Gas::AIR],
+            &config,
+            buffer.get_mut(..len).unwrap(),
+        )
+        // Release the buffer borrow: keep only the summary's values.
+        .map(|summary| {
+            (
+                summary.stops.len(),
+                summary.stop_time,
+                summary.time_to_surface,
+            )
+        });
     same_state(before, model.snapshot());
     if budget == 1 {
         assert_eq!(result, Err(PlanError::BudgetExceeded));
@@ -126,10 +135,10 @@ fn planner_last_stop_buffer_and_summary() {
         if budget == 2 {
             assert_eq!(result, Err(PlanError::BudgetExceeded));
         } else {
-            let summary = result.unwrap();
-            assert_eq!(summary.stop_count, 1);
-            assert_eq!(summary.stop_time, Minutes::new(1.0));
-            assert_eq!(summary.time_to_surface, Minutes::new(1.6));
+            let (stop_count, stop_time, time_to_surface) = result.unwrap();
+            assert_eq!(stop_count, 1);
+            assert_eq!(stop_time, Minutes::new(1.0));
+            assert_eq!(time_to_surface, Minutes::new(1.6));
         }
     }
     kani::cover!(result.is_ok());
@@ -156,7 +165,7 @@ fn planner_persistent_ceiling_exhausts_budget() {
     };
     let mut buffer = [Stop::default(); 2];
     assert_eq!(
-        plan_ascent(&model, Meters::new(6.0), &[Gas::AIR], &config, &mut buffer),
+        model.plan_ascent(Meters::new(6.0), &[Gas::AIR], &config, &mut buffer),
         Err(PlanError::BudgetExceeded)
     );
     assert_eq!(buffer, [Stop::default(); 2]);
@@ -173,8 +182,7 @@ fn planner_rejects_invalid_depth_before_model_work() {
     let depth = float();
     kani::assume(!depth.is_finite() || depth < 0.0);
     let mut buffer = [Stop::default(); 2];
-    let result = plan_ascent(
-        &model,
+    let result = model.plan_ascent(
         Meters::new(depth),
         &[Gas::AIR],
         &AscentConfig::default(),
@@ -183,7 +191,7 @@ fn planner_rejects_invalid_depth_before_model_work() {
     assert_eq!(
         result,
         Err(PlanError::Calculation(Error::InvalidInput(
-            "starting depth"
+            Field::StartingDepth
         )))
     );
     assert_eq!(buffer, [Stop::default(); 2]);
@@ -226,8 +234,7 @@ fn planner_transit_failure_is_propagated() {
         ..AscentConfig::default()
     };
     assert_eq!(
-        plan_ascent(
-            &model,
+        model.plan_ascent(
             Meters::new(6.0),
             &[Gas::AIR],
             &config,
@@ -260,8 +267,7 @@ fn planner_hold_failure_is_propagated() {
         ..AscentConfig::default()
     };
     assert_eq!(
-        plan_ascent(
-            &model,
+        model.plan_ascent(
             Meters::new(6.0),
             &[Gas::AIR],
             &config,
@@ -296,7 +302,7 @@ fn planner_stop_cap_and_budget_precedence() {
         ..AscentConfig::default()
     };
     let mut buffer = [Stop::default(); 2];
-    let result = plan_ascent(&model, Meters::new(6.0), &[Gas::AIR], &config, &mut buffer);
+    let result = model.plan_ascent(Meters::new(6.0), &[Gas::AIR], &config, &mut buffer);
     assert_eq!(
         result,
         Err(if cap_reachable {

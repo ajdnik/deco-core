@@ -1,6 +1,6 @@
 //! Scalar implementation contracts for stable tension-weighted coefficients.
 use super::float;
-use crate::{tissue::blend, Variant, COMPARTMENTS};
+use crate::{COMPARTMENTS, Variant, tissue::blend};
 
 #[kani::proof]
 fn pure_gas_blend_is_exact() {

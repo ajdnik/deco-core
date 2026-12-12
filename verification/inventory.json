@@ -3,7 +3,7 @@
   "kani_version": "0.66.0",
   "harnesses": {
     "verification::accepted_snapshot_preserves_fields": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Every accepted snapshot preserves all fields bit-for-bit; Arbitrary snapshot, including version/reference; abstract validation outcome",
       "stubs": [
         "DecoModel::validate, arbitrary_validation"
@@ -11,25 +11,25 @@
       "minimum_covers": 2
     },
     "verification::accepted_tissues_have_valid_tensions": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Accepted tissue arrays have finite nonnegative individual and total tensions; Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17",
       "stubs": [],
       "minimum_covers": 2
     },
     "verification::gas_constructor_contract": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Acceptance matches finite, nonnegative fractions with floating-point sum at most one; accepted fields preserve input bits; All pairs of f64 bit patterns",
       "stubs": [],
       "minimum_covers": 2
     },
     "verification::gradient_constructor_contract": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Acceptance matches finite fractions in [0,1]; accepted fields preserve input bits; All f64 pairs; low greater than high is intentionally permitted",
       "stubs": [],
       "minimum_covers": 3
     },
     "verification::record_validation_failure_is_atomic": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "A rejected candidate never changes original state bits; Arbitrary starting fields, constructor-valid environment; arbitrary depth, positive finite duration, air",
       "stubs": [
         "DecoModel::record_unchecked, arbitrary_record",
@@ -38,7 +38,7 @@
       "minimum_covers": 1
     },
     "verification::rejected_record_preserves_state": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Invalid depth/duration returns an error before numerical work and preserves snapshot bits; Arbitrary invalid f64 inputs and arbitrary model fields (including invalid states); air",
       "stubs": [
         "DecoModel::record_unchecked, unreachable_record"
@@ -46,7 +46,7 @@
       "minimum_covers": 2
     },
     "verification::rejected_surface_interval_preserves_state": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Invalid duration rejects without mutation; Arbitrary model fields and invalid duration",
       "stubs": [
         "DecoModel::surface_interval_unchecked, unreachable_surface"
@@ -54,7 +54,7 @@
       "minimum_covers": 2
     },
     "verification::rejected_transit_preserves_state": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Invalid endpoints/duration and zero-duration movement reject without mutation; Arbitrary model fields and invalid input triples; air",
       "stubs": [
         "DecoModel::record_transit_unchecked, unreachable_transit"
@@ -62,13 +62,13 @@
       "minimum_covers": 1
     },
     "verification::scalar_validation_contract": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Positive/nonnegative validators accept exactly their finite domains; All f64 bit patterns",
       "stubs": [],
       "minimum_covers": 6
     },
     "verification::snapshot_rejects_invalid_reference": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Nonfinite or below-surface references reject; Otherwise initial model snapshot",
       "stubs": [
         "DecoModel::validate, unreachable_validate"
@@ -76,28 +76,28 @@
       "minimum_covers": 2
     },
     "verification::snapshot_rejects_unknown_version": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Every version other than 1 returns UnsupportedVersion; Otherwise initial model snapshot",
       "stubs": [
         "DecoModel::validate, unreachable_validate"
       ],
       "minimum_covers": 2
     },
-    "verification::summary_prefix_bounds": {
-      "source": "src/verification.rs",
-      "domain": "Checked slice returns the requested prefix exactly when it fits; All usize counts; buffer lengths 0 through 4",
+    "verification::written_prefix_bounds": {
+      "source": "src/verification/mod.rs",
+      "domain": "Returns exactly the written prefix of the caller's buffer; every written count up to the buffer length; buffer lengths 0 through 4",
       "stubs": [],
       "minimum_covers": 2
     },
     "verification::surface_snapshot_roundtrip": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Restore/snapshot preserves all fields and floating-point bits; Initial model snapshot; actual validation, unwind 65",
       "stubs": [],
       "minimum_covers": 0,
       "no_cover_reason": "Deterministic initial surface snapshot; no symbolic inputs."
     },
     "verification::surface_validation_failure_is_atomic": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Same guarantee for surface intervals; Arbitrary starting fields; positive finite duration",
       "stubs": [
         "DecoModel::surface_interval_unchecked, arbitrary_surface",
@@ -106,13 +106,13 @@
       "minimum_covers": 1
     },
     "verification::tissue_accessor_bounds": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "`tension` is present exactly for indices below 16 and returns zero for zero tissues; All usize indices, zero tissue state; unwind 17",
       "stubs": [],
       "minimum_covers": 2
     },
     "verification::transit_validation_failure_is_atomic": {
-      "source": "src/verification.rs",
+      "source": "src/verification/mod.rs",
       "domain": "Same guarantee for transit; Arbitrary starting fields, constructor-valid environment; arbitrary endpoints, positive finite duration, air",
       "stubs": [
         "DecoModel::record_transit_unchecked, arbitrary_transit",

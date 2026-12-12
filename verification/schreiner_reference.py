@@ -1,4 +1,4 @@
-"""Print the independent high-precision reference cases used in tests/tissues.rs.
+"""Print the independent high-precision reference cases used in tests/it/tissues.rs.
 
 Run: python3 verification/schreiner_reference.py
 Only the final result is rounded to binary64. ln(2), rate, and the exponential

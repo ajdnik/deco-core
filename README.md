@@ -47,23 +47,21 @@ Built to survive on a dive computer, not just in a test harness.
 |---|---|
 | `no_std` | Always. `libm` supplies the transcendentals. Verified by building for `riscv32imac-unknown-none-elf`. |
 | No allocation | No `alloc` dependency. The planner writes into a slice you own. |
-| No `unsafe` | `#![forbid(unsafe_code)]`. |
-| Panic-free paths | Checked accessors and explicit validation errors. `clippy::indexing_slicing` is on. |
+| No `unsafe` | `unsafe_code = "forbid"` in `[lints]`. |
+| Panic-free paths | Checked accessors and explicit validation errors. Clippy's `indexing_slicing` and `arithmetic_side_effects` lints are on. |
+| Bounded work | Every loop has a fixed bound; planning is capped at `MAX_PLAN_ITERATIONS`. |
 | Restartable | `ModelSnapshot` preserves tissues, oxygen clocks, settings and the gradient reference. |
-| Planning is pure | `plan_ascent` takes `&DecoModel` and works on a copy, so a planner cannot corrupt the state the diver is relying on. |
+| Planning is pure | `DecoModel::plan_ascent` takes `&self` and works on a copy, so a planner cannot corrupt the state the diver is relying on. |
 
 ## Usage
 
 ```toml
 [dependencies]
-deco-core = "0.1"
+deco-core = "0.2"
 ```
 
 ```rust
-use deco_core::{
-    plan_ascent, AscentConfig, DecoModel, Environment, Gas, GradientFactors,
-    Meters, Minutes, Stop, Variant,
-};
+use deco_core::prelude::*;
 
 let mut model = DecoModel::new(
     Environment::SEA_LEVEL_SALT,
@@ -76,16 +74,10 @@ assert!(model.in_decompression());
 
 let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 let mut stops = [Stop::default(); 16];
-let plan = plan_ascent(
-    &model,
-    Meters::new(40.0),
-    &gases,
-    &AscentConfig::default(),
-    &mut stops,
-)?;
+let plan = model.plan_ascent(Meters::new(40.0), &gases, &AscentConfig::default(), &mut stops)?;
 
-for stop in &stops[..plan.stop_count] {
-    println!("{:>4.0} m for {:>3.0} min", stop.depth.get(), stop.duration.get());
+for stop in plan.stops {
+    println!("{:.0} for {:.0}", stop.depth, stop.duration); // "21 m for 1 min"
 }
 # Ok::<(), deco_core::PlanError>(())
 ```
@@ -111,7 +103,6 @@ Schreiner's equation. `plan_ascent` does this for you.
 | Feature | Effect |
 |---|---|
 | *(none)* | `no_std`, allocation-free. The default. |
-| `std` | Adds `std::error::Error` impls. Nothing else changes. |
 | `serde` | `Serialize`/`Deserialize` on the persistable state types. |
 
 ## Notes on the coefficients
@@ -148,185 +139,14 @@ between published sources.
 
 ## Validation
 
-Two independent references, both encoded as tests.
+The model is tested against Subsurface and against an independent reference
+implementation, fuzzed, and backed by Kani proofs and a Lean specification. See
+[docs/VALIDATION.md](docs/VALIDATION.md).
 
-### Against Subsurface
+## Upgrading
 
-[Subsurface](https://github.com/subsurface/subsurface) is the most widely used
-open-source dive planner and its Bühlmann implementation has far more
-real-world exposure than this one. `tests/subsurface_parity.rs` compares against
-the expectations Subsurface asserts in its own `tests/testplan.cpp`, with its
-environment model matched exactly: salinity 10300 (9.897 m per bar, not the
-conventional 10.0) and an integer 1013 mbar surface pressure.
-
-Its `testMetric` profile — 79 m for a 30 minute bottom phase on 15/45 trimix
-with EAN36 and oxygen, GF 100/100, ZH-L16C — asserts a 109 minute runtime:
-
-| | runtime |
-|---|---|
-| Subsurface `testMetric` | 109 min |
-| deco-core, same setup | 109.6 min |
-
-Gas switch depths (33 m to EAN36, 6 m to oxygen), the recreational NDL
-boundaries, and both coefficient tables match as well.
-
-Building this comparison found two real bugs:
-
-- The planner surfaced through a live ceiling whenever `last_stop` was deeper
-  than `stop_interval`. It waited only until the ceiling cleared the *next*
-  increment, but from the last stop the next move is the surface, so the whole
-  remaining obligation has to be discharged there. It was cutting 17 minutes
-  off the runtime.
-- Gas selection needed a switch tolerance. With a physically derived seawater
-  density, oxygen's MOD is 5.94 m, so an exact comparison rejects it at the 6 m
-  stop and pushes the last stop to 3 m. Subsurface hits the identical problem
-  and solves it with a rounding fudge, commented in `core/dive.cpp` as *"we give
-  a bit of fudge to all to switch to o2 at 6m"*. `AscentConfig::gas_switch_tolerance`
-  is the same allowance made explicit.
-
-### Against the article
-
-`tests/parity.rs` reproduces figures published in
-[Algorithms of SCUBA Diving](https://rokajdnik.com/algorithms-of-scuba-diving/),
-computed independently from a separate implementation: tissue loading, ceilings,
-NDLs, MODs, OTU, CNS, trimix, gradient factors and rebreather loop gas.
-
-Coefficient tables are additionally cross-checked against the closed-form
-regression, which pins the two places the published tables deliberately depart
-from it.
-
-```sh
-cargo test
-cargo clippy --all-targets
-cargo build --target riscv32imac-unknown-none-elf --release   # no_std proof
-```
-
-CI collects coverage with all features enabled using
-[cargo-llvm-cov](https://github.com/taiki-e/cargo-llvm-cov) and reports it to
-[Coveralls](https://coveralls.io/github/ajdnik/deco-core) using the
-`COVERALLS_REPO_TOKEN` repository secret. Fork pull requests and Dependabot runs
-still collect coverage but skip the upload because repository secrets are unavailable.
-Doctests run in the test jobs but are not included in the coverage report.
-The coverage job fails if overall line coverage falls below 95%.
-
-To generate the same LCOV report locally:
-
-```sh
-rustup component add llvm-tools-preview
-cargo install cargo-llvm-cov --locked
-cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info --fail-under-lines 95
-```
-
-### Fuzz testing
-
-The **Fuzz** GitHub Actions workflow runs four coverage-guided fuzz targets for
-60 seconds each on pull requests and pushes to `main`. They exercise input
-validation, dive sequences, ascent planning, and persistence. Manual runs can
-extend each target to 15 minutes. Failures retain reproducer inputs as artifacts.
-
-See the [fuzz testing guide](https://github.com/ajdnik/deco-core/tree/main/fuzz)
-for local setup, seed inputs, and failure reproduction. Fuzzing uses an independent
-nightly workspace; the library's Rust 1.70 and `no_std` builds remain unchanged.
+See [CHANGELOG.md](CHANGELOG.md) and the [migration guide](docs/MIGRATION.md).
 
 ## License
 
 MIT
-
-## Migrating to checked APIs
-
-Domain constructors now return `Result`. Gradient factors use fractions, such as
-`GradientFactors::new(0.40, 0.85)?`; percentage inputs are rejected. Model recording,
-surface intervals, tissue updates, oxygen accumulation and rebreather queries also
-return `Result`. Propagate errors with `?`: failed updates leave state unchanged.
-Unit wrappers remain unrestricted quantities; operations validate their domains.
-
-```rust
-# use deco_core::*;
-# fn example() -> Result<(), Error> {
-let environment = Environment::new(Bar::STANDARD_ATMOSPHERE, 10.0)?;
-let mut model = DecoModel::new(environment, Variant::C, GradientFactors::new(0.4, 0.85)?);
-model.record(Meters::new(30.0), Minutes::new(20.0), Gas::AIR)?;
-let saved = model.snapshot(); // Serialize this complete value when serde is enabled.
-let restored = DecoModel::restore(saved)?;
-assert_eq!(model, restored);
-# Ok(())
-# }
-```
-
-`from_parts` has been replaced by versioned `snapshot`/`restore`. Partial legacy
-state lacks the gradient reference and cannot promise identical continuation.
-Deserialization validates domain values, and restoration validates snapshot metadata.
-Corrupted tissue tensions are rejected rather than replaced with zero.
-
-`no_decompression_limit` returns `Result<Ndl, Error>`: match `Limit`,
-`AlreadyInDecompression`, or `BeyondHorizon`. The latter is not unlimited time.
-Compartment queries return `Option` for out-of-range indices. `Gas::new_unchecked`
-is no longer public; use `Gas::new` or predefined constants.
-
-`is_breathable_at` and `best_gas_for_depth` are now `is_within_mod` and
-`richest_gas_within_mod`. These check an upper MOD convention, not minimum oxygen
-pressure or physiological breathability. The corresponding planner error is
-`NoGasWithinMod`.
-
-Validate editable `AscentConfig` values with `config.validate()?`; the planner
-also validates them automatically. `max_iterations` defaults to 10000 and bounds
-outer iterations plus one-minute holds. Budget exhaustion and the 600-minute
-per-stop cap are computational failures, not physiological conclusions.
-
-On successful planning, `summary.stops(&buffer)` gives the written prefix (or
-`None` for an undersized buffer). On any error, discard buffer contents; they may
-contain only part of a schedule. Planning never changes the input model.
-
-To retain Rust 1.70 compatibility, gas fraction calculations, coefficient-table
-accessors and seconds conversions are ordinary functions rather than `const fn`.
-The lockfile pins compatible procedural-macro dependencies for CI.
-
-### Formal verification
-
-Kani checks constructor contracts, scalar validation, compartment access bounds,
-checked stop-buffer prefixes, arbitrary-state rejection and rollback contracts,
-accepted tissue invariants, snapshot field preservation, and bounded planner
-control flow under an explicit ceiling abstraction. A separate numerical harness
-proves Haldane interval containment at one, two, and four half-times for finite
-input tensions in 0–16 bar through the actual scalar calculation, without
-numerical stubs. Additional proofs cover table normalization, equilibrium, and
-a tiny-duration cancellation regression. Stationary transits reuse the stable
-constant-depth calculation. Equilibrium and interval containment are proved for
-arbitrary finite decay factors in [0,1]. Exponential range proofs connect this
-to every finite nonnegative duration and all published half-times. These are
-scalar range guarantees, not numerical accuracy or whole-model correctness proofs.
-Representative moving Schreiner ramps also have range proofs and independent
-high-precision regression tests. Planner proofs cover first-update error
-propagation and the actual budget/600-minute-cap guards.
-See the verification guide for the pinned verifier and required proof flags. The separate **Formal verification** workflow runs
-these proofs on pushes and pull requests. See [the proof inventory and roadmap](verification/README.md)
-for installation, exact bounds, trusted dependencies, and remaining work. These
-proofs do not establish numerical or physiological correctness of the full model.
-
-
-### Mathematical specification
-
-A separate [Lean specification](verification/lean/README.md) proves 16
-real-number properties of Haldane and Schreiner kinetics: initial conditions,
-the uptake differential equation, equilibrium, half-time behavior, segment
-composition, and general pressure bounds for rising and falling ramps. Lean
-and mathlib are pinned, and CI checks the proofs and their axiom dependencies.
-Nine additional theorems derive a [conditional Haldane error bound](verification/lean/ROUNDING.md).
-Eleven [binary64 rounding theorems](verification/lean/BINARY64.md) derive the
-interpolation residual bounds and division budget, including subnormals, from
-nearest-rounding semantics. Six additional [exp2 accuracy theorems](verification/lean/EXP2.md)
-cover the near-zero and underflow regions. Seven polynomial certificates bound
-the real approximation using libm's exact coefficients. Further theorems
-certify all 256 table entries and their real-arithmetic composition with that
-polynomial; the table checks run as exact rational kernel computation. The rounded
-table/polynomial core, argument reduction and subnormal scaling are proved under
-the nearest-rounding contracts, giving `|exp2(x) - 2^x| <= 2^x/10^12 + 2^-1075` on
-the central region and a Haldane bound with no exp2 error premise. The connection
-to Rust execution is tested bit for bit (`tests/exp2_model`) but not proved, so
-the total accuracy guarantee is still conditional.
-
-The [gradient/ceiling specification](verification/lean/GRADIENT_CEILING.md) adds
-17 theorems for interpolation, blending, and constant-GF ceiling algebra. The
-[oxygen specification](verification/lean/OXYGEN.md) adds eight theorems for
-accumulation and CNS recovery. These real-number results do not yet establish
-whole-model floating-point correctness or planner safety.

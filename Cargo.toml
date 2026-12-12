@@ -1,15 +1,15 @@
 [package]
 name = "deco-core"
-version = "0.1.0"
-edition = "2021"
-rust-version = "1.70"
+version = "0.2.0"
+edition = "2024"
+rust-version = "1.85"
 license = "MIT"
 description = "Bühlmann ZH-L16 decompression model with Gradient Factors. no_std, allocation-free, panic-free."
 repository = "https://github.com/ajdnik/deco-core"
 readme = "README.md"
 keywords = ["scuba", "diving", "decompression", "buhlmann", "no-std"]
 categories = ["science", "no-std::no-alloc", "embedded"]
-exclude = ["/.github", "/fuzz"]
+include = ["/src/*.rs", "/examples", "/benches", "/Cargo.toml", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
 # Always used: the crate is no_std, and f64 transcendentals live in std.
@@ -17,15 +17,59 @@ exclude = ["/.github", "/fuzz"]
 libm = "=0.2.16"
 serde = { version = "1", optional = true, default-features = false, features = ["derive"] }
 
+[dev-dependencies]
+# Benchmarks only. Default features off: no plotting, no rayon.
+criterion = { version = "0.5", default-features = false }
+# Round-trips the serde impls in the integration tests.
+serde_json = { version = "1", features = ["float_roundtrip"] }
+# tests/power_of_ten.rs reads the library source to check rules no lint covers.
+proc-macro2 = { version = "1", features = ["span-locations"] }
+syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing"] }
+
+[[bench]]
+name = "model"
+harness = false
+
 [features]
 # No default features. The crate is no_std and allocation-free as shipped.
 default = []
-# Adds `std::error::Error` impls for the error types. Nothing else changes.
-std = []
 # Derives Serialize/Deserialize on the persistable state types.
 serde = ["dep:serde"]
 
-[profile.release]
-lto = true
-opt-level = "s"
-panic = "abort"
+[lints.rust]
+unsafe_code = "forbid"
+missing_docs = "deny"
+# Power of 10, rule 7: no silently discarded return values.
+unused_results = "warn"
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)", "cfg(kani_expensive)", "cfg(docsrs)"] }
+
+[lints.clippy]
+# Panic-free indexing and arithmetic.
+indexing_slicing = "warn"
+arithmetic_side_effects = "warn"
+cast_lossless = "warn"
+# Results a caller can drop silently.
+must_use_candidate = "warn"
+return_self_not_must_use = "warn"
+# Every fallible public function documents how it fails.
+missing_errors_doc = "warn"
+# Power of 10 (NASA/JPL), enforced where a lint exists. Rules without one are
+# checked by tests/power_of_ten.rs.
+# Rule 4: functions fit on a page (threshold in clippy.toml).
+too_many_lines = "warn"
+# Rule 7: keep error causes; no hidden panics in library code.
+map_err_ignore = "warn"
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+unreachable = "warn"
+todo = "warn"
+unimplemented = "warn"
+# Rule 5: assertions explain what they guard.
+missing_assert_message = "warn"
+# Rule 2: no loop that can never exit.
+infinite_loop = "warn"
+
+[package.metadata.docs.rs]
+all-features = true
+rustdoc-args = ["--cfg", "docsrs"]

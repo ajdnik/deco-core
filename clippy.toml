@@ -1,0 +1,7 @@
+# Power of 10, rule 4: no function longer than one printed page.
+too-many-lines-threshold = 60
+
+# Rule 7's no-panic lints target library code; `#[cfg(test)]` modules fail by panicking.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true
+allow-panic-in-tests = true

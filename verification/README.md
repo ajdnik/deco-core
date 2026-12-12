@@ -31,8 +31,8 @@ audits a regular-format log and labels the report as imported evidence, without
 claiming it belongs to the current source revision.
 
 Repository administrators can require its `kani` check in branch
-protection. Normal builds contain no Kani code or dependency. The build script
-registers `cfg(kani)` only on compilers supporting check-cfg, preserving Rust 1.70.
+protection. Normal builds contain no Kani code or dependency. `Cargo.toml`
+registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
@@ -330,7 +330,7 @@ Each proof covers zero, 16 bar, and a positive subnormal initial tension and use
 unwind 8 with generated checks enabled. These are representative moving-ramp
 proofs, not universal proofs for all rates, durations, or compartments.
 
-`tests/tissues.rs::moving_transit_matches_high_precision_reference` additionally
+`tests/it/tissues.rs::moving_transit_matches_high_precision_reference` additionally
 checks five rising/falling ramps through the public API against an independent
 100-digit Decimal evaluation of the real equation, rounded once at the output.
 The tolerance is 1e-12 bar. Reproduce the reference values with:

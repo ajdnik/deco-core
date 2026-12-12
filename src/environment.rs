@@ -6,6 +6,7 @@
 //! And denser water adds a bar in fewer metres, so the same depth gauge reading
 //! means a different ambient pressure in the sea than in a lake.
 
+use crate::error::Field;
 use crate::math;
 use crate::units::{Bar, Meters};
 
@@ -24,6 +25,7 @@ const G: f64 = 9.80665;
 /// `100_000 / (density * g)`. Fresh water gives 10.197, seawater at 1030 gives
 /// 9.900.
 #[inline]
+#[must_use]
 pub fn meters_per_bar_from_density(density_kg_m3: f64) -> f64 {
     100_000.0 / (density_kg_m3 * G)
 }
@@ -32,6 +34,7 @@ pub fn meters_per_bar_from_density(density_kg_m3: f64) -> f64 {
 ///
 /// Returns 1.01325 bar at sea level and about 0.7563 bar at 2400 m, which is
 /// roughly what an airliner cabin is pressurised to.
+#[must_use]
 pub fn atmospheric_pressure(altitude: Meters) -> Bar {
     let h = altitude.get();
     let base = 1.0 - 2.25577e-5 * h;
@@ -66,13 +69,17 @@ impl Environment {
     };
 
     /// An arbitrary site.
-    #[inline]
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `surface_pressure` does not exceed water vapour
+    /// pressure or `meters_per_bar` is not finite and positive.
     pub fn new(surface_pressure: Bar, meters_per_bar: f64) -> Result<Self, crate::Error> {
         crate::error::positive(
             surface_pressure.get() - Bar::WATER_VAPOUR.get(),
-            "surface pressure",
+            Field::SurfacePressure,
         )?;
-        crate::error::positive(meters_per_bar, "metres per bar")?;
+        crate::error::positive(meters_per_bar, Field::MetersPerBar)?;
         Ok(Environment {
             surface_pressure,
             meters_per_bar,
@@ -80,26 +87,34 @@ impl Environment {
     }
 
     /// A fresh water site at altitude, the mountain lake case.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if the altitude gives a surface pressure at or
+    /// below water vapour pressure, or is not finite.
     pub fn fresh_at_altitude(altitude: Meters) -> Result<Self, crate::Error> {
         Self::new(atmospheric_pressure(altitude), FRESH_WATER_M_PER_BAR)
     }
 
     /// Surface pressure at this site.
     #[inline]
+    #[must_use]
     pub const fn surface_pressure(&self) -> Bar {
         self.surface_pressure
     }
 
     /// Metres of this water per bar.
     #[inline]
+    #[must_use]
     pub const fn meters_per_bar(&self) -> f64 {
         self.meters_per_bar
     }
 
     /// Absolute ambient pressure at a depth.
     #[inline]
+    #[must_use]
     pub fn ambient_at(&self, depth: Meters) -> Bar {
-        self.surface_pressure + Bar::new(depth.get() / self.meters_per_bar)
+        Bar::new(self.surface_pressure.get() + depth.get() / self.meters_per_bar)
     }
 
     /// The depth at which ambient pressure would equal `pressure`.
@@ -108,8 +123,9 @@ impl Environment {
     /// this site's surface. That is meaningful: it is how far *above* the
     /// surface a diver could go, which is what flying after diving asks about.
     #[inline]
+    #[must_use]
     pub fn depth_at(&self, pressure: Bar) -> Meters {
-        Meters::new((pressure - self.surface_pressure).get() * self.meters_per_bar)
+        Meters::new((pressure.get() - self.surface_pressure.get()) * self.meters_per_bar)
     }
 }
 
