@@ -1,0 +1,41 @@
+name: Bug report
+description: Something is wrong, panics, or gives a result that disagrees with the published model.
+title: "bug: "
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        deco-core is not certified for life support. Do not plan or conduct a dive with it.
+        Report security issues privately through the security advisory link on the issue chooser.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: Include what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal reproduction
+      description: Code or dive profile (depths, times, gases, gradient factors, variant, environment).
+      render: rust
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: deco-core version or commit
+    validations:
+      required: true
+  - type: input
+    id: rust
+    attributes:
+      label: Rust version and target
+      placeholder: "rustc 1.85.0, riscv32imac-unknown-none-elf"
+  - type: input
+    id: features
+    attributes:
+      label: Enabled features
+      placeholder: "serde"
