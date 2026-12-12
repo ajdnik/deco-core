@@ -13,8 +13,9 @@
 // `criterion_group!` generates an undocumented public function.
 #![allow(missing_docs)]
 
-use criterion::{Criterion, black_box, criterion_group, criterion_main};
+use criterion::{Criterion, criterion_group, criterion_main};
 use deco_core::prelude::*;
+use std::hint::black_box;
 
 fn loaded_model() -> DecoModel {
     let mut model = DecoModel::new(
