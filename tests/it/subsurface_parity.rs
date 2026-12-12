@@ -140,6 +140,85 @@ fn subsurface_test_metric_runtime() {
     assert!(last.duration.get() > 20.0);
 }
 
+/// One foot, in metres.
+const FOOT: f64 = 0.3048;
+
+/// Subsurface's `testImperial`, from `tests/testplan.cpp`.
+///
+/// The `testMetric` dive planned in imperial units: 260 ft rather than 79 m,
+/// 10 ft stop increments with the last stop at 20 ft, and a 30 ft/min ascent.
+/// Subsurface asserts a runtime of 111 minutes less 2 seconds, and gas changes
+/// to EAN36 at 110 ft (33.528 m) and to oxygen at 20 ft (6.096 m).
+///
+/// The same caveats as `testMetric` apply: agreement to a couple of minutes is
+/// what to expect from two different planners on the same model.
+#[test]
+fn subsurface_test_imperial_runtime() {
+    const EXPECTED_RUNTIME_SECONDS: f64 = 111.0 * 60.0 - 2.0;
+    const BOTTOM_PHASE_MINUTES: f64 = 30.0;
+
+    let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
+    let bottom_gas = Gas::trimix(0.15, 0.45).expect("valid mix");
+    let ean36 = Gas::nitrox(0.36).expect("valid mix");
+    let gases = [bottom_gas, ean36, Gas::OXYGEN];
+    let depth = Meters::new(260.0 * FOOT);
+
+    // Subsurface: 79248 mm * 60 / 22860 mm (75 ft/min) = 208 s exactly.
+    let descent = Minutes::from_secs(208.0);
+    let mut model = DecoModel::new(env, Variant::C, GradientFactors::RAW);
+    model
+        .record_transit(Meters::ZERO, depth, descent, bottom_gas)
+        .unwrap();
+    model
+        .record(
+            depth,
+            Minutes::new(BOTTOM_PHASE_MINUTES) - descent,
+            bottom_gas,
+        )
+        .unwrap();
+
+    let config = AscentConfig::default()
+        .with_stop_interval(Meters::new(10.0 * FOOT))
+        .with_last_stop(Meters::new(20.0 * FOOT))
+        .with_ascent_rate(30.0 * FOOT)
+        .with_max_ppo2(MAX_PPO2_DECO);
+    let mut stops = [Stop::default(); 32];
+    let plan = model
+        .plan_ascent(depth, &gases, &config, &mut stops)
+        .expect("schedule fits");
+
+    let runtime = BOTTOM_PHASE_MINUTES + plan.time_to_surface.get();
+    close(runtime, EXPECTED_RUNTIME_SECONDS / 60.0, 2.0);
+
+    // Every stop sits on the 10 ft grid, and the last one is at 20 ft.
+    for stop in plan.stops {
+        let feet = stop.depth.get() / FOOT;
+        close(feet, feet.round(), 1e-9);
+        assert_eq!(feet.round() as i64 % 10, 0, "stop at {feet} ft");
+    }
+    let last = plan.stops.last().expect("at least one stop");
+    close(last.depth.get(), 20.0 * FOOT, 1e-9);
+
+    // Gas changes where Subsurface asserts them: EAN36 is usable at 110 ft but
+    // not at 120 ft, and oxygen at the 20 ft stop.
+    let tolerance = config.gas_switch_tolerance();
+    let pick = |feet: f64| {
+        richest_gas_within_mod(
+            &gases,
+            Meters::new(feet * FOOT),
+            MAX_PPO2_DECO,
+            tolerance,
+            &env,
+        )
+        .expect("something is breathable")
+    };
+    assert_eq!(pick(120.0), bottom_gas);
+    assert_eq!(pick(110.0), ean36);
+    assert_eq!(pick(30.0), ean36);
+    assert_eq!(pick(20.0), Gas::OXYGEN);
+    assert_eq!(last.gas, Gas::OXYGEN);
+}
+
 /// The same profile with a conventional 3 m last stop, which is what this crate
 /// defaults to. Subsurface's figure is for a 6 m last stop, so this is a
 /// consistency check rather than a parity one: moving the obligation between

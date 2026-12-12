@@ -17,6 +17,7 @@
 
 mod common;
 
+mod baker;
 mod boundaries;
 mod decotengu_parity;
 mod parity;
