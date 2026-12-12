@@ -8,6 +8,8 @@
   <a href="https://github.com/ajdnik/deco-core/actions/workflows/ci.yml"><img src="https://github.com/ajdnik/deco-core/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
   <a href="https://coveralls.io/github/ajdnik/deco-core?branch=main"><img src="https://coveralls.io/repos/github/ajdnik/deco-core/badge.svg?branch=main" alt="Coverage Status"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/ajdnik/deco-core"><img src="https://api.scorecard.dev/projects/github.com/ajdnik/deco-core/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://crates.io/crates/deco-core"><img src="https://img.shields.io/crates/v/deco-core.svg" alt="crates.io"></a>
+  <a href="https://docs.rs/deco-core"><img src="https://docs.rs/deco-core/badge.svg" alt="docs.rs"></a>
   <a href="https://github.com/ajdnik/deco-core/blob/main/Cargo.toml"><img src="https://img.shields.io/badge/rust-1.85%2B-orange.svg" alt="Minimum supported Rust version 1.85"></a>
   <a href="https://github.com/ajdnik/deco-core/blob/main/docs/design.md"><img src="https://img.shields.io/badge/no__std-yes-blue.svg" alt="no_std"></a>
   <a href="https://github.com/ajdnik/deco-core/blob/main/LICENSE"><img src="https://img.shields.io/badge/license-MIT-lightgrey.svg" alt="MIT license"></a>
