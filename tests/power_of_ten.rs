@@ -213,7 +213,7 @@ impl<'ast> Visit<'ast> for BodyVisitor<'_> {
     }
 
     fn visit_type(&mut self, ty: &'ast Type) {
-        if matches!(ty, Type::BareFn(_) | Type::TraitObject(_)) {
+        if matches!(ty, Type::FnPtr(_) | Type::TraitObject(_)) {
             self.indirection += 1;
         }
         visit::visit_type(self, ty);
