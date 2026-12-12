@@ -12,7 +12,14 @@ python3 verification/run_kani.py
 ```
 
 The `Formal verification` workflow runs the same pinned verifier and audit gate
-on pushes and pull requests. The runner requires all harnesses in
+on pull requests and pushes to `main`. CBMC is single-threaded and Kani's
+`--jobs` only supports terse output, which lacks the per-check records the gate
+audits, so CI splits the inventory across four runners instead:
+`run_kani.py --shard I/N` proves and audits one slice, balanced by each harness's
+recorded `ci_seconds`. The `kani` job then runs `run_kani.py --merge DIR`, which
+fails unless every shard passed against the current source digest and the
+shards jointly cover the inventory exactly once. Refresh `ci_seconds` when a
+harness's cost changes noticeably; it affects only balance, not soundness. The runner requires all harnesses in
 [inventory.json](inventory.json), all emitted covers to be satisfied, each
 harness's minimum cover count, successful safety checks, and a complete successful
 summary. Missing or unfamiliar output fails the gate. The one deterministic
@@ -20,7 +27,8 @@ initial-snapshot harness has an explicit no-cover exemption. Individual
 unreachable safety checks are retained in the report rather than silently
 discarded; this is not a claim that every program branch is covered.
 
-`target/verification/kani.log` and `audit.json` retain full output and checked
+`target/verification/kani.log` and `audit.json` (per shard in CI:
+`kani-shard-I-of-N.log`, `audit-shard-I-of-N.json`) retain full output and checked
 per-harness evidence, including a source/policy digest. CI uploads these artifacts
 even after failure. The inventory also documents domains, stubs, excluded
 experiments and remaining obligations; those scope descriptions still require

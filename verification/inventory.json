@@ -8,25 +8,29 @@
       "stubs": [
         "DecoModel::validate, arbitrary_validation"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 7
     },
     "verification::accepted_tissues_have_valid_tensions": {
       "source": "src/verification/mod.rs",
       "domain": "Accepted tissue arrays have finite nonnegative individual and total tensions; Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 33
     },
     "verification::gas_constructor_contract": {
       "source": "src/verification/mod.rs",
       "domain": "Acceptance matches finite, nonnegative fractions with floating-point sum at most one; accepted fields preserve input bits; All pairs of f64 bit patterns",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 2
     },
     "verification::gradient_constructor_contract": {
       "source": "src/verification/mod.rs",
       "domain": "Acceptance matches finite fractions in [0,1]; accepted fields preserve input bits; All f64 pairs; low greater than high is intentionally permitted",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::record_validation_failure_is_atomic": {
       "source": "src/verification/mod.rs",
@@ -35,7 +39,8 @@
         "DecoModel::record_unchecked, arbitrary_record",
         "DecoModel::validate, failed_validation"
       ],
-      "minimum_covers": 1
+      "minimum_covers": 1,
+      "ci_seconds": 7
     },
     "verification::rejected_record_preserves_state": {
       "source": "src/verification/mod.rs",
@@ -43,7 +48,8 @@
       "stubs": [
         "DecoModel::record_unchecked, unreachable_record"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 8
     },
     "verification::rejected_surface_interval_preserves_state": {
       "source": "src/verification/mod.rs",
@@ -51,7 +57,8 @@
       "stubs": [
         "DecoModel::surface_interval_unchecked, unreachable_surface"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 7
     },
     "verification::rejected_transit_preserves_state": {
       "source": "src/verification/mod.rs",
@@ -59,13 +66,15 @@
       "stubs": [
         "DecoModel::record_transit_unchecked, unreachable_transit"
       ],
-      "minimum_covers": 1
+      "minimum_covers": 1,
+      "ci_seconds": 11
     },
     "verification::scalar_validation_contract": {
       "source": "src/verification/mod.rs",
       "domain": "Positive/nonnegative validators accept exactly their finite domains; All f64 bit patterns",
       "stubs": [],
-      "minimum_covers": 6
+      "minimum_covers": 6,
+      "ci_seconds": 1
     },
     "verification::snapshot_rejects_invalid_reference": {
       "source": "src/verification/mod.rs",
@@ -73,7 +82,8 @@
       "stubs": [
         "DecoModel::validate, unreachable_validate"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 3
     },
     "verification::snapshot_rejects_unknown_version": {
       "source": "src/verification/mod.rs",
@@ -81,20 +91,23 @@
       "stubs": [
         "DecoModel::validate, unreachable_validate"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 2
     },
     "verification::written_prefix_bounds": {
       "source": "src/verification/mod.rs",
       "domain": "Returns exactly the written prefix of the caller's buffer; every written count up to the buffer length; buffer lengths 0 through 4",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 2
     },
     "verification::surface_snapshot_roundtrip": {
       "source": "src/verification/mod.rs",
       "domain": "Restore/snapshot preserves all fields and floating-point bits; Initial model snapshot; actual validation, unwind 65",
       "stubs": [],
       "minimum_covers": 0,
-      "no_cover_reason": "Deterministic initial surface snapshot; no symbolic inputs."
+      "no_cover_reason": "Deterministic initial surface snapshot; no symbolic inputs.",
+      "ci_seconds": 41
     },
     "verification::surface_validation_failure_is_atomic": {
       "source": "src/verification/mod.rs",
@@ -103,13 +116,15 @@
         "DecoModel::surface_interval_unchecked, arbitrary_surface",
         "DecoModel::validate, failed_validation"
       ],
-      "minimum_covers": 1
+      "minimum_covers": 1,
+      "ci_seconds": 5
     },
     "verification::tissue_accessor_bounds": {
       "source": "src/verification/mod.rs",
       "domain": "`tension` is present exactly for indices below 16 and returns zero for zero tissues; All usize indices, zero tissue state; unwind 17",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 2
     },
     "verification::transit_validation_failure_is_atomic": {
       "source": "src/verification/mod.rs",
@@ -118,151 +133,176 @@
         "DecoModel::record_transit_unchecked, arbitrary_transit",
         "DecoModel::validate, failed_validation"
       ],
-      "minimum_covers": 1
+      "minimum_covers": 1,
+      "ci_seconds": 7
     },
     "verification::numerical::containment_offgas_near_initial": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial > inspired; decay > 0.5.",
       "stubs": [],
-      "minimum_covers": 5
+      "minimum_covers": 5,
+      "ci_seconds": 29
     },
     "verification::numerical::containment_offgas_near_inspired": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial > inspired; decay <= 0.5.",
       "stubs": [],
-      "minimum_covers": 5
+      "minimum_covers": 5,
+      "ci_seconds": 36
     },
     "verification::numerical::containment_uptake_near_initial": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial <= inspired; decay > 0.5.",
       "stubs": [],
-      "minimum_covers": 5
+      "minimum_covers": 5,
+      "ci_seconds": 38
     },
     "verification::numerical::containment_uptake_near_inspired": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial <= inspired; decay <= 0.5.",
       "stubs": [],
-      "minimum_covers": 5
+      "minimum_covers": 5,
+      "ci_seconds": 32
     },
     "verification::numerical::exp2_nonpositive_polynomial_range": {
       "source": "src/verification/numerical.rs",
       "domain": "For -1075 < x <= -2^-54, exp2(x) is finite and in [0,1], including table reduction, polynomial evaluation, and scaling",
       "stubs": [],
-      "minimum_covers": 4
+      "minimum_covers": 4,
+      "ci_seconds": 56
     },
     "verification::numerical::exp2_nonpositive_tiny_range": {
       "source": "src/verification/numerical.rs",
       "domain": "For -2^-54 < x <= 0, exp2(x) is finite and in [0,1]",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::exp2_nonpositive_underflow_range": {
       "source": "src/verification/numerical.rs",
       "domain": "For finite x <= -1075, exp2(x) is zero",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 4
     },
     "verification::numerical::haldane_exponent_is_finite_nonpositive": {
       "source": "src/verification/numerical.rs",
       "domain": "For finite duration >= 0 and finite half-time >= 1, the actual `-duration / half_time` is finite and <= 0",
       "stubs": [],
-      "minimum_covers": 5
+      "minimum_covers": 5,
+      "ci_seconds": 2
     },
     "verification::numerical::haldane_four_half_times_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite initial/inspired tensions in [0,16]. At 16/4 minutes, decay is exactly 0.0625 and result is finite and between the input tensions",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 14
     },
     "verification::numerical::haldane_fractional_half_time_equilibrium": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite initial/inspired tensions in [0,16]. At 1/4 minutes (a non-power-of-two decay factor), equal tensions remain equal",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 4
     },
     "verification::numerical::haldane_half_time_stays_between_tensions": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite initial/inspired tensions in [0,16]. At duration/half-time 4/4 minutes, exp2 returns exactly 0.5; result is finite, between the input tensions, and preserves equilibrium",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 36
     },
     "verification::numerical::haldane_tiny_duration_preserves_tension": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite initial/inspired tensions in [0,16]. At 1e-300/4 minutes, exp2 rounds to 1 and every initial tension is preserved numerically, independently of inspired tension",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 3
     },
     "verification::numerical::haldane_two_half_times_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite initial/inspired tensions in [0,16]. At 8/4 minutes, decay is exactly 0.25 and result is finite and between the input tensions",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 25
     },
     "verification::numerical::interpolation_endpoints_are_exact": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite initial/inspired tensions in [0,16]; decay exactly 0 or 1; numeric equality, not signed-zero bit preservation.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 7
     },
     "verification::numerical::interpolation_equilibrium_for_any_decay": {
       "source": "src/verification/numerical.rs",
       "domain": "Finite equal initial/inspired tensions in [0,16]; arbitrary finite decay in [0,1].",
       "stubs": [],
-      "minimum_covers": 4
+      "minimum_covers": 4,
+      "ci_seconds": 5
     },
     "verification::numerical::published_half_times_normalize_exactly": {
       "source": "src/verification/numerical.rs",
       "domain": "Every entry of both nitrogen tables and the helium table is finite and positive; durations h, 2h, 4h produce exact exp2 arguments -1, -2, -4",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 40
     },
     "verification::numerical::schreiner_c_falling_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 5 / 5 (fastest C nitrogen compartment).",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::schreiner_c_rising_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 5 / 5 (fastest C nitrogen compartment).",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::schreiner_falling_pressure_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 4 / 4 (fastest A nitrogen compartment).",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::schreiner_helium_falling_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 1.51 / 1.51 (fastest helium compartment).",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::schreiner_helium_rising_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 1.51 / 1.51 (fastest helium compartment).",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::schreiner_rising_pressure_containment": {
       "source": "src/verification/numerical.rs",
       "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 4 / 4 (fastest A nitrogen compartment).",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::planner::planner_config_contract": {
       "source": "src/verification/planner.rs",
       "domain": "Configuration accepts exactly its documented finite positive/nonnegative domains and a nonzero budget; All f64 bit patterns and u32 budgets; actual validation",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 1
     },
     "verification::planner::planner_hold_cap_precedes_budget": {
       "source": "src/verification/planner.rs",
       "domain": "All u32 hold minutes and budget values; 600-minute cap precedes budget consumption.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::planner::planner_hold_failure_is_propagated": {
       "source": "src/verification/planner.rs",
@@ -274,13 +314,15 @@
         "DecoModel::record_transit, abstract_transit",
         "DecoModel::record, failed_hold"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 10
     },
     "verification::planner::planner_iteration_budget_contract": {
       "source": "src/verification/planner.rs",
       "domain": "All u32 budget values; zero rejects, otherwise decrement exactly once.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 3
     },
     "verification::planner::planner_last_stop_buffer_and_summary": {
       "source": "src/verification/planner.rs",
@@ -292,7 +334,8 @@
         "DecoModel::record_transit, abstract_transit",
         "DecoModel::record, clearing_hold"
       ],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 10
     },
     "verification::planner::planner_persistent_ceiling_exhausts_budget": {
       "source": "src/verification/planner.rs",
@@ -304,7 +347,8 @@
         "DecoModel::record_transit, abstract_transit",
         "DecoModel::record, persistent_hold"
       ],
-      "minimum_covers": 1
+      "minimum_covers": 1,
+      "ci_seconds": 24
     },
     "verification::planner::planner_rejects_invalid_depth_before_model_work": {
       "source": "src/verification/planner.rs",
@@ -312,7 +356,8 @@
       "stubs": [
         "DecoModel::validate, unreachable_validate"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 11
     },
     "verification::planner::planner_transit_failure_is_propagated": {
       "source": "src/verification/planner.rs",
@@ -324,73 +369,85 @@
         "DecoModel::record_transit, failed_transit",
         "DecoModel::record, clearing_hold"
       ],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 11
     },
     "verification::gradient::gradient_endpoints_are_exact": {
       "source": "src/verification/gradient.rs",
       "domain": "All finite GF low/high values in [0,1], including low > high and subnormals; surface 1 bar, first stop 4 bar; exact endpoints and out-of-span queries at 0 and 5 bar.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 12
     },
     "verification::gradient::gradient_fraction_is_bounded": {
       "source": "src/verification/gradient.rs",
       "domain": "Actual GF 0/1 interpolation for arbitrary finite nonnegative pressure, first stop and surface; includes quotient overflow and zero/reversed spans.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 3
     },
     "verification::gradient::gradient_no_span_uses_high": {
       "source": "src/verification/gradient.rs",
       "domain": "All finite GF low/high in [0,1]; finite nonnegative first stop <= surface; arbitrary query pressure bits; returns high exactly.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 2
     },
     "verification::oxygen::cns_limit_domain_and_range": {
       "source": "src/verification/oxygen.rs",
       "domain": "All pressure bit patterns; actual CNS table lookup/interpolation; Some iff finite pressure >= 0.5; result in [45,720] minutes; exact lower/upper table tails.",
       "stubs": [],
-      "minimum_covers": 5
+      "minimum_covers": 5,
+      "ci_seconds": 286
     },
     "verification::blending::pure_gas_blend_is_exact": {
       "source": "src/verification/blending.rs",
       "domain": "All positive finite tensions and finite coefficients in [0,16]; nitrogen-only and helium-only results are exact; zero-total fallback returns nitrogen coefficient.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::blending::blend_normalized_weight_is_bounded": {
       "source": "src/verification/blending.rs",
       "domain": "Arbitrary finite nonnegative nitrogen/helium tensions with finite sum; actual blend with coefficients 0/1 stays finite in [0,1], including subnormals and maximum total.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 19
     },
     "verification::blending::published_coefficients_are_positive_bounded": {
       "source": "src/verification/blending.rs",
       "domain": "Every published coefficient pair for both variants and both gases; a in (0,2], b in [0.4,1]; all 16 compartments.",
       "stubs": [],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::numerical::lerp_contract_ascending_lower": {
       "source": "src/verification/numerical.rs",
       "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (ascending order), finite weight in [0,1] (<= 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 39
     },
     "verification::numerical::lerp_contract_ascending_upper": {
       "source": "src/verification/numerical.rs",
       "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (ascending order), finite weight in [0,1] (> 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 34
     },
     "verification::numerical::lerp_contract_descending_lower": {
       "source": "src/verification/numerical.rs",
       "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (descending order), finite weight in [0,1] (<= 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 37
     },
     "verification::numerical::lerp_contract_descending_upper": {
       "source": "src/verification/numerical.rs",
       "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (descending order), finite weight in [0,1] (> 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 27
     },
     "verification::gradient::gradient_factor_is_contained": {
       "source": "src/verification/gradient.rs",
@@ -398,7 +455,8 @@
       "stubs": [
         "math::lerp, verified contract (stub_verified)"
       ],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 5
     },
     "verification::blending::blend_is_contained": {
       "source": "src/verification/blending.rs",
@@ -406,13 +464,15 @@
       "stubs": [
         "math::lerp, verified contract (stub_verified)"
       ],
-      "minimum_covers": 3
+      "minimum_covers": 3,
+      "ci_seconds": 29
     },
     "verification::oxygen::cns_limit_nodes_are_exact": {
       "source": "src/verification/oxygen.rs",
       "domain": "Every CNS table node pressure returns its published limit exactly.",
       "stubs": [],
-      "minimum_covers": 2
+      "minimum_covers": 2,
+      "ci_seconds": 77
     }
   },
   "excluded_experiments": {

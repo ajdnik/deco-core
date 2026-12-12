@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from run_kani import audit
+from run_kani import audit, merge, partition, subset
 
 
 LOG = """Kani Rust Verifier 0.66.0 (cargo plugin)
@@ -98,6 +98,92 @@ class AuditTests(unittest.TestCase):
         policy["harnesses"]["verification::example"]["minimum_covers"] = 0
         with self.assertRaisesRegex(ValueError, "exemption"):
             audit(LOG, policy)
+
+
+INVENTORY = {"kani_version": "0.66.0", "harnesses": {
+    "a": {"ci_seconds": 300}, "b": {"ci_seconds": 100}, "c": {"ci_seconds": 90},
+    "d": {"ci_seconds": 80}, "e": {"ci_seconds": 10}, "f": {},
+}}
+
+
+def shard_reports(inventory, count, digest="sha"):
+    return [{"origin": "fresh_run", "status": "passed", "source_sha256": digest,
+             "shard": {"index": i, "count": count, "harnesses": names},
+             "harnesses": {name: {"checks": 1} for name in names}}
+            for i, names in enumerate(partition(inventory, count), start=1)]
+
+
+class ShardTests(unittest.TestCase):
+    def test_partition_is_exact_disjoint_and_balanced(self):
+        for count in range(1, 7):
+            with self.subTest(count=count):
+                shards = partition(INVENTORY, count)
+                self.assertEqual(len(shards), count)
+                names = [name for shard in shards for name in shard]
+                self.assertEqual(sorted(names), sorted(INVENTORY["harnesses"]))
+                self.assertTrue(all(shards))
+        self.assertEqual(partition(INVENTORY, 2), [["a"], ["b", "c", "d", "e", "f"]])
+
+    def test_partition_is_independent_of_key_order(self):
+        reordered = {**INVENTORY, "harnesses": dict(reversed(INVENTORY["harnesses"].items()))}
+        self.assertEqual(partition(INVENTORY, 3), partition(reordered, 3))
+
+    def test_partition_rejects_bad_counts(self):
+        for count in (0, 7):
+            with self.subTest(count=count), self.assertRaises(ValueError):
+                partition(INVENTORY, count)
+
+    def test_shard_audit_requires_exactly_its_subset(self):
+        self.assertIn("verification::example", audit(LOG, subset(POLICY, ["verification::example"])))
+        policy = copy.deepcopy(POLICY)
+        policy["harnesses"]["verification::other"] = {"minimum_covers": 1}
+        self.assertEqual(list(subset(policy, ["verification::example"])["harnesses"]),
+                         ["verification::example"])
+        with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+            audit(LOG, policy)
+
+    def test_merge_complete(self):
+        merged = merge(shard_reports(INVENTORY, 3), INVENTORY, "sha")
+        self.assertEqual(sorted(merged), sorted(INVENTORY["harnesses"]))
+
+    def test_merge_rejects_missing_or_duplicate_shard(self):
+        reports = shard_reports(INVENTORY, 3)
+        for broken in (reports[:2], reports + [reports[0]], [reports[0]] * 3):
+            with self.subTest(broken=len(broken)), self.assertRaisesRegex(ValueError, "exactly once"):
+                merge(broken, INVENTORY, "sha")
+        with self.assertRaisesRegex(ValueError, "No shard"):
+            merge([], INVENTORY, "sha")
+
+    def test_merge_rejects_failed_stale_or_imported_shard(self):
+        for key, value, message in (("status", "failed", "did not pass"),
+                                    ("origin", "imported_log", "did not pass"),
+                                    ("source_sha256", "other", "different sources")):
+            reports = shard_reports(INVENTORY, 2)
+            reports[1][key] = value
+            with self.subTest(key=key), self.assertRaisesRegex(ValueError, message):
+                merge(reports, INVENTORY, "sha")
+
+    def test_merge_rejects_mixed_shard_counts(self):
+        reports = shard_reports(INVENTORY, 2)
+        reports[1]["shard"]["count"] = 3
+        with self.assertRaisesRegex(ValueError, "disagree"):
+            merge(reports, INVENTORY, "sha")
+
+    def test_merge_rejects_wrong_harness_set(self):
+        reports = shard_reports(INVENTORY, 2)
+        dropped = reports[1]["harnesses"].pop("f")
+        with self.assertRaisesRegex(ValueError, "partition"):
+            merge(reports, INVENTORY, "sha")
+        reports[1]["harnesses"]["f"] = dropped
+        reports[0]["harnesses"]["f"] = dropped
+        with self.assertRaisesRegex(ValueError, "partition"):
+            merge(reports, INVENTORY, "sha")
+
+    def test_merge_rejects_inventory_grown_after_proof(self):
+        grown = copy.deepcopy(INVENTORY)
+        grown["harnesses"]["g"] = {"ci_seconds": 5}
+        with self.assertRaises(ValueError):
+            merge(shard_reports(INVENTORY, 2), grown, "sha")
 
 
 if __name__ == "__main__":
