@@ -1,7 +1,13 @@
-# deco-core
+<p align="center">
+  <img src="assets/logo.png" alt="deco-core logo" width="240">
+</p>
 
-[![CI](https://github.com/ajdnik/deco-core/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ajdnik/deco-core/actions/workflows/ci.yml)
-[![Coverage Status](https://coveralls.io/repos/github/ajdnik/deco-core/badge.svg?branch=main)](https://coveralls.io/github/ajdnik/deco-core?branch=main)
+<h1 align="center">deco-core</h1>
+
+<p align="center">
+  <a href="https://github.com/ajdnik/deco-core/actions/workflows/ci.yml"><img src="https://github.com/ajdnik/deco-core/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a>
+  <a href="https://coveralls.io/github/ajdnik/deco-core?branch=main"><img src="https://coveralls.io/repos/github/ajdnik/deco-core/badge.svg?branch=main" alt="Coverage Status"></a>
+</p>
 
 Bühlmann ZH-L16 with Gradient Factors, as a `no_std`, allocation-free Rust
 library.

@@ -1,4 +1,4 @@
-name: Fuzz
+name: Fuzz Tests
 on:
   push:
     branches: [main]
@@ -23,7 +23,7 @@ jobs:
       matrix:
         target: [validation, dive_sequence, planner, persistence]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -37,7 +37,7 @@ jobs:
         run: cargo +stable fmt --manifest-path fuzz/Cargo.toml --check
       - name: Fetch locked fuzz dependencies
         run: cargo +nightly fetch --manifest-path fuzz/Cargo.toml --locked --target x86_64-unknown-linux-gnu
-      - uses: actions/cache@v4
+      - uses: actions/cache@v5
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-${{ runner.os }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
@@ -57,16 +57,29 @@ jobs:
         run: cargo +nightly fuzz run "$FUZZ_TARGET" --target x86_64-unknown-linux-gnu -- -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 -max_len=4096
       - name: Save failure inputs
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fuzz-failures-${{ matrix.target }}
           path: fuzz/artifacts/${{ matrix.target }}/
           if-no-files-found: ignore
       - name: Save corpus
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: fuzz-corpus-${{ matrix.target }}
           path: fuzz/corpus/${{ matrix.target }}/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Summary
+        if: always()
+        env:
+          FUZZ_TARGET: ${{ matrix.target }}
+          FUZZ_SECONDS: ${{ inputs.seconds || '60' }}
+        run: |
+          {
+            echo "### Fuzz target: \`$FUZZ_TARGET\`"
+            echo "- Budget: ${FUZZ_SECONDS}s"
+            echo "- Corpus inputs: $(find "fuzz/corpus/$FUZZ_TARGET" -type f 2>/dev/null | wc -l)"
+            echo "- Crash artifacts: $(find "fuzz/artifacts/$FUZZ_TARGET" -type f 2>/dev/null | wc -l)"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"

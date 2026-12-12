@@ -7,16 +7,25 @@ jobs:
       matrix:
         features: ['', 'std', 'serde', 'std,serde']
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --locked --features '${{ matrix.features }}'
       - run: cargo clippy --locked --all-targets --features '${{ matrix.features }}' -- -D warnings
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Test and lint"
+            echo "- Features: \`${{ matrix.features || 'default' }}\`"
+            echo "- Rust: $(rustc --version)"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
   coverage:
     runs-on: ubuntu-latest
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: llvm-tools-preview
@@ -37,20 +46,47 @@ jobs:
           github-token: ${{ secrets.COVERALLS_REPO_TOKEN }}
           file: target/lcov.info
           format: lcov
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Coverage"
+            echo "- Threshold: 95% lines"
+            echo "- Result: ${{ job.status }}"
+            if [ -f target/lcov.info ]; then
+              awk -F: '/^LF:/{f+=$2} /^LH:/{h+=$2} END{if(f>0) printf "- Lines: %d/%d (%.2f%%)\n", h, f, 100*h/f}' target/lcov.info
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
   compatibility:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@1.70.0
         with:
           targets: riscv32imac-unknown-none-elf
       - run: cargo check --locked --all-features
       - run: cargo build --locked --target riscv32imac-unknown-none-elf --release
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Compatibility"
+            echo "- MSRV: 1.70.0"
+            echo "- Bare-metal target: \`riscv32imac-unknown-none-elf\`"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
   format:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
       - run: cargo fmt --check
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Formatting"
+            echo "- \`cargo fmt --check\`: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
