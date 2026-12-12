@@ -24,7 +24,7 @@ criterion = { version = "0.5", default-features = false }
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # tests/power_of_ten.rs reads the library source to check rules no lint covers.
 proc-macro2 = { version = "1", features = ["span-locations"] }
-syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing"] }
+syn = { version = "3", default-features = false, features = ["full", "parsing", "visit", "printing"] }
 
 [[bench]]
 name = "model"
