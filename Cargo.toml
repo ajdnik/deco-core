@@ -20,6 +20,8 @@ serde = { version = "1", optional = true, default-features = false, features = [
 [dev-dependencies]
 # Benchmarks only. Default features off: no plotting, no rayon.
 criterion = { version = "0.5", default-features = false }
+# Round-trips the serde impls in the integration tests.
+serde_json = { version = "1", features = ["float_roundtrip"] }
 # tests/power_of_ten.rs reads the library source to check rules no lint covers.
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "2", default-features = false, features = ["full", "parsing", "visit", "printing"] }

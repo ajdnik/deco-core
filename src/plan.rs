@@ -531,6 +531,30 @@ mod tests {
     }
 
     #[test]
+    fn summarize_rejects_a_dirty_surface_or_non_finite_times() {
+        let clean = DecoModel::new(
+            Environment::default(),
+            crate::Variant::C,
+            crate::GradientFactors::default(),
+        );
+        let mut loaded = clean;
+        loaded
+            .record(Meters::new(40.0), Minutes::new(30.0), Gas::AIR)
+            .unwrap();
+        assert_eq!(
+            summarize(&loaded, &[], 0, 0.0, 0.0),
+            Err(PlanError::NoProgress)
+        );
+        assert_eq!(
+            summarize(&clean, &[], 0, f64::INFINITY, 0.0),
+            Err(PlanError::Calculation(crate::Error::NumericalFailure))
+        );
+        let summary = summarize(&clean, &[], 0, 2.0, 3.0).unwrap();
+        assert_eq!(summary.time_to_surface, Minutes::new(5.0));
+        assert_eq!(summary.stop_time, Minutes::new(2.0));
+    }
+
+    #[test]
     fn best_gas_reports_when_nothing_is_usable() {
         let config = AscentConfig::default();
         let env = Environment::default();

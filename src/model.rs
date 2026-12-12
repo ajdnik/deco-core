@@ -517,12 +517,28 @@ impl DecoModel {
             }
         }
         debug_assert!(
-            match (previous, self.gradient_reference) {
-                (Some(old), Some(new)) => math::not_below(new.get(), old.get()),
-                (Some(_), None) => false,
-                (None, _) => true,
-            },
+            previous.is_none_or(|old| {
+                self.gradient_reference
+                    .is_some_and(|new| math::not_below(new.get(), old.get()))
+            }),
             "the gradient reference only ever deepens"
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validation_rejects_a_non_finite_gradient_reference() {
+        let mut model = DecoModel::new(
+            Environment::default(),
+            Variant::C,
+            GradientFactors::default(),
+        );
+        assert_eq!(model.validate(), Ok(()));
+        model.gradient_reference = Some(Bar::new(f64::NAN));
+        assert_eq!(model.validate(), Err(crate::Error::NumericalFailure));
     }
 }

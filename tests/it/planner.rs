@@ -184,3 +184,21 @@ fn a_deeper_last_stop_is_respected_when_the_ceiling_is_shallow() {
     assert!(stops.iter().all(|stop| stop.depth >= config.last_stop()));
     assert_eq!(stops.last().unwrap().depth, config.last_stop());
 }
+
+#[test]
+fn ascent_config_getters_return_what_the_builders_set() {
+    let config = AscentConfig::default()
+        .with_max_iterations(1234)
+        .with_stop_interval(Meters::new(2.0))
+        .with_ascent_rate(9.0)
+        .with_max_ppo2(Bar::new(1.5))
+        .with_last_stop(Meters::new(4.0))
+        .with_gas_switch_tolerance(Meters::new(0.5));
+    assert_eq!(config.max_iterations(), 1234);
+    assert_eq!(config.stop_interval(), Meters::new(2.0));
+    assert_eq!(config.ascent_rate(), 9.0);
+    assert_eq!(config.max_ppo2(), Bar::new(1.5));
+    assert_eq!(config.last_stop(), Meters::new(4.0));
+    assert_eq!(config.gas_switch_tolerance(), Meters::new(0.5));
+    assert!(config.validate().is_ok());
+}

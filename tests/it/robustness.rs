@@ -194,3 +194,30 @@ fn deserialization_cannot_bypass_validation() {
         GradientFactors::MODERATE
     );
 }
+
+#[cfg(feature = "serde")]
+#[test]
+fn every_validated_state_type_round_trips_and_rejects_corruption() {
+    use serde::{Serialize, de::DeserializeOwned};
+    fn round_trip<T: Serialize + DeserializeOwned + PartialEq + core::fmt::Debug>(value: &T) {
+        let json = serde_json::to_string(value).unwrap();
+        assert_eq!(&serde_json::from_str::<T>(&json).unwrap(), value, "{json}");
+    }
+    let model = loaded();
+    round_trip(model.environment());
+    round_trip(model.tissues());
+    round_trip(model.oxygen());
+    round_trip(&Rebreather::new(Bar::new(1.3), Gas::trimix(0.18, 0.45).unwrap()).unwrap());
+
+    assert!(
+        serde_json::from_str::<Environment>(r#"{"surface_pressure":0.01,"meters_per_bar":10.0}"#)
+            .is_err()
+    );
+    assert!(
+        serde_json::from_str::<Rebreather>(r#"{"setpoint":-1.0,"diluent":{"o2":0.21,"he":0.0}}"#)
+            .is_err()
+    );
+    let mut tissues = serde_json::to_value(model.tissues()).unwrap();
+    tissues["n2"][0] = serde_json::json!(-1.0);
+    assert!(serde_json::from_value::<Tissues>(tissues).is_err());
+}

@@ -268,6 +268,49 @@ mod tests {
     }
 
     #[test]
+    fn every_field_has_a_distinct_name() {
+        use std::collections::BTreeSet;
+        let fields = [
+            Field::AmbientPressure,
+            Field::AscentRate,
+            Field::CnsExposure,
+            Field::Depth,
+            Field::Duration,
+            Field::EndingPressure,
+            Field::FromDepth,
+            Field::GasSwitchTolerance,
+            Field::GfHigh,
+            Field::GfLow,
+            Field::GradientReference,
+            Field::HeliumTension,
+            Field::LastStop,
+            Field::MaxIterations,
+            Field::MaxPpo2,
+            Field::MetersPerBar,
+            Field::NitrogenTension,
+            Field::Otu,
+            Field::Ppo2,
+            Field::Setpoint,
+            Field::StartingDepth,
+            Field::StartingPressure,
+            Field::StopInterval,
+            Field::SurfacePressure,
+            Field::ToDepth,
+            Field::TotalTension,
+        ];
+        let names: BTreeSet<&str> = fields.iter().map(|f| f.name()).collect();
+        assert_eq!(names.len(), fields.len(), "names are unique");
+        for field in fields {
+            assert!(!field.name().is_empty());
+            assert_eq!(field.to_string(), field.name());
+            assert_eq!(
+                Error::InvalidInput(field).to_string(),
+                format!("invalid {}", field.name())
+            );
+        }
+    }
+
+    #[test]
     fn gas_errors_keep_their_cause() {
         let error = Error::from(GasError::NotFinite);
         assert_eq!(error, Error::Gas(GasError::NotFinite));
