@@ -18,9 +18,11 @@
 mod common;
 
 mod boundaries;
+mod decotengu_parity;
 mod parity;
 mod planner;
 mod robustness;
+mod subsurface_corpus;
 mod subsurface_parity;
 mod tissues;
 mod units;

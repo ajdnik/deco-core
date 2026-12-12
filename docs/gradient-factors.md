@@ -96,6 +96,38 @@ fn main() -> Result<(), Error> {
 }
 ```
 
+## Comparing with other planners
+
+"GF 30/70" doesn't produce the same schedule in every planner. Two details vary
+between implementations, and on deep dives they matter more than you would
+expect.
+
+**What is interpolated.** This crate follows Erik Baker's definition: the
+*factor* slides linearly with pressure, and is applied to the M-value line as
+in the formula above. Because both `GF(P)` and `M(P)` are linear in pressure,
+the tolerated tension between the first stop and the surface is a curve.
+Subsurface computes its ceiling in closed form by interpolating the *tolerated
+tension* linearly between the two endpoints instead. That straight line lies
+below Baker's curve everywhere between them, so it allows less, and its stops
+are longer. Both agree at the first stop and at the surface, which is why
+recreational and shallow decompression dives come out nearly the same. The gap
+grows with the depth of the GF Low reference. Across a corpus of 1000 dives it
+reached an hour on a five hour trimix dive. Here a schedule can be up to about
+a quarter shorter than Subsurface's for the same pair.
+
+**Where GF Low is anchored.** This crate anchors GF Low at the deepest stop the
+loading has demanded (see [the deep reference](#the-deep-reference)), as
+Subsurface does, though Subsurface never anchors shallower than 1 bar below the
+surface. DecoTengu anchors at the first stop actually reached after off-gassing
+on the way up, which is usually shallower on helium dives and opens the factor
+up more slowly.
+
+Neither choice is an error. They are different readings of the same idea, and
+none has been validated against dive outcomes more than the others. If you
+compare plans across tools, compare settings that mean the same thing, not
+just the same pair of numbers. The measurements behind these figures are in
+[Validation](crate::guide::validation).
+
 ## Changing factors mid-dive
 
 `DecoModel::set_gradient_factors` swaps the pair and leaves the deep reference

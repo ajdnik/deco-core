@@ -1,0 +1,346 @@
+//! Cross-check against DecoTengu.
+//!
+//! DecoTengu is an independent Python implementation of Bühlmann ZH-L16 with
+//! gradient factors. `tests/it/fixtures/decotengu.json` holds what it computed
+//! for 1000 seeded dive profiles: air, nitrox, single-gas trimix, and
+//! trimix with up to three decompression gases, across both coefficient
+//! variants and a spread of gradient factors. The fixture was generated once by
+//! `tools/decotengu/generate.py`; DecoTengu is not run here and none of its code
+//! is in this repository, only its outputs.
+//!
+//! The generator gives DecoTengu this crate's coefficient tables and physical
+//! conventions, so differences measure the algorithms rather than unit choices.
+//! What remains are two deliberate differences in planner policy:
+//!
+//! - **The GF Low anchor.** DecoTengu anchors GF Low at the first stop of the
+//!   staged ascent, after off-gassing on the way up. This crate anchors it at
+//!   the deepest stop the loading has ever demanded, which for helium is
+//!   usually deeper, so gradient factors open up sooner on the way up.
+//! - **Minimum stop length.** DecoTengu holds every stop from the first one
+//!   down for at least a minute. This crate holds a stop only while the ceiling
+//!   requires it. On deep trimix the extra deep minutes load the slow
+//!   compartments and lengthen the shallow stops.
+//!
+//! The fixture therefore carries two DecoTengu schedules per profile. `native`
+//! is DecoTengu as shipped. `aligned` allows zero-length stops and reports the
+//! depth GF Low was anchored at, so the anchor can be pinned here too. Against
+//! `aligned` the two planners should agree to rounding; against `native` they
+//! should agree within the reach of the policy differences.
+
+use deco_core::{
+    AscentConfig, Bar, DecoModel, Environment, Gas, GradientFactors, MAX_PLAN_ITERATIONS, Meters,
+    Minutes, Stop, Variant,
+};
+use serde_json::Value;
+
+const FIXTURE: &str = include_str!("fixtures/decotengu.json");
+
+/// Agreement of two independent float implementations of the same closed-form
+/// equations. The worst observed difference is around 2e-13 bar.
+const TISSUE_TOLERANCE_BAR: f64 = 1e-9;
+
+/// Both planners hold stops in whole minutes and test the ceiling at minute
+/// boundaries, so a tension that lands within rounding of a boundary can move
+/// one minute between neighbouring stops.
+const STOP_TOLERANCE_MINUTES: f64 = 1.0;
+
+/// Single-gas aligned runtimes: one boundary minute.
+const ALIGNED_RUNTIME_TOLERANCE_MINUTES: f64 = 1.0;
+
+/// Multi-gas aligned runtimes. DecoTengu pauses at a decompression gas's
+/// switch depth during the free ascent and switches there; this crate travels
+/// to the first stop on the gas it left the bottom with. The crate is the
+/// longer of the two, by up to two minutes.
+const ALIGNED_MULTIGAS_TOLERANCE_MINUTES: f64 = 2.0;
+
+/// Single-gas aligned runtimes that must agree to the minute. Observed: 741 of
+/// 750.
+const ALIGNED_EXACT_FRACTION: f64 = 0.98;
+
+/// Native runtimes, where the policy differences are in play. Observed worst
+/// cases: 17 minutes on a 146 minute trimix dive, 9 on a 56 minute multi-gas
+/// dive, 4 on a 16 minute one. This is a regression guard on the crate's own
+/// GF Low anchoring, which the aligned comparison deliberately bypasses.
+fn native_runtime_tolerance(runtime: f64) -> f64 {
+    5.0 + 0.10 * runtime
+}
+
+fn fixture() -> Value {
+    serde_json::from_str(FIXTURE).expect("fixture parses")
+}
+
+fn number(value: &Value) -> f64 {
+    value.as_f64().expect("fixture field is a number")
+}
+
+struct Case<'a> {
+    raw: &'a Value,
+}
+
+impl Case<'_> {
+    fn all(root: &Value) -> impl Iterator<Item = Case<'_>> {
+        root["cases"]
+            .as_array()
+            .expect("cases array")
+            .iter()
+            .map(|raw| Case { raw })
+    }
+
+    fn id(&self) -> &str {
+        self.raw["id"].as_str().expect("id")
+    }
+
+    fn is_multigas(&self) -> bool {
+        self.raw["category"].as_str() == Some("multigas")
+    }
+
+    fn depth(&self) -> f64 {
+        number(&self.raw["depth"])
+    }
+
+    fn bottom_time(&self) -> f64 {
+        number(&self.raw["bottom_time"])
+    }
+
+    fn variant(&self) -> Variant {
+        match self.raw["variant"].as_str() {
+            Some("A") => Variant::A,
+            Some("C") => Variant::C,
+            other => panic!("{}: unknown variant {other:?}", self.id()),
+        }
+    }
+
+    fn gradient_factors(&self) -> GradientFactors {
+        GradientFactors::new(number(&self.raw["gf_low"]), number(&self.raw["gf_high"])).unwrap()
+    }
+
+    fn bottom_gas(&self) -> Gas {
+        let mix = &self.raw["bottom_gas"];
+        Gas::new(number(&mix[0]) / 100.0, number(&mix[1]) / 100.0).unwrap()
+    }
+
+    fn gases(&self) -> Vec<Gas> {
+        let mut gases = vec![self.bottom_gas()];
+        for name in self.raw["deco_gases"].as_array().expect("deco_gases") {
+            gases.push(match name.as_str() {
+                Some("EAN36") => Gas::nitrox(0.36).unwrap(),
+                Some("EAN50") => Gas::EAN50,
+                Some("EAN80") => Gas::nitrox(0.80).unwrap(),
+                Some("OXYGEN") => Gas::OXYGEN,
+                other => panic!("{}: unknown gas {other:?}", self.id()),
+            });
+        }
+        gases
+    }
+
+    fn expected(&self) -> &Value {
+        &self.raw["expected"]
+    }
+
+    fn schedule(&self, which: &str) -> Schedule {
+        let raw = &self.expected()[which];
+        Schedule {
+            stops: raw["stops"]
+                .as_array()
+                .expect("stops")
+                .iter()
+                .map(|stop| (number(&stop[0]), number(&stop[1])))
+                .collect(),
+            runtime: number(&raw["runtime"]),
+        }
+    }
+
+    fn gf_anchor(&self) -> Option<f64> {
+        self.expected()["aligned"]["gf_anchor"].as_f64()
+    }
+}
+
+/// Stops as (depth, minutes), deepest first, and total runtime from the start
+/// of the descent.
+struct Schedule {
+    stops: Vec<(f64, f64)>,
+    runtime: f64,
+}
+
+impl Schedule {
+    /// Largest per-depth difference in stop time, treating a missing stop as
+    /// zero minutes.
+    fn worst_stop_difference(&self, other: &Schedule) -> f64 {
+        let at = |stops: &[(f64, f64)], depth: f64| {
+            stops
+                .iter()
+                .find(|(d, _)| (d - depth).abs() < 1e-6)
+                .map_or(0.0, |(_, minutes)| *minutes)
+        };
+        self.stops
+            .iter()
+            .chain(&other.stops)
+            .map(|(depth, _)| (at(&self.stops, *depth) - at(&other.stops, *depth)).abs())
+            .fold(0.0, f64::max)
+    }
+}
+
+fn environment(root: &Value) -> Environment {
+    Environment::new(
+        Bar::new(number(&root["surface_pressure"])),
+        1.0 / number(&root["meter_to_bar"]),
+    )
+    .unwrap()
+}
+
+/// The model at the end of the bottom phase: a constant-rate descent on the
+/// bottom gas, then the rest of the bottom time at depth. DecoTengu counts the
+/// descent as bottom time.
+fn at_bottom(root: &Value, case: &Case<'_>) -> DecoModel {
+    let mut model = DecoModel::new(environment(root), case.variant(), case.gradient_factors());
+    let depth = Meters::new(case.depth());
+    let descent = case.depth() / number(&root["descent_rate"]);
+    let gas = case.bottom_gas();
+    model
+        .record_transit(Meters::ZERO, depth, Minutes::new(descent), gas)
+        .unwrap();
+    model
+        .record(depth, Minutes::new(case.bottom_time() - descent), gas)
+        .unwrap();
+    model
+}
+
+/// Plan the ascent, optionally with GF Low anchored where DecoTengu put it.
+fn plan(root: &Value, case: &Case<'_>, anchor: Option<f64>) -> Schedule {
+    let mut model = at_bottom(root, case);
+    if let Some(anchor) = anchor {
+        let mut snapshot = model.snapshot();
+        snapshot.gradient_reference = Some(model.environment().ambient_at(Meters::new(anchor)));
+        model = DecoModel::restore(snapshot).unwrap();
+    }
+    let config = AscentConfig::default()
+        .with_ascent_rate(number(&root["ascent_rate"]))
+        .with_max_iterations(MAX_PLAN_ITERATIONS);
+    let mut buffer = [Stop::default(); 64];
+    let summary = model
+        .plan_ascent(
+            Meters::new(case.depth()),
+            &case.gases(),
+            &config,
+            &mut buffer,
+        )
+        .unwrap_or_else(|e| panic!("{}: planning failed: {e:?}", case.id()));
+    Schedule {
+        stops: summary
+            .stops
+            .iter()
+            .map(|stop| (stop.depth.get(), stop.duration.get()))
+            .collect(),
+        runtime: case.bottom_time() + summary.time_to_surface.get(),
+    }
+}
+
+fn describe(case: &Case<'_>, ours: &Schedule, theirs: &Schedule) -> String {
+    format!(
+        "{}: runtime {:.1} vs DecoTengu {:.1}\n  ours      {:?}\n  DecoTengu {:?}",
+        case.id(),
+        ours.runtime,
+        theirs.runtime,
+        ours.stops,
+        theirs.stops
+    )
+}
+
+#[test]
+fn fixture_covers_the_intended_corpus() {
+    let root = fixture();
+    let cases: Vec<_> = Case::all(&root).collect();
+    assert_eq!(cases.len(), 1000);
+    let with_stops = cases
+        .iter()
+        .filter(|case| !case.schedule("native").stops.is_empty())
+        .count();
+    assert!(with_stops > 700, "only {with_stops} profiles need stops");
+    assert!(cases.iter().any(|case| case.variant() == Variant::A));
+    assert!(cases.iter().any(|case| case.bottom_gas().he() > 0.0));
+    assert!(cases.iter().any(|case| case.gases().len() == 4));
+}
+
+#[test]
+fn bottom_tissue_loading_matches_decotengu() {
+    let root = fixture();
+    for case in Case::all(&root) {
+        let model = at_bottom(&root, &case);
+        let expected = &case.expected()["bottom_tissues"];
+        for (gas, ours) in [
+            ("n2", model.tissues().nitrogen()),
+            ("he", model.tissues().helium()),
+        ] {
+            let theirs = expected[gas].as_array().expect("tensions");
+            for (i, (ours, theirs)) in ours.iter().zip(theirs).enumerate() {
+                let theirs = number(theirs);
+                assert!(
+                    (ours - theirs).abs() <= TISSUE_TOLERANCE_BAR,
+                    "{}: {gas} compartment {} is {ours} bar, DecoTengu has {theirs}",
+                    case.id(),
+                    i + 1
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn schedules_match_decotengu_with_policies_aligned() {
+    let root = fixture();
+    let (mut single_gas, mut exact) = (0u32, 0u32);
+    let mut failures = Vec::new();
+
+    for case in Case::all(&root) {
+        let theirs = case.schedule("aligned");
+        let ours = plan(&root, &case, case.gf_anchor());
+        let difference = ours.runtime - theirs.runtime;
+
+        let runtime_ok = if case.is_multigas() {
+            (-1e-6..=ALIGNED_MULTIGAS_TOLERANCE_MINUTES + 1e-6).contains(&difference)
+        } else {
+            single_gas += 1;
+            if difference.abs() < 1e-6 {
+                exact += 1;
+            }
+            difference.abs() <= ALIGNED_RUNTIME_TOLERANCE_MINUTES + 1e-6
+        };
+        let stops_ok = ours.worst_stop_difference(&theirs) <= STOP_TOLERANCE_MINUTES;
+        if !(runtime_ok && stops_ok) {
+            failures.push(describe(&case, &ours, &theirs));
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "{} profiles disagree with DecoTengu:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+    let fraction = f64::from(exact) / f64::from(single_gas);
+    assert!(
+        fraction >= ALIGNED_EXACT_FRACTION,
+        "only {exact} of {single_gas} single-gas runtimes match DecoTengu exactly"
+    );
+}
+
+#[test]
+fn schedules_stay_close_to_decotengu_as_shipped() {
+    let root = fixture();
+    let mut failures = Vec::new();
+
+    for case in Case::all(&root) {
+        let theirs = case.schedule("native");
+        let ours = plan(&root, &case, None);
+        if (ours.runtime - theirs.runtime).abs() > native_runtime_tolerance(theirs.runtime) {
+            failures.push(describe(&case, &ours, &theirs));
+        }
+    }
+
+    assert!(
+        failures.is_empty(),
+        "{} profiles drift from DecoTengu beyond the policy differences:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
+}
