@@ -1,4 +1,4 @@
-name: Formal verification
+name: Formal Verification
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -7,7 +7,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: dtolnay/rust-toolchain@stable
       - name: Install pinned verifier
         run: |
@@ -19,8 +19,20 @@ jobs:
           python3 verification/run_kani.py
       - name: Retain proof and reachability evidence
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: kani-evidence
           path: target/verification/
           if-no-files-found: warn
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Formal verification (Kani)"
+            echo "- Kani: 0.66.0"
+            echo "- Result: ${{ job.status }}"
+            if [ -d target/verification ]; then
+              echo "- Evidence files:"
+              find target/verification -type f | sort | sed 's/^/  - `/; s/$/`/'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"

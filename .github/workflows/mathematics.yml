@@ -1,4 +1,4 @@
-name: Mathematical specification
+name: Mathematics
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
@@ -12,7 +12,7 @@ jobs:
       run:
         working-directory: verification/lean
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       # Needed only to fetch the pinned libm source for the table check.
       - uses: dtolnay/rust-toolchain@stable
       - name: Install pinned elan
@@ -37,3 +37,12 @@ jobs:
           lake build
           python3 check_axioms.py
           python3 ../check_rounding_contracts.py
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Mathematics (Lean)"
+            echo "- Toolchain: \`$(cat lean-toolchain)\`"
+            echo "- Lean files: $(find . -name '*.lean' -not -path './.lake/*' | wc -l)"
+            echo "- Result: ${{ job.status }}"
+          } >> "$GITHUB_STEP_SUMMARY"
