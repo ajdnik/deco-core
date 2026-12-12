@@ -52,6 +52,15 @@ fn rebreather_setpoint_changes_are_atomic_and_affect_loop_gas() {
 }
 
 #[test]
+fn gradient_surface_endpoint_preserves_small_high_values() {
+    for high in [f64::from_bits(1), 1e-20] {
+        let gf = GradientFactors::new(1.0, high).unwrap();
+        assert_eq!(gf.at(Bar::new(1.0), Bar::new(4.0), Bar::new(1.0)), high);
+        assert_eq!(gf.at(Bar::new(0.0), Bar::new(4.0), Bar::new(1.0)), high);
+    }
+}
+
+#[test]
 fn rebreather_clamps_at_surface_and_diluent_limits() {
     let diluent = Gas::trimix(0.20, 0.40).unwrap();
     let loop_ = Rebreather::new(Bar::new(1.0), diluent).unwrap();

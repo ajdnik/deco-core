@@ -309,6 +309,18 @@ Nine additional theorems derive a [conditional Haldane error bound](verification
 Eleven [binary64 rounding theorems](verification/lean/BINARY64.md) derive the
 interpolation residual bounds and division budget, including subnormals, from
 nearest-rounding semantics. Six additional [exp2 accuracy theorems](verification/lean/EXP2.md)
-cover the near-zero and underflow regions. The central libm table/polynomial
-accuracy proof and the formal connection to Rust execution remain open; the
-total accuracy guarantee is still conditional.
+cover the near-zero and underflow regions. Seven polynomial certificates bound
+the real approximation using libm's exact coefficients. Further theorems
+certify all 256 table entries and their real-arithmetic composition with that
+polynomial; the table checks run as exact rational kernel computation. The rounded
+table/polynomial core, argument reduction and subnormal scaling are proved under
+the nearest-rounding contracts, giving `|exp2(x) - 2^x| <= 2^x/10^12 + 2^-1075` on
+the central region and a Haldane bound with no exp2 error premise. The connection
+to Rust execution is tested bit for bit (`tests/exp2_model`) but not proved, so
+the total accuracy guarantee is still conditional.
+
+The [gradient/ceiling specification](verification/lean/GRADIENT_CEILING.md) adds
+17 theorems for interpolation, blending, and constant-GF ceiling algebra. The
+[oxygen specification](verification/lean/OXYGEN.md) adds eight theorems for
+accumulation and CNS recovery. These real-number results do not yet establish
+whole-model floating-point correctness or planner safety.

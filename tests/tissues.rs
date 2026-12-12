@@ -56,6 +56,51 @@ fn each_inert_gas_moves_halfway_to_equilibrium_in_its_half_time() {
 }
 
 #[test]
+fn pure_gas_blends_preserve_coefficients_at_extreme_tensions() {
+    for variant in [Variant::A, Variant::C] {
+        for tension in [f64::from_bits(1), f64::MIN_POSITIVE, 1.0, f64::MAX] {
+            for helium in [false, true] {
+                let (n2, he, table) = if helium {
+                    ([0.0; 16], [tension; 16], variant.helium())
+                } else {
+                    ([tension; 16], [0.0; 16], variant.nitrogen())
+                };
+                let tissues = Tissues::from_tensions(n2, he).unwrap();
+                for i in 0..16 {
+                    assert_eq!(tissues.blended_a(i, variant).unwrap(), table.a[i]);
+                    assert_eq!(tissues.blended_b(i, variant).unwrap(), table.b[i]);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn mixed_gas_blends_stay_between_coefficients_at_extreme_tensions() {
+    for variant in [Variant::A, Variant::C] {
+        for tension in [f64::from_bits(1), f64::MAX / 2.0] {
+            let tissues = Tissues::from_tensions([tension; 16], [tension; 16]).unwrap();
+            for i in 0..16 {
+                for (value, n2, he) in [
+                    (
+                        tissues.blended_a(i, variant).unwrap(),
+                        variant.nitrogen().a[i],
+                        variant.helium().a[i],
+                    ),
+                    (
+                        tissues.blended_b(i, variant).unwrap(),
+                        variant.nitrogen().b[i],
+                        variant.helium().b[i],
+                    ),
+                ] {
+                    assert!(value.is_finite() && value >= n2.min(he) && value <= n2.max(he));
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn transit_agrees_with_constant_pressure_and_subdivided_travel() {
     let gas = Gas::trimix(0.20, 0.40).unwrap();
     for variant in [Variant::A, Variant::C] {

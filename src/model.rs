@@ -438,6 +438,10 @@ impl DecoModel {
             // Solving M_gf(P) = tension for P with a fixed GF Low, which is
             // linear and so has a closed form.
             let denominator = 1.0 - gf_low + gf_low / b;
+            // Defensive only: published b lies in [0.4, 1]
+            // (`published_coefficients_are_positive_bounded`), blending stays
+            // within that range, and GF Low is in [0, 1], so the exact slope is
+            // at least one (`ceilingSlope_ge_one` in the Lean specification).
             if math::abs(denominator) < f64::EPSILON {
                 continue;
             }

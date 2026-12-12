@@ -36,7 +36,11 @@ registers `cfg(kani)` only on compilers supporting check-cfg, preserving Rust 1.
 
 ## Proof inventory
 
-All forty-six default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0 on Apple Silicon.
+All 60 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 160 satisfied reachability covers. The audited
+inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
+and the `math::lerp` function contract (`-Z function-contracts`) reused by the
+composed GF and blend harnesses.
 The workflow is configured to check Linux; its hosted run for these changes
 has not yet been observed. These are implementation contracts, not a
 whole-library correctness or physiological safety claim.
@@ -360,7 +364,7 @@ The stationary-transit correction remains in place; this extraction changes no
 moving-transit behavior.
 
 Still open: exact real-number error bounds, correctly rounded midpoint results,
-a general exp2 accuracy bound, time monotonicity,
+a formal Rust/Lean correspondence for the exp2 accuracy bound, time monotonicity,
 whole-model successful-update invariants, and Schreiner correctness. The earlier
 full 16-compartment numerical attempt remains unresolved; scalar decomposition
 makes smaller obligations tractable. The separate [Lean specification](lean/README.md) now proves 16 real-number
@@ -374,6 +378,33 @@ near-zero and underflow regions, including a uniform Haldane underflow-tail boun
 These do not establish unconditional accuracy of the actual Rust kernel or
 resolve the remaining moving-Schreiner implementation obligations.
 
+## Gradient factors, coefficients, and ceilings
+
+[The gradient/ceiling specification](lean/GRADIENT_CEILING.md) adds 17 checked
+real-number theorems for interpolation bounds and endpoints, pressure
+monotonicity, coefficient blending, and the constant-GF ceiling inequality.
+Three new unstubbed Kani harnesses cover GF endpoints for every valid GF pair,
+normalization with arbitrary finite nonnegative pressures, and the degenerate
+reference-span fallback. The endpoint proof exposed a real cancellation bug:
+GF 1/tiny returned zero at the surface. GF now uses the shared stable interpolation
+helper; Haldane retains exactly its existing arithmetic order.
+
+Stable coefficient blending now normalizes the gas weight before interpolation
+and preserves pure-gas coefficients exactly. Three further unstubbed harnesses
+check pure-gas identity, weight normalization over all valid gas tension pairs,
+and the published coefficient bounds. Regression tests first reproduced
+subnormal coefficient corruption and extreme-mixture range failures, then passed
+with the normalized formulation.
+
+The CNS table domain/range harness checks the actual lookup for every pressure
+bit pattern, including invalid values, interval interpolation, and both tails.
+It does not cover oxygen accumulation via `powf` or CNS recovery via `exp2`.
+The separate [oxygen-clock specification](lean/OXYGEN.md) proves eight real-number
+properties of accumulation and CNS recovery; it does not discharge those
+floating-point obligations.
+Proof completion is tracked by the checked suite output, not inclusion in this
+inventory alone.
+
 ## Remaining roadmap
 
 1. State transitions: prove successful updates preserve finite nonnegative state,
@@ -386,16 +417,18 @@ resolve the remaining moving-Schreiner implementation obligations.
    the decreasing budget and bounded internal loops, then connect the abstract
    ceiling behavior to the numerical model. Continuous transit clearance needs
    a separate argument beyond endpoint checks.
-3. Numerical specification: extend the checked Lean kinetics model to blended
-   coefficients, oxygen exposure, and gradient-factor ceilings. Add monotonicity,
-   uniqueness, and convergence results as needed.
+3. Numerical specification: real-number specifications for blended
+   coefficients, oxygen exposure, and constant-GF ceilings are checked (see
+   above). Remaining: the sliding-GF ceiling bisection (bracket invariant,
+   uniqueness, convergence) and OTU recovery, which is not modeled.
 4. Refinement: establish error bounds for the actual f64 expressions and pinned
    libm implementation over documented domains. Any abstraction remains a
    conditional proof until its contract is independently justified.
 
 Numerical update success, concrete numerical-failure reachability, acceptance of
-arbitrary valid loaded-state round-trips by the real numerical validator, further
-Lean model specifications, general planner proofs, and libm error bounds remain open.
+arbitrary valid loaded-state round-trips by the real numerical validator, floating-point
+refinement of the oxygen, blending and ceiling specifications, general planner proofs, and a formal Rust/Lean correspondence for the libm
+error bounds remain open.
 A direct unstubbed tissue update feasibility attempt (1 or 2 minutes at 4 bar)
 was stopped during solver processing without a result; it is not included in the
 passing proof inventory. Expanding numerical proofs needs a separate solver-cost

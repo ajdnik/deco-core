@@ -1,16 +1,20 @@
-# Real-number kinetics specification
+# Mathematical and binary64 specifications
 
-This standalone Lean 4 project specifies one inert gas in one tissue compartment.
-It has **42 kernel-checked public theorems** (16 kinetics, nine error-accounting,
-11 binary64 contracts, six exp2-region accuracy theorems). It does not change the Rust library or claim that its
-floating-point implementation equals the real-number model.
+This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
+gradient factors, coefficient blending and oxygen clocks.
+It has **100 kernel-checked public theorems** (16 kinetics, nine error-accounting,
+11 binary64 contracts, six exp2-region accuracy theorems, seven polynomial
+approximation certificates, 13 table/certificate/composition theorems, three
+polynomial-evaluation rounding contracts, ten exp2 reduction/scaling and central
+Haldane theorems, 17 gradient/ceiling theorems, and eight oxygen-clock theorems). The specification does not claim that
+the Rust floating-point implementation equals the real-number model.
 
 ## Build and audit
 
 Install [elan](https://github.com/leanprover/elan), then from this directory:
 
 ```sh
-lake exe cache get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring
+lake exe cache get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring Mathlib.Analysis.SpecialFunctions.Pow.Real Mathlib.Analysis.SpecialFunctions.Log.Deriv Mathlib.Tactic.IntervalCases
 lake build
 python3 check_axioms.py
 ```
@@ -28,7 +32,7 @@ after the failed attempt has built the cache modules, run the downloader through
 Lean's interpreter:
 
 ```sh
-lake env lean --run .lake/packages/mathlib/Cache/Main.lean get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring
+lake env lean --run .lake/packages/mathlib/Cache/Main.lean get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring Mathlib.Analysis.SpecialFunctions.Pow.Real Mathlib.Analysis.SpecialFunctions.Log.Deriv Mathlib.Tactic.IntervalCases
 ```
 
 The local run used that workaround. The workaround changes dependency download
@@ -84,8 +88,20 @@ interpolation residuals and division budget from binary64 nearest-rounding
 semantics, including subnormals. Encoding boundary checks compile with the default
 target.
 [EXP2.md](EXP2.md) adds explicit approximation-error budgets for the near-zero
-and underflow regions and composes them with Haldane. The central libm
-table/polynomial region remains uncertified.
+and underflow regions and composes them with Haldane. It also documents a checked
+real-polynomial approximation bound, all 256 table-entry bounds, and their
+real-arithmetic composition using libm's exact binary64 literals. The rounded
+table/polynomial core, argument reduction and scaling are proved under the
+nearest-rounding contracts, closing the central region and its Haldane
+composition. The formal Rust connection remains open (tested in `tests/exp2_model`).
+
+[GRADIENT_CEILING.md](GRADIENT_CEILING.md) specifies GF interpolation, blended
+coefficients, and the constant-GF ceiling inequality. Sliding-GF bisection and
+floating-point coefficient blending remain open.
+
+[OXYGEN.md](OXYGEN.md) specifies accumulation, the pressure threshold, CNS
+recovery bounds, the 90-minute half-time and segment composition. Nonlinear libm
+accuracy and floating-point refinement of these clocks remain open.
 
 ## Relationship to Rust
 

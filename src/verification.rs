@@ -375,4 +375,7 @@ fn accepted_tissues_have_valid_tensions() {
 
 mod planner;
 
+mod blending;
+mod gradient;
 mod numerical;
+mod oxygen;

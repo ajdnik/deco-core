@@ -296,33 +296,30 @@ impl Tissues {
 
 /// Weighted blend of two coefficients by the tension of each gas.
 #[inline]
-fn blend(n2: f64, he: f64, a_n2: f64, a_he: f64) -> f64 {
+pub(crate) fn blend(n2: f64, he: f64, a_n2: f64, a_he: f64) -> f64 {
     let total = n2 + he;
     if total <= 0.0 {
         // No inert gas present at all. Fall back to the nitrogen coefficient
         // rather than dividing by zero.
         return a_n2;
     }
-    (a_n2 * n2 + a_he * he) / total
+    // Preserve pure-gas coefficients exactly, including subnormal tensions.
+    if he == 0.0 {
+        return a_n2;
+    }
+    if n2 == 0.0 {
+        return a_he;
+    }
+    // Multiplying a coefficient by a tension before dividing can underflow or
+    // overflow even when both tensions and their sum are valid. Normalize first.
+    math::lerp(a_n2, a_he, he / total)
 }
 
 /// Scalar Haldane kernel, shared with the numerical verification harnesses.
 #[inline]
 pub(crate) fn haldane_tension(initial: f64, inspired: f64, duration: f64, half_time: f64) -> f64 {
     let decay = math::exp2(-duration / half_time);
-    interpolate_tension(initial, inspired, decay)
-}
-
-/// Stable interpolation given a remaining fraction in [0, 1].
-#[inline]
-pub(crate) fn interpolate_tension(initial: f64, inspired: f64, decay: f64) -> f64 {
-    if decay > 0.5 {
-        // Near the initial state, avoid subtracting the inspired pressure
-        // back out of a nearly equal value (which can erase small tensions).
-        initial + (inspired - initial) * (1.0 - decay)
-    } else {
-        inspired + (initial - inspired) * decay
-    }
+    math::lerp(inspired, initial, decay)
 }
 
 /// Haldane decay across every compartment for one gas.

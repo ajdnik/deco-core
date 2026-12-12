@@ -107,7 +107,7 @@ def main():
         else:
             before = source_digest()
             log_path = output / "kani.log"
-            command = ["cargo", "kani", "-Z", "stubbing", "-Z", "unstable-options",
+            command = ["cargo", "kani", "-Z", "stubbing", "-Z", "function-contracts", "-Z", "unstable-options",
                        "--harness-timeout", "5m", "--output-format", "regular"]
             report.update(command=command, source_sha256=before)
             env = dict(os.environ, CARGO_TERM_COLOR="never")

@@ -28,7 +28,7 @@ pub const MAX_PPO2_DECO: Bar = Bar::new(1.6);
 /// NOAA single-exposure CNS limits: `(ppO2 in bar, minutes)`.
 ///
 /// Below 0.5 bar no CNS exposure accumulates.
-const CNS_LIMITS: [(f64, f64); 11] = [
+pub(crate) const CNS_LIMITS: [(f64, f64); 11] = [
     (0.6, 720.0),
     (0.7, 570.0),
     (0.8, 450.0),

@@ -5,7 +5,7 @@ permissions:
 jobs:
   lean:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 45
     env:
       MATHLIB_NO_CACHE_ON_UPDATE: '1'
     defaults:
@@ -13,6 +13,8 @@ jobs:
         working-directory: verification/lean
     steps:
       - uses: actions/checkout@v4
+      # Needed only to fetch the pinned libm source for the table check.
+      - uses: dtolnay/rust-toolchain@stable
       - name: Install pinned elan
         run: |
           export ELAN_HOME="$RUNNER_TEMP/deco-elan"
@@ -24,8 +26,12 @@ jobs:
           echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
         run: |
-          lake exe cache get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring
+          lake exe cache get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring Mathlib.Analysis.SpecialFunctions.Pow.Real Mathlib.Analysis.SpecialFunctions.Log.Deriv Mathlib.Tactic.IntervalCases
           git diff --exit-code -- lake-manifest.json lean-toolchain
+      - name: Check pinned libm table encodings
+        run: |
+          cargo fetch --locked --manifest-path ../../Cargo.toml
+          python3 ../generate_exp2_table.py --check
       - name: Check proofs and audit axioms
         run: |
           lake build

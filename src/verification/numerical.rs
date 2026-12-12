@@ -107,7 +107,7 @@ fn interpolation_containment_for_any_decay() {
     kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
     kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
     kani::assume(decay.is_finite() && (0.0..=1.0).contains(&decay));
-    let result = crate::tissue::interpolate_tension(initial, inspired, decay);
+    let result = crate::math::lerp(inspired, initial, decay);
     assert!(result.is_finite());
     assert!(result >= initial.min(inspired));
     assert!(result <= initial.max(inspired));
@@ -123,10 +123,7 @@ fn interpolation_equilibrium_for_any_decay() {
     let decay = float();
     kani::assume(tension.is_finite() && (0.0..=16.0).contains(&tension));
     kani::assume(decay.is_finite() && (0.0..=1.0).contains(&decay));
-    assert_eq!(
-        crate::tissue::interpolate_tension(tension, tension, decay),
-        tension
-    );
+    assert_eq!(crate::math::lerp(tension, tension, decay), tension);
     kani::cover!(decay == 0.0);
     kani::cover!(decay == 1.0);
     kani::cover!(decay == 0.5);
@@ -147,7 +144,7 @@ macro_rules! partitioned_containment {
             kani::assume(decay.is_finite() && (0.0..=1.0).contains(&decay));
             kani::assume((initial <= inspired) == $uptake);
             kani::assume((decay > 0.5) == $near_initial);
-            let result = crate::tissue::interpolate_tension(initial, inspired, decay);
+            let result = crate::math::lerp(inspired, initial, decay);
             assert!(result.is_finite());
             assert!(result >= initial.min(inspired));
             assert!(result <= initial.max(inspired));
@@ -182,14 +179,8 @@ fn interpolation_endpoints_are_exact() {
     let inspired = float();
     kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
     kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-    assert_eq!(
-        crate::tissue::interpolate_tension(initial, inspired, 0.0),
-        inspired
-    );
-    assert_eq!(
-        crate::tissue::interpolate_tension(initial, inspired, 1.0),
-        initial
-    );
+    assert_eq!(crate::math::lerp(inspired, initial, 0.0), inspired);
+    assert_eq!(crate::math::lerp(inspired, initial, 1.0), initial);
     kani::cover!(initial < inspired);
     kani::cover!(initial > inspired);
 }
@@ -387,3 +378,30 @@ partitioned_schreiner_proof!(schreiner_partition_falling_below, false, 0);
 partitioned_schreiner_proof!(schreiner_partition_falling_inside, false, 1);
 #[cfg(kani_expensive)]
 partitioned_schreiner_proof!(schreiner_partition_falling_above, false, 2);
+
+/// Contract proofs for `math::lerp`, split like the containment partitions above
+/// to bound solver cost. The four partitions jointly cover the whole `requires`
+/// domain (endpoint order x weight half), so `stub_verified(lerp)` is sound.
+macro_rules! lerp_contract_partition {
+    ($name:ident, $ascending:expr, $upper_half:expr) => {
+        #[kani::proof_for_contract(crate::math::lerp)]
+        fn $name() {
+            let start = float();
+            let end = float();
+            let weight = float();
+            kani::assume((start <= end) == $ascending);
+            kani::assume((weight > 0.5) == $upper_half);
+            crate::math::lerp(start, end, weight);
+            kani::cover!(start != end, "distinct endpoints");
+            kani::cover!(
+                weight == if $upper_half { 1.0 } else { 0.0 },
+                "endpoint weight"
+            );
+        }
+    };
+}
+
+lerp_contract_partition!(lerp_contract_ascending_lower, true, false);
+lerp_contract_partition!(lerp_contract_ascending_upper, true, true);
+lerp_contract_partition!(lerp_contract_descending_lower, false, false);
+lerp_contract_partition!(lerp_contract_descending_upper, false, true);

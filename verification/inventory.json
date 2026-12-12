@@ -325,6 +325,94 @@
         "DecoModel::record, clearing_hold"
       ],
       "minimum_covers": 2
+    },
+    "verification::gradient::gradient_endpoints_are_exact": {
+      "source": "src/verification/gradient.rs",
+      "domain": "All finite GF low/high values in [0,1], including low > high and subnormals; surface 1 bar, first stop 4 bar; exact endpoints and out-of-span queries at 0 and 5 bar.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::gradient::gradient_fraction_is_bounded": {
+      "source": "src/verification/gradient.rs",
+      "domain": "Actual GF 0/1 interpolation for arbitrary finite nonnegative pressure, first stop and surface; includes quotient overflow and zero/reversed spans.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::gradient::gradient_no_span_uses_high": {
+      "source": "src/verification/gradient.rs",
+      "domain": "All finite GF low/high in [0,1]; finite nonnegative first stop <= surface; arbitrary query pressure bits; returns high exactly.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::oxygen::cns_limit_domain_and_range": {
+      "source": "src/verification/oxygen.rs",
+      "domain": "All pressure bit patterns; actual CNS table lookup/interpolation; Some iff finite pressure >= 0.5; result in [45,720] minutes; exact lower/upper table tails.",
+      "stubs": [],
+      "minimum_covers": 5
+    },
+    "verification::blending::pure_gas_blend_is_exact": {
+      "source": "src/verification/blending.rs",
+      "domain": "All positive finite tensions and finite coefficients in [0,16]; nitrogen-only and helium-only results are exact; zero-total fallback returns nitrogen coefficient.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::blending::blend_normalized_weight_is_bounded": {
+      "source": "src/verification/blending.rs",
+      "domain": "Arbitrary finite nonnegative nitrogen/helium tensions with finite sum; actual blend with coefficients 0/1 stays finite in [0,1], including subnormals and maximum total.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::blending::published_coefficients_are_positive_bounded": {
+      "source": "src/verification/blending.rs",
+      "domain": "Every published coefficient pair for both variants and both gases; a in (0,2], b in [0.4,1]; all 16 compartments.",
+      "stubs": [],
+      "minimum_covers": 3
+    },
+    "verification::numerical::lerp_contract_ascending_lower": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (ascending order), finite weight in [0,1] (<= 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::lerp_contract_ascending_upper": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (ascending order), finite weight in [0,1] (> 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::lerp_contract_descending_lower": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (descending order), finite weight in [0,1] (<= 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::numerical::lerp_contract_descending_upper": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (descending order), finite weight in [0,1] (> 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
+      "stubs": [],
+      "minimum_covers": 2
+    },
+    "verification::gradient::gradient_factor_is_contained": {
+      "source": "src/verification/gradient.rs",
+      "domain": "All accepted GF pairs (finite, [0,1], either order) and finite nonnegative pressure, first stop and surface; result finite and between GF low and high. Composed with the verified lerp contract.",
+      "stubs": [
+        "math::lerp, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 3
+    },
+    "verification::blending::blend_is_contained": {
+      "source": "src/verification/blending.rs",
+      "domain": "Finite nonnegative nitrogen/helium tensions with finite sum and finite coefficients in [0,16]; result finite and between the coefficients; lerp precondition checks the normalized weight is in [0,1]. Composed with the verified lerp contract.",
+      "stubs": [
+        "math::lerp, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 3
+    },
+    "verification::oxygen::cns_limit_nodes_are_exact": {
+      "source": "src/verification/oxygen.rs",
+      "domain": "Every CNS table node pressure returns its published limit exactly.",
+      "stubs": [],
+      "minimum_covers": 2
     }
   },
   "excluded_experiments": {
@@ -338,13 +426,23 @@
     "schreiner_partition_rising_above": "timeout",
     "schreiner_partition_falling_below": "timeout",
     "schreiner_partition_falling_inside": "timeout",
-    "schreiner_partition_falling_above": "timeout"
+    "schreiner_partition_falling_above": "timeout",
+    "cns_limit_monotone_segment_0": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_1": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_2": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_3": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_4": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_5": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_6": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_7": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_8": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
+    "cns_limit_monotone_segment_9": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory"
   },
   "remaining_obligations": [
     {
       "id": "haldane-accuracy",
       "status": "open",
-      "acceptance": "Certified pinned exp2 error and formal Rust-to-Lean correspondence; total error bound on documented input domain."
+      "acceptance": "Formal Rust-to-Lean correspondence for libm exp2 and the Haldane kernel. Done: exp2 accuracy on all finite nonpositive regions and Haldane composition under binary64 operation contracts (verification/lean/EXP2.md); bit-exact model test tests/exp2_model."
     },
     {
       "id": "whole-model",
@@ -362,9 +460,14 @@
       "acceptance": "General implementation correctness and numerical error bounds, including short transits and cancellation."
     },
     {
-      "id": "physiological-model-specification",
+      "id": "physiological-real-specification",
+      "status": "done",
+      "acceptance": "Real-number Lean specifications for gradient factors, blended coefficients, constant-GF ceilings and oxygen clocks (verification/lean/GRADIENT_CEILING.md, verification/lean/OXYGEN.md); Kani contracts for GF interpolation, blending and the CNS table."
+    },
+    {
+      "id": "physiological-refinement",
       "status": "open",
-      "acceptance": "Ceiling, gradient-factor, blended-coefficient and oxygen-exposure mathematical specifications and implementation contracts."
+      "acceptance": "Floating-point refinement of blending, sliding-GF ceiling bisection, CNS/OTU accumulation (powf) and CNS recovery (exp2) against the real specifications."
     },
     {
       "id": "planner",

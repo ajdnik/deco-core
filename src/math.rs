@@ -51,6 +51,28 @@ pub(crate) fn clamp(x: f64, min: f64, max: f64) -> f64 {
     }
 }
 
+/// Interpolate from `start` to `end` with a weight in [0, 1].
+/// Choose the nearer endpoint to avoid cancellation of a small endpoint value.
+///
+/// The Kani contract below is proved by `verification::numerical` and reused
+/// by the gradient-factor and blending harnesses via `stub_verified`.
+#[inline]
+#[cfg_attr(kani, kani::requires(start.is_finite() && (0.0..=16.0).contains(&start)))]
+#[cfg_attr(kani, kani::requires(end.is_finite() && (0.0..=16.0).contains(&end)))]
+#[cfg_attr(kani, kani::requires(weight.is_finite() && (0.0..=1.0).contains(&weight)))]
+#[cfg_attr(kani, kani::ensures(|result: &f64| result.is_finite()
+    && *result >= start.min(end)
+    && *result <= start.max(end)
+    && (weight != 0.0 || *result == start)
+    && (weight != 1.0 || *result == end)))]
+pub(crate) fn lerp(start: f64, end: f64, weight: f64) -> f64 {
+    if weight > 0.5 {
+        end + (start - end) * (1.0 - weight)
+    } else {
+        start + (end - start) * weight
+    }
+}
+
 /// True only for values strictly greater than zero.
 ///
 /// NaN returns `false`, which is the point: callers use this to reject

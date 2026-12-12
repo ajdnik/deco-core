@@ -21,4 +21,7 @@ for name, axioms in entries:
     extra = {axiom.strip() for axiom in axioms.split(",") if axiom.strip()} - allowed
     if extra:
         raise SystemExit(f"Unexpected axioms in {name}: {sorted(extra)}")
+documented = re.search(r"\*\*(\d+) kernel-checked public theorems\*\*", Path("README.md").read_text())
+if not documented or int(documented.group(1)) != len(expected):
+    raise SystemExit(f"README.md theorem count must equal the {len(expected)} audited theorems.")
 print(f"Checked {len(expected)} public theorems; no additional axioms.")
