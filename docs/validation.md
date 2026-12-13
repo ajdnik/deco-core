@@ -2,7 +2,7 @@ Reference tests, fuzzing, Kani proofs and the Lean specification.
 
 ## Reference tests
 
-Two independent references, both encoded as tests.
+Three independent references, all encoded as tests.
 
 ### Against Subsurface
 
@@ -37,6 +37,82 @@ Building this comparison found two real bugs:
   and solves it with a rounding fudge, commented in `core/dive.cpp` as *"we give
   a bit of fudge to all to switch to o2 at 6m"*. `AscentConfig::gas_switch_tolerance`
   is the same allowance made explicit.
+
+#### Generated corpus
+
+`tests/it/subsurface_corpus.rs` goes beyond Subsurface's own expectations.
+Subsurface was built from source (pinned commit, in a container) and its
+Bühlmann planner run over 1000 seeded profiles: air, nitrox, single-gas trimix,
+and trimix with up to three decompression gases, across a spread of gradient
+factors. [`tools/subsurface/run.sh`](https://github.com/ajdnik/deco-core/blob/main/tools/subsurface/run.sh)
+regenerates the fixture. Subsurface is GPL-2.0, so it is never run in CI and
+none of its code is in the crate; the small harness that drives it lives in
+`tools/subsurface/` under the same licence.
+
+Subsurface schedules deep dives noticeably longer than this crate does, by up
+to an hour on a five hour trimix dive. That turned out not to be a modelling
+disagreement but a different reading of gradient factors. Baker's method,
+which this crate and DecoTengu follow, interpolates the gradient factor
+linearly in depth and applies it to the M-value line, so the tolerated tension
+is a parabola in pressure. Subsurface's closed-form ceiling interpolates the
+tolerated tension itself linearly between the GF Low anchor and the surface,
+which is the chord under that parabola and allows less everywhere in between.
+The deeper the anchor, the bigger the gap.
+
+So the comparison is split:
+
+| | result |
+|---|---|
+| GF Low anchor, profiles that need stops | agrees to 0.005 bar |
+| Subsurface's schedules replayed through this crate's tissues, 4676 stops | Subsurface's own departure test passes at the minute it left every stop (to 3.7 mm of ceiling) and fails a minute earlier (to 54 mm; 122 mm at first stops) |
+| This crate's planner against Subsurface's | never more than 4.2 min longer; shorter by up to 25% of runtime on deep dives, from the interpolation difference |
+
+The replay is the sharp check. It evaluates Subsurface's formula and its
+two-second trial ascent on this crate's tissue state, so it tests tissue
+loading, gas blending and the GF Low anchor stop by stop, independently of
+either planner's policy. Changing any single compartment's half-time by 2%, or
+one helium coefficient by 2%, makes it fail.
+
+### Against DecoTengu
+
+[DecoTengu](https://github.com/wrobell/decotengu) is an independent Python
+implementation of Bühlmann ZH-L16 with gradient factors. `tests/it/decotengu_parity.rs`
+compares against what it computed for 1000 seeded profiles (air, nitrox,
+single-gas trimix, and trimix with up to three decompression gases, across both
+coefficient variants and a spread of gradient factors). The outputs were
+extracted once by [`tools/decotengu/generate.py`](https://github.com/ajdnik/deco-core/blob/main/tools/decotengu/generate.py)
+and committed as a fixture. DecoTengu is GPL-licensed, so it is neither run in
+CI nor a dependency: only the numbers it produced are in the repository.
+
+The generator gives DecoTengu this crate's coefficient tables, since its own
+"ZH-L16C" is the OSTC firmware variant (4 minute first compartment). It also
+gives DecoTengu this crate's water model, initial nitrogen fraction and gas
+switch depths.
+
+| | result |
+|---|---|
+| Tissue tensions after the bottom phase, all 1000 profiles | agree to 2.3e-13 bar |
+| Schedules with policies aligned, single gas (750) | every stop within 1 min, runtime within 1 min, 741 identical |
+| Schedules with policies aligned, multi-gas (250) | every stop within 1 min, runtime 0–2 min longer here |
+| Schedules as DecoTengu ships them | runtime within 5 min + 10% |
+
+Two policy differences account for everything beyond rounding:
+
+- **GF Low anchor.** DecoTengu anchors GF Low at the first stop it reaches
+  after off-gassing on the way up. This crate anchors it at the deepest stop
+  the loading has ever demanded. On trimix that is usually deeper, so gradient
+  factors open up sooner and shallow stops come out shorter.
+- **Minimum stop length.** DecoTengu holds every stop from the first one down
+  for at least a minute. This crate skips stops the ceiling has already
+  cleared.
+
+The aligned comparison removes both. DecoTengu is patched to allow
+zero-length stops, and this crate's anchor is pinned where DecoTengu put its
+own. The remaining multi-gas difference comes from the free ascent. DecoTengu
+pauses at a gas's switch depth on the way to the first stop, while this crate
+travels there on the gas it left the bottom with. This crate's schedule is
+always the longer one. Changing a single compartment half-time by 2% fails both
+the tissue test and the aligned schedule test.
 
 ### Against the article
 

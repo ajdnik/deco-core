@@ -40,7 +40,7 @@ use deco_core::{
 };
 
 /// Subsurface's seawater test salinity, in its own units.
-const SUBSURFACE_TEST_SALINITY: f64 = 10300.0;
+pub(crate) const SUBSURFACE_TEST_SALINITY: f64 = 10300.0;
 
 /// Subsurface's `1_atm`, which is an integer 1013 mbar.
 const SUBSURFACE_ONE_ATM_BAR: f64 = 1.013;
@@ -52,7 +52,7 @@ const DESCENT_RATE_M_PER_MIN: f64 = 23.0;
 const ASCENT_RATE_M_PER_MIN: f64 = 9.144;
 
 /// Reproduce Subsurface's depth-to-pressure model.
-fn subsurface_env(salinity: f64) -> Environment {
+pub(crate) fn subsurface_env(salinity: f64) -> Environment {
     let mbar_per_mm = salinity * 0.981 / 100_000.0;
     let meters_per_bar = 1000.0 / (mbar_per_mm * 1000.0);
     Environment::new(Bar::new(SUBSURFACE_ONE_ATM_BAR), meters_per_bar).unwrap()
