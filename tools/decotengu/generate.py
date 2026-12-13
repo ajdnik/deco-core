@@ -20,8 +20,9 @@ DecoTengu is configured to use the same physics as deco-core, so that the
 comparison measures the decompression algorithm rather than unit conventions:
 
 - Coefficients: DecoTengu's own `ZH_L16C_GF` is the OSTC firmware variant
-  (4 min first nitrogen compartment, 1.51 min first helium compartment), and
-  its `ZH_L16B_GF` uses the B `a` column. Neither matches deco-core. The tables
+  (4 min first nitrogen compartment, 1.51 min first helium compartment, as
+  deco-core's Variant A has, but with the C `a` column), and its `ZH_L16B_GF`
+  uses the B `a` column. Neither matches deco-core. The tables
   below are deco-core's Variant A and Variant C, transcribed from
   `src/tables.rs`, and installed on DecoTengu's model class.
 - Initial nitrogen: DecoTengu equilibrates surface tissues with 0.7902 nitrogen;
@@ -42,6 +43,7 @@ import random
 import sys
 
 from decotengu.engine import DecoTable, Engine
+from decotengu.error import EngineError
 from decotengu.flow import sender
 from decotengu.model import DecoModelValidator, ZH_L16_GF
 
@@ -87,9 +89,10 @@ class DecoCoreA(ZH_L16_GF):
         0.5050, 0.6514, 0.7222, 0.7725, 0.8125, 0.8434, 0.8693, 0.8910,
         0.9092, 0.9222, 0.9319, 0.9403, 0.9477, 0.9544, 0.9602, 0.9653,
     )
-    HE_HALF_LIFE = HE_HALF_TIMES
-    HE_A = HE_A
-    HE_B = HE_B
+    # Compartment 1: helium goes with the 4.0 minute nitrogen half-time.
+    HE_HALF_LIFE = (1.51,) + HE_HALF_TIMES[1:]
+    HE_A = (1.7424,) + HE_A[1:]
+    HE_B = (0.4245,) + HE_B[1:]
 
 
 class DecoCoreC(ZH_L16_GF):
@@ -263,11 +266,18 @@ def make_profile(rng, index, category):
 def main():
     rng = random.Random(SEED)
     cases = []
+    rejected = []
     for category in ("air", "nitrox", "trimix", "multigas"):
         for i in range(PROFILES_PER_CATEGORY):
             while True:
                 profile = make_profile(rng, i, category)
-                profile["expected"] = run(profile)
+                try:
+                    profile["expected"] = run(profile)
+                except EngineError as error:
+                    # DecoTengu's validator rejected DecoTengu's own schedule,
+                    # so there is no reference answer. Redraw, and keep count.
+                    rejected.append({k: profile[k] for k in profile if k != "id"} | {"error": str(error)})
+                    continue
                 if profile["expected"]["native"]["runtime"] <= MAX_RUNTIME_MINUTES:
                     break
             cases.append(profile)
@@ -277,6 +287,7 @@ def main():
             "generator": "tools/decotengu/generate.py",
             "decotengu_version": "0.14.1",
             "seed": SEED,
+            "rejected_by_decotengu": rejected,
             "meter_to_bar": METER_TO_BAR,
             "surface_pressure": SURFACE_PRESSURE,
             "descent_rate": 20.0,

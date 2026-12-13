@@ -199,3 +199,87 @@ fn otu_can_be_started_again_for_a_new_day() {
     exposure.reset_otu();
     assert_eq!((exposure.otu(), exposure.cns_percent()), (0.0, cns));
 }
+
+#[test]
+fn repex_limits_are_hamiltons_table() {
+    // Hamilton, SPUMS Journal 27(1) 1997, Table 1: total OTU by days.
+    let table = [
+        850.0, 1400.0, 1860.0, 2100.0, 2300.0, 2520.0, 2660.0, 2800.0, 2970.0, 3100.0, 3300.0,
+        3600.0, 3900.0, 4200.0, 4500.0,
+    ];
+    // The same table's daily increases, which the totals must add up from.
+    let increases = [
+        850.0, 550.0, 460.0, 240.0, 200.0, 220.0, 140.0, 140.0, 170.0, 130.0, 200.0, 300.0, 300.0,
+        300.0, 300.0,
+    ];
+    let mut running = 0.0;
+    for (day, (total, increase)) in (1u32..).zip(table.iter().zip(increases)) {
+        running += increase;
+        assert_eq!(repex_otu_limit(day), Some(*total), "day {day}");
+        assert_eq!(running, *total, "day {day} adds up");
+    }
+    // Past the table: 300 a day, the level it settles at.
+    assert_eq!(repex_otu_limit(16), Some(4800.0));
+    assert_eq!(repex_otu_limit(30), Some(4500.0 + 15.0 * 300.0));
+    assert_eq!(repex_otu_limit(0), None);
+    assert!(repex_otu_limit(u32::MAX).is_some_and(f64::is_finite));
+    // More days never allow less in total, nor more per day.
+    for day in 1..40 {
+        let (now, next) = (
+            repex_otu_limit(day).unwrap(),
+            repex_otu_limit(day + 1).unwrap(),
+        );
+        assert!(next > now);
+        assert!(next / f64::from(day + 1) <= now / f64::from(day));
+    }
+}
+
+#[test]
+fn daily_limits_are_the_noaa_table() {
+    // NOAA Diving Manual (1991) Table 15-1, from Hamilton's Table 2:
+    // (ppO2, single exposure, any 24 hours).
+    let table = [
+        (1.6, 45.0, 150.0),
+        (1.5, 120.0, 180.0),
+        (1.4, 150.0, 180.0),
+        (1.3, 180.0, 210.0),
+        (1.2, 210.0, 240.0),
+        (1.1, 240.0, 270.0),
+        (1.0, 300.0, 300.0),
+        (0.9, 360.0, 360.0),
+        (0.8, 450.0, 450.0),
+        (0.7, 570.0, 570.0),
+        (0.6, 720.0, 720.0),
+    ];
+    for (pressure, single, daily) in table {
+        let pressure = Bar::new(pressure);
+        assert_eq!(cns_limit_minutes(pressure), Some(Minutes::new(single)));
+        assert_eq!(cns_daily_limit_minutes(pressure), Some(Minutes::new(daily)));
+    }
+    // Between entries it interpolates, and it is never shorter than a single
+    // exposure or longer at a higher pressure.
+    close(
+        cns_daily_limit_minutes(Bar::new(1.55)).unwrap().get(),
+        165.0,
+        1e-9,
+    );
+    let mut previous = f64::INFINITY;
+    for hundredth in 50..=200 {
+        let pressure = Bar::new(f64::from(hundredth) / 100.0);
+        let daily = cns_daily_limit_minutes(pressure).unwrap();
+        assert!(daily >= cns_limit_minutes(pressure).unwrap());
+        assert!(daily.get() <= previous);
+        previous = daily.get();
+    }
+    // The same ends as the single-exposure lookup.
+    assert_eq!(cns_daily_limit_minutes(Bar::new(0.49)), None);
+    assert_eq!(
+        cns_daily_limit_minutes(Bar::new(0.5)),
+        Some(Minutes::new(720.0))
+    );
+    assert_eq!(
+        cns_daily_limit_minutes(Bar::new(2.0)),
+        Some(Minutes::new(150.0))
+    );
+    assert_eq!(cns_daily_limit_minutes(Bar::new(f64::NAN)), None);
+}

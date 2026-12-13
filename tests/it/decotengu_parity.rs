@@ -344,3 +344,63 @@ fn schedules_stay_close_to_decotengu_as_shipped() {
         failures.join("\n")
     );
 }
+
+/// The fixture records the profiles DecoTengu's own validator rejected: its
+/// ascent went above its ceiling, so it has no answer for them. They are short
+/// deep bounces where the fastest helium compartment leads. This crate checks
+/// the ceiling on arrival before taking a leg, and plans them cleanly.
+#[test]
+fn decotengu_rejects_what_this_crate_plans_cleanly() {
+    let root = fixture();
+    let rejected = root["rejected_by_decotengu"].as_array().expect("a list");
+    assert!(
+        !rejected.is_empty(),
+        "the fixture records rejected profiles"
+    );
+    let env = environment(&root);
+    let ascent_rate = number(&root["ascent_rate"]);
+    for profile in rejected {
+        assert!(profile["deco_gases"].as_array().unwrap().is_empty());
+        let variant = match profile["variant"].as_str().unwrap() {
+            "A" => Variant::A,
+            _ => Variant::C,
+        };
+        let gf = GradientFactors::new(number(&profile["gf_low"]), number(&profile["gf_high"]));
+        let mix = profile["bottom_gas"].as_array().unwrap();
+        let gas = Gas::trimix(number(&mix[0]) / 100.0, number(&mix[1]) / 100.0).unwrap();
+        let depth = Meters::new(number(&profile["depth"]));
+        let bottom_time = number(&profile["bottom_time"]);
+
+        let mut model = DecoModel::new(env, variant, gf.unwrap());
+        let descent = Minutes::new(depth.get() / number(&root["descent_rate"]));
+        model
+            .record_transit(Meters::ZERO, depth, descent, gas)
+            .unwrap();
+        model
+            .record(depth, Minutes::new(bottom_time) - descent, gas)
+            .unwrap();
+
+        let config = AscentConfig::default()
+            .with_ascent_rate(ascent_rate)
+            .with_min_ppo2(Bar::ZERO);
+        let mut buffer = [Stop::default(); 64];
+        let plan = model
+            .plan_ascent(depth, &[gas], &config, &mut buffer)
+            .unwrap();
+        // Replay: never above the ceiling on arrival, and clean at the top.
+        let mut at = depth;
+        for stop in plan.stops.iter().copied().chain([Stop::default()]) {
+            let leg = Minutes::new((at.get() - stop.depth.get()) / ascent_rate);
+            model.record_transit(at, stop.depth, leg, gas).unwrap();
+            assert!(
+                model.ceiling().get() <= stop.depth.get() + 1e-6,
+                "arrived at {} above a ceiling of {}",
+                stop.depth,
+                model.ceiling()
+            );
+            model.record(stop.depth, stop.duration, gas).unwrap();
+            at = stop.depth;
+        }
+        assert!(!model.in_decompression());
+    }
+}

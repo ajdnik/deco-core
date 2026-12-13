@@ -92,6 +92,13 @@ The generator gives DecoTengu this crate's coefficient tables, since its own
 gives DecoTengu this crate's water model, initial nitrogen fraction and gas
 switch depths.
 
+DecoTengu checks its own schedules with a validator, and it rejects two of the
+profiles drawn: both ZH-L16A at GF 100/100, 75 and 76 m for five minutes on
+trimix, where its ascent passes 3 m with the ceiling still at 3.3 m. Those have
+no reference answer, so the generator redraws them and records them in the
+fixture. `decotengu_rejects_what_this_crate_plans_cleanly` plans both here and
+replays them without going above the ceiling.
+
 | | result |
 |---|---|
 | Tissue tensions after the bottom phase, all 1000 profiles | agree to 2.3e-13 bar |

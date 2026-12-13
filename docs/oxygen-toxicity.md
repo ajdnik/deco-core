@@ -50,6 +50,22 @@ Time spent at a given ppO2 is charged as a fraction of its limit, and the
 fractions add up. Thirty minutes at 1.4 bar is 20% of the clock. Between table
 entries the limit is interpolated linearly.
 
+### The limit for a day
+
+The same NOAA table has a second column: the most exposure in total across any
+24 hours. From 1.0 bar down it is the single-exposure limit; above that it is
+longer, because a diver who has used up one exposure may dive again after a
+break.
+
+| ppO2 (bar) | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 | 1.6 |
+|---|---|---|---|---|---|---|---|
+| Single (min) | 300 | 240 | 210 | 180 | 150 | 120 | 45 |
+| Daily (min) | 300 | 270 | 240 | 210 | 180 | 180 | 150 |
+
+`cns_daily_limit_minutes` returns it. The CNS clock is charged against the
+single-exposure limit and decays; nothing in the model counts time against the
+daily one. It is there to plan a day's diving against.
+
 ### Above 1.6 bar
 
 The table stops at 1.6 bar. Past that point tolerance falls off steeply and
@@ -91,8 +107,18 @@ OTU = t * ((ppO2 - 0.5) / 0.5) ^ 0.83
 
 with `t` in minutes. One minute at 1.0 bar is one unit.
 
-The REPEX limits allow roughly 850 units on a single day, dropping to about 700
-per day over two days and 300 per day across a ten day trip.
+The REPEX limits are on the total for an exposure of so many days, because a
+diver who has not been exposed recently tolerates more on the first days than
+on later ones:
+
+| Days | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | then |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Total OTU | 850 | 1400 | 1860 | 2100 | 2300 | 2520 | 2660 | 2800 | 2970 | 3100 | 300 a day |
+
+`repex_otu_limit(days)` returns them. They are Table 1 of R. W. Hamilton,
+"Tolerating oxygen exposure", *SPUMS Journal* 27(1), 1997, restating the Repex
+report (NOAA Technical Report 88-1A, 1988), and are empirical upper limits
+drawn from operational exposures.
 
 OTU is **not** decayed over a surface interval. It is a daily budget, and the
 REPEX limits already account for recovery between days. `DecoModel::reset_otu`

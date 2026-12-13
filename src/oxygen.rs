@@ -111,6 +111,143 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     Some(Minutes::new(previous.1))
 }
 
+/// NOAA limits on total exposure in any 24 hours: `(ppO2 in bar, minutes)`.
+///
+/// The second column of the same NOAA table as [`CNS_LIMITS`]. From 1.0 bar
+/// down the two columns are the same.
+const DAILY_LIMITS: [(f64, f64); 11] = [
+    (0.6, 720.0),
+    (0.7, 570.0),
+    (0.8, 450.0),
+    (0.9, 360.0),
+    (1.0, 300.0),
+    (1.1, 270.0),
+    (1.2, 240.0),
+    (1.3, 210.0),
+    (1.4, 180.0),
+    (1.5, 180.0),
+    (1.6, 150.0),
+];
+
+/// Maximum total exposure in any 24 hours at a given ppO2, interpolated
+/// between the NOAA table entries.
+///
+/// The NOAA oxygen table gives two limits for each partial pressure: the
+/// longest single exposure, which is [`cns_limit_minutes`] and what the CNS
+/// clock is charged against, and the most in total across a day's dives, which
+/// is this. Above 1.0 bar the day's limit is longer than the single one; a
+/// diver who has used up a single exposure may dive again after a break, up to
+/// the day's total.
+///
+/// | ppO2 (bar) | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 | 1.6 |
+/// |---|---|---|---|---|---|---|---|---|---|---|---|
+/// | Single (min) | 720 | 570 | 450 | 360 | 300 | 240 | 210 | 180 | 150 | 120 | 45 |
+/// | Daily (min) | 720 | 570 | 450 | 360 | 300 | 270 | 240 | 210 | 180 | 180 | 150 |
+///
+/// The table is Table 15-1 of the NOAA Diving Manual (1991), as reproduced in
+/// R. W. Hamilton, "Tolerating oxygen exposure", *SPUMS Journal* 27(1), 1997.
+///
+/// Returns `None` below 0.5 bar, where no limit applies. Above 1.6 bar the
+/// table runs out and this returns the 1.6 figure, which understates the risk
+/// just as [`cns_limit_minutes`] does there. The model does not track time
+/// against this limit; it is here to plan a day against.
+///
+/// ```
+/// use deco_core::{Bar, Minutes, cns_daily_limit_minutes, cns_limit_minutes};
+///
+/// let oxygen_at_six_metres = Bar::new(1.6);
+/// assert_eq!(cns_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(45.0)));
+/// assert_eq!(cns_daily_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(150.0)));
+/// assert_eq!(cns_daily_limit_minutes(Bar::new(0.4)), None);
+/// ```
+#[must_use]
+pub fn cns_daily_limit_minutes(ppo2: Bar) -> Option<Minutes> {
+    // The same lookup as `cns_limit_minutes`, on the other column. The two are
+    // written out separately on purpose. `cns_limit_minutes` is what the Kani
+    // harnesses prove, and its slowest one has been close to its time limit;
+    // routing both through a shared function over a table reference left that
+    // code no longer the code proved, and measured about a third slower.
+    let p = ppo2.get();
+    if !p.is_finite() || p < CNS_FLOOR {
+        return None;
+    }
+
+    let &first = DAILY_LIMITS.first()?;
+    if p <= first.0 {
+        return Some(Minutes::new(first.1));
+    }
+
+    let mut previous = first;
+    for &(limit_p, limit_min) in DAILY_LIMITS.iter().skip(1) {
+        if p <= limit_p {
+            // Entries are a tenth of a bar apart, so the span is never zero,
+            // and the loop only reaches here with previous.0 < p <= limit_p.
+            let t = (p - previous.0) / (limit_p - previous.0);
+            debug_assert!(
+                (0.0..=1.0).contains(&t),
+                "interpolation stays in the bracket"
+            );
+            return Some(Minutes::new(previous.1 + (limit_min - previous.1) * t));
+        }
+        previous = (limit_p, limit_min);
+    }
+
+    // Beyond the end of the table.
+    Some(Minutes::new(previous.1))
+}
+
+/// REPEX limits on whole-body oxygen exposure: the most oxygen tolerance
+/// units a mission of one to fifteen days should total.
+const REPEX_TOTAL_OTU: [f64; 15] = [
+    850.0, 1400.0, 1860.0, 2100.0, 2300.0, 2520.0, 2660.0, 2800.0, 2970.0, 3100.0, 3300.0, 3600.0,
+    3900.0, 4200.0, 4500.0,
+];
+
+/// What each day past the fifteenth adds to the REPEX limit.
+const REPEX_DAILY_OTU: f64 = 300.0;
+
+/// The REPEX limit on total oxygen tolerance units for an exposure lasting
+/// `days` days.
+///
+/// A diver who has not been exposed recently tolerates more on the first
+/// days than later ones, so the limit is on the total for the whole period,
+/// not on each day: 850 units for one day, 1400 for two, and 3100 for ten. It
+/// levels out at 300 units a day, which is what each day from the eleventh
+/// adds.
+///
+/// | Days | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+/// |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+/// | Total OTU | 850 | 1400 | 1860 | 2100 | 2300 | 2520 | 2660 | 2800 | 2970 | 3100 | 3300 | 3600 | 3900 | 4200 | 4500 |
+///
+/// The figures are Table 1 of R. W. Hamilton, "Tolerating oxygen exposure",
+/// *SPUMS Journal* 27(1), 1997, which restates the Repex report (Hamilton,
+/// Kenyon, Peterson, Butler and Beers, NOAA Technical Report 88-1A, 1988).
+/// They are empirical, from operational exposures, and Hamilton describes
+/// them as an upper limit. Past fifteen days this continues at 300 a day.
+///
+/// Returns `None` for zero days.
+///
+/// ```
+/// use deco_core::repex_otu_limit;
+///
+/// assert_eq!(repex_otu_limit(1), Some(850.0));
+/// assert_eq!(repex_otu_limit(10), Some(3100.0));
+/// assert_eq!(repex_otu_limit(20), Some(4500.0 + 5.0 * 300.0));
+/// assert_eq!(repex_otu_limit(0), None);
+/// ```
+#[must_use]
+pub fn repex_otu_limit(days: u32) -> Option<f64> {
+    let index = usize::try_from(days.checked_sub(1)?).ok()?;
+    if let Some(&total) = REPEX_TOTAL_OTU.get(index) {
+        return Some(total);
+    }
+    let last = REPEX_TOTAL_OTU.last().copied()?;
+    let beyond = index.saturating_sub(REPEX_TOTAL_OTU.len().saturating_sub(1));
+    debug_assert!(beyond > 0, "days inside the table returned above");
+    // Exact: day counts are far below the range where f64 loses integers.
+    Some(last + REPEX_DAILY_OTU * f64::from(u32::try_from(beyond).ok()?))
+}
+
 /// Shortest limit the CNS clock is run against, one second.
 ///
 /// The extrapolation past the table reaches it at about 2.4 bar. Beyond that
@@ -232,8 +369,8 @@ impl OxygenExposure {
 
     /// Accumulated oxygen tolerance units.
     ///
-    /// The REPEX limits allow roughly 850 on a single day, dropping to about
-    /// 700 per day over two days and 300 per day across a ten day trip.
+    /// The REPEX limits allow 850 on a single day, 1400 over two and 3100
+    /// over ten. See [`repex_otu_limit`].
     #[inline]
     #[must_use]
     pub const fn otu(&self) -> f64 {
