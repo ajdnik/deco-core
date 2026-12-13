@@ -1,12 +1,15 @@
 # Mathematical and binary64 specifications
 
 This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
-gradient factors, coefficient blending and oxygen clocks.
-It has **100 kernel-checked public theorems** (16 kinetics, nine error-accounting,
+gradient factors, coefficient blending, oxygen clocks, rebreather loops and the
+planner's stop search.
+It has **122 kernel-checked public theorems** (16 kinetics, nine error-accounting,
 11 binary64 contracts, six exp2-region accuracy theorems, seven polynomial
 approximation certificates, 13 table/certificate/composition theorems, three
 polynomial-evaluation rounding contracts, ten exp2 reduction/scaling and central
-Haldane theorems, 17 gradient/ceiling theorems, and eight oxygen-clock theorems). The specification does not claim that
+Haldane theorems, 17 gradient/ceiling theorems, eight oxygen-clock theorems, ten
+on the CNS limit past its table, six on rebreather loops, and six on the stop
+search). The specification does not claim that
 the Rust floating-point implementation equals the real-number model.
 
 ## Build and audit
@@ -99,6 +102,9 @@ composition. The formal Rust connection remains open (tested in `tests/exp2_mode
 coefficients, and the constant-GF ceiling inequality. Sliding-GF bisection and
 floating-point coefficient blending remain open.
 
+[LOOP.md](LOOP.md) specifies the inert gas a rebreather loop delivers and why a
+loop depth change integrates exactly. [HOLD_SEARCH.md](HOLD_SEARCH.md)
+specifies the arithmetic of the planner's stop search.
 [OXYGEN.md](OXYGEN.md) specifies accumulation, the pressure threshold, CNS
 recovery bounds, the 90-minute half-time and segment composition. Nonlinear libm
 accuracy and floating-point refinement of these clocks remain open.

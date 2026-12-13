@@ -457,8 +457,13 @@ The CNS table domain/range harness checks the actual lookup for every pressure
 bit pattern, including invalid values, interval interpolation, and both tails.
 It does not cover oxygen accumulation via `powf` or CNS recovery via `exp2`.
 The separate [oxygen-clock specification](lean/OXYGEN.md) proves eight real-number
-properties of accumulation and CNS recovery; it does not discharge those
-floating-point obligations.
+properties of accumulation and CNS recovery, and ten of the limit the CNS clock
+uses past the end of its table; it does not discharge those floating-point
+obligations. Two further specifications cover code that has no numerical proof
+here: [rebreather loops](lean/LOOP.md), six theorems on the inert pressure a
+loop delivers and why a loop depth change integrates in closed form, and the
+[stop search](lean/HOLD_SEARCH.md), six on the arithmetic that makes each step
+of the planner's search make progress.
 Proof completion is tracked by the checked suite output, not inclusion in this
 inventory alone.
 
