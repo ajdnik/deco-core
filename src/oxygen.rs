@@ -111,6 +111,58 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     Some(Minutes::new(previous.1))
 }
 
+/// REPEX limits on whole-body oxygen exposure: the most oxygen tolerance
+/// units a mission of one to fifteen days should total.
+const REPEX_TOTAL_OTU: [f64; 15] = [
+    850.0, 1400.0, 1860.0, 2100.0, 2300.0, 2520.0, 2660.0, 2800.0, 2970.0, 3100.0, 3300.0, 3600.0,
+    3900.0, 4200.0, 4500.0,
+];
+
+/// What each day past the fifteenth adds to the REPEX limit.
+const REPEX_DAILY_OTU: f64 = 300.0;
+
+/// The REPEX limit on total oxygen tolerance units for an exposure lasting
+/// `days` days.
+///
+/// A diver who has not been exposed recently tolerates more on the first
+/// days than later ones, so the limit is on the total for the whole period,
+/// not on each day: 850 units for one day, 1400 for two, and 3100 for ten. It
+/// levels out at 300 units a day, which is what each day from the eleventh
+/// adds.
+///
+/// | Days | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 |
+/// |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+/// | Total OTU | 850 | 1400 | 1860 | 2100 | 2300 | 2520 | 2660 | 2800 | 2970 | 3100 | 3300 | 3600 | 3900 | 4200 | 4500 |
+///
+/// The figures are Table 1 of R. W. Hamilton, "Tolerating oxygen exposure",
+/// *SPUMS Journal* 27(1), 1997, which restates the Repex report (Hamilton,
+/// Kenyon, Peterson, Butler and Beers, NOAA Technical Report 88-1A, 1988).
+/// They are empirical, from operational exposures, and Hamilton describes
+/// them as an upper limit. Past fifteen days this continues at 300 a day.
+///
+/// Returns `None` for zero days.
+///
+/// ```
+/// use deco_core::repex_otu_limit;
+///
+/// assert_eq!(repex_otu_limit(1), Some(850.0));
+/// assert_eq!(repex_otu_limit(10), Some(3100.0));
+/// assert_eq!(repex_otu_limit(20), Some(4500.0 + 5.0 * 300.0));
+/// assert_eq!(repex_otu_limit(0), None);
+/// ```
+#[must_use]
+pub fn repex_otu_limit(days: u32) -> Option<f64> {
+    let index = usize::try_from(days.checked_sub(1)?).ok()?;
+    if let Some(&total) = REPEX_TOTAL_OTU.get(index) {
+        return Some(total);
+    }
+    let last = REPEX_TOTAL_OTU.last().copied()?;
+    let beyond = index.saturating_sub(REPEX_TOTAL_OTU.len().saturating_sub(1));
+    debug_assert!(beyond > 0, "days inside the table returned above");
+    // Exact: day counts are far below the range where f64 loses integers.
+    Some(last + REPEX_DAILY_OTU * f64::from(u32::try_from(beyond).ok()?))
+}
+
 /// Shortest limit the CNS clock is run against, one second.
 ///
 /// The extrapolation past the table reaches it at about 2.4 bar. Beyond that
@@ -232,8 +284,8 @@ impl OxygenExposure {
 
     /// Accumulated oxygen tolerance units.
     ///
-    /// The REPEX limits allow roughly 850 on a single day, dropping to about
-    /// 700 per day over two days and 300 per day across a ten day trip.
+    /// The REPEX limits allow 850 on a single day, 1400 over two and 3100
+    /// over ten. See [`repex_otu_limit`].
     #[inline]
     #[must_use]
     pub const fn otu(&self) -> f64 {

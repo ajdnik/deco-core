@@ -91,8 +91,18 @@ OTU = t * ((ppO2 - 0.5) / 0.5) ^ 0.83
 
 with `t` in minutes. One minute at 1.0 bar is one unit.
 
-The REPEX limits allow roughly 850 units on a single day, dropping to about 700
-per day over two days and 300 per day across a ten day trip.
+The REPEX limits are on the total for an exposure of so many days, because a
+diver who has not been exposed recently tolerates more on the first days than
+on later ones:
+
+| Days | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | then |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| Total OTU | 850 | 1400 | 1860 | 2100 | 2300 | 2520 | 2660 | 2800 | 2970 | 3100 | 300 a day |
+
+`repex_otu_limit(days)` returns them. They are Table 1 of R. W. Hamilton,
+"Tolerating oxygen exposure", *SPUMS Journal* 27(1), 1997, restating the Repex
+report (NOAA Technical Report 88-1A, 1988), and are empirical upper limits
+drawn from operational exposures.
 
 OTU is **not** decayed over a surface interval. It is a daily budget, and the
 REPEX limits already account for recovery between days. `DecoModel::reset_otu`

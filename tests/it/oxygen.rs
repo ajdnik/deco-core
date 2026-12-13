@@ -199,3 +199,37 @@ fn otu_can_be_started_again_for_a_new_day() {
     exposure.reset_otu();
     assert_eq!((exposure.otu(), exposure.cns_percent()), (0.0, cns));
 }
+
+#[test]
+fn repex_limits_are_hamiltons_table() {
+    // Hamilton, SPUMS Journal 27(1) 1997, Table 1: total OTU by days.
+    let table = [
+        850.0, 1400.0, 1860.0, 2100.0, 2300.0, 2520.0, 2660.0, 2800.0, 2970.0, 3100.0, 3300.0,
+        3600.0, 3900.0, 4200.0, 4500.0,
+    ];
+    // The same table's daily increases, which the totals must add up from.
+    let increases = [
+        850.0, 550.0, 460.0, 240.0, 200.0, 220.0, 140.0, 140.0, 170.0, 130.0, 200.0, 300.0, 300.0,
+        300.0, 300.0,
+    ];
+    let mut running = 0.0;
+    for (day, (total, increase)) in (1u32..).zip(table.iter().zip(increases)) {
+        running += increase;
+        assert_eq!(repex_otu_limit(day), Some(*total), "day {day}");
+        assert_eq!(running, *total, "day {day} adds up");
+    }
+    // Past the table: 300 a day, the level it settles at.
+    assert_eq!(repex_otu_limit(16), Some(4800.0));
+    assert_eq!(repex_otu_limit(30), Some(4500.0 + 15.0 * 300.0));
+    assert_eq!(repex_otu_limit(0), None);
+    assert!(repex_otu_limit(u32::MAX).is_some_and(f64::is_finite));
+    // More days never allow less in total, nor more per day.
+    for day in 1..40 {
+        let (now, next) = (
+            repex_otu_limit(day).unwrap(),
+            repex_otu_limit(day + 1).unwrap(),
+        );
+        assert!(next > now);
+        assert!(next / f64::from(day + 1) <= now / f64::from(day));
+    }
+}

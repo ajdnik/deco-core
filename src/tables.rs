@@ -12,7 +12,9 @@
 //! - [`Variant::C`] tightens `a` across compartments 5 through 15 and is the
 //!   set Bühlmann intended for real-time dive computers.
 //!
-//! Helium has a single table, shared by both variants.
+//! Helium has one table for each, differing only in the fastest compartment,
+//! which goes with the nitrogen one: 1.51 minutes beside nitrogen's 4.0 in
+//! the A set, and 1.88 beside 5.0 in the C set.
 //!
 //! ```
 //! use deco_core::Variant;
@@ -22,7 +24,9 @@
 //! assert_eq!(COMPARTMENTS, 16);
 //! assert_eq!(n2.half_times[0], 5.0);
 //! assert_eq!(n2.b[3], 0.7825); // compartment 4, as published
-//! assert_eq!(Variant::A.helium(), Variant::C.helium());
+//! assert_eq!(Variant::C.helium().half_times[0], 1.88);
+//! assert_eq!(Variant::A.helium().half_times[0], 1.51);
+//! assert_eq!(Variant::A.helium().a[1..], Variant::C.helium().a[1..]);
 //! ```
 //!
 //! # ZH-L16B is not included
@@ -83,12 +87,15 @@ impl Variant {
         }
     }
 
-    /// Helium coefficients. Bühlmann published one helium table, shared by all
-    /// nitrogen variants.
+    /// Helium coefficients for this variant. The two sets differ only in the
+    /// fastest compartment.
     #[inline]
     #[must_use]
     pub fn helium(self) -> &'static GasTable {
-        &ZH_L16_HE
+        match self {
+            Variant::A => &ZH_L16A_HE,
+            Variant::C => &ZH_L16_HE,
+        }
     }
 }
 
@@ -130,7 +137,32 @@ pub static ZH_L16C_N2: GasTable = GasTable {
     ],
 };
 
-/// Helium coefficients, shared across variants.
+/// Helium coefficients for ZH-L16A.
+///
+/// As [`ZH_L16_HE`] but for the fastest compartment. Bühlmann's compartment 1
+/// pairs a 4.0 minute nitrogen half-time with 1.51 minutes for helium; the
+/// later compartment 1b, which the B and C sets use in its place, pairs 5.0
+/// with 1.88. [`ZH_L16A_N2`] is compartment 1, so its helium is too.
+///
+/// The row is as Erik Baker tabulates it in "Understanding M-values" (1998):
+/// 1.51 minutes, a surfacing M-value of 41.0 msw (134.5 fsw) and a slope of
+/// 2.3557, which are `a = 1.7424` and `b = 0.4245`.
+pub static ZH_L16A_HE: GasTable = GasTable {
+    half_times: [
+        1.51, 3.02, 4.72, 6.99, 10.21, 14.48, 20.53, 29.11, 41.20, 55.19, 70.69, 90.34, 115.29,
+        147.42, 188.24, 240.03,
+    ],
+    a: [
+        1.7424, 1.3830, 1.1919, 1.0458, 0.9220, 0.8205, 0.7305, 0.6502, 0.5950, 0.5545, 0.5333,
+        0.5189, 0.5181, 0.5176, 0.5172, 0.5119,
+    ],
+    b: [
+        0.4245, 0.5747, 0.6527, 0.7223, 0.7582, 0.7957, 0.8279, 0.8553, 0.8757, 0.8903, 0.8997,
+        0.9073, 0.9122, 0.9171, 0.9217, 0.9267,
+    ],
+};
+
+/// Helium coefficients for ZH-L16C: compartment 1b and compartments 2 to 16.
 ///
 /// Unlike the nitrogen A set these are not reproducible from the closed form.
 /// The `a` column tracks `2 * h^(-1/3)` down to compartment 8 and is

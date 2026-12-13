@@ -77,3 +77,12 @@ longer stops. A snapshot taken before any stop is owed now has
 - **Travel legs** charge oxygen in slices rather than at the leg's mean
   pressure. The difference is small except on deep legs on a rich gas.
 - `DecoModel::reset_otu` starts the OTU count again for a new day.
+
+### ZH-L16A helium
+
+`Variant::A` now pairs its 4.0 minute nitrogen compartment with the helium
+compartment that belongs to it: 1.51 minutes, `a` 1.7424, `b` 0.4245. It used
+to borrow the 1.88 minute row of compartment 1b, which is what `Variant::C`
+uses and still does. Helium loading in the fastest compartment changes for
+`Variant::A`; nothing changes for `Variant::C`. `Variant::A.helium()` and
+`Variant::C.helium()` are no longer the same table.
