@@ -46,8 +46,8 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
-All 62 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 166 satisfied reachability covers. The audited
+All 68 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 181 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the `math::lerp` function contract (`-Z function-contracts`) reused by the
 composed GF and blend harnesses.
@@ -199,6 +199,39 @@ The search is written as a small state machine the planner loop drives, with
 the budget spent in the loop itself. That shape is deliberate: a search that
 returned its answer through a `Result` made every later value symbolic and the
 whole-planner harnesses went from seconds to timeouts.
+
+### The step planner and its lookups
+
+`AscentPlanner::step` drives the same helpers as `plan_ascent`, a piece at a
+time. Three harnesses run it under the same abstraction as the whole-planner
+harnesses, with concrete inputs:
+
+- `stepper_last_stop_travels_holds_and_surfaces`: in the 6 m last-stop
+  scenario the first step arrives and finds the ceiling pending, the second
+  settles a one-minute stop on air, and the third surfaces with the exact
+  totals. The input model is preserved. Stepping a finished planner again is
+  left to the integration tests; doing it here sends the harness from seconds
+  to a timeout.
+- `stepper_failed_transit_changes_nothing` and
+  `stepper_failed_hold_changes_nothing`: a step whose update fails, with a
+  stub free to replace every field of the planner's private probe, returns the
+  calculation error and leaves the planner equal to what it was.
+
+These do not show the step planner agrees with `plan_ascent`. That is checked
+by execution: an integration test over generated dives, and the `planner` fuzz
+target on every input.
+
+`zone_lookups_return_a_configured_value` covers the ascent rate and loop
+setpoint lookups for every finite nonnegative depth on one fixed configuration:
+the result is always one of the configured values, each over exactly its own
+range of depths.
+
+Two small oxygen harnesses sit with the CNS table ones:
+`oxygen_slices_are_bounded` shows a depth change is charged to the oxygen
+clocks in 1 to 64 slices for any two finite oxygen pressures, and
+`loop_drive_has_three_regimes` shows how a 1.3 bar loop on air loads the
+tissues at any finite pressure: oxygen, plain diluent, or an oxygen-free mix at
+ambient less the setpoint, each in its own band.
 
 ## Numerical implementation proofs
 

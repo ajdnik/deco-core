@@ -9,7 +9,7 @@ library's Rust 1.85 build and published package.
 | Target | Inputs and assertions |
 |---|---|
 | `validation` | Raw IEEE-754 bit patterns for constructors and updates; domain checks, finite successful state, and unchanged state after errors. |
-| `dive_sequence` | Up to 32 holds, transits, surface intervals, gas changes, gradient-factor changes, restarts and NDL queries; finite state, atomic failures and identical continuation after restoration. |
+| `dive_sequence` | Up to 32 holds, transits, surface intervals, gas changes, gradient-factor changes, restarts and NDL queries, by depth and by pressure, on open circuit and on a rebreather loop, with intervals on any gas or at another pressure, moves between sites, OTU resets and supersaturation readouts; finite state, atomic failures and identical continuation after restoration. |
 | `planner` | Loaded models, gas lists, ordinary and extreme settings, and output capacities from 0 to 32; finite summaries, stop/time consistency, selected gases, output bounds and unchanged live state. Iteration budgets are capped at 1024. |
 | `persistence` | Arbitrary JSON, valid serialized models, corrupted JSON and modified snapshot metadata; checked deserialization, exact round-trips and identical continuation. |
 

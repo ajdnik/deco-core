@@ -13,14 +13,20 @@ fuzz_target!(|data: &[u8]| {
         if input.is_empty() {
             break;
         }
-        let operation = input.byte() % 7;
+        // Operations 0 to 6 keep their numbers, so the older seeds mean what
+        // they did.
+        let operation = input.byte() % 16;
         let next_depth = input.depth();
         let duration = input.duration();
         let gas = input.gas();
         let raw_depth = if operation == 5 { input.float() } else { 0.0 };
         let raw_duration = if operation == 5 { input.float() } else { 0.0 };
         let before = model;
+        // A loop on the chosen gas as diluent, and pressures for the depths.
+        let ccr = Rebreather::new(Bar::new(1.3), gas).unwrap();
         let apply = |model: &mut DecoModel| -> Result<(), Error> {
+            let env = *model.environment();
+            let (here, there) = (env.ambient_at(depth), env.ambient_at(next_depth));
             match operation {
                 0 => model.record(next_depth, duration, gas),
                 1 => model.record_transit(depth, next_depth, duration, gas),
@@ -37,6 +43,34 @@ fuzz_target!(|data: &[u8]| {
                     Ok(())
                 }
                 5 => model.record(Meters::new(raw_depth), Minutes::new(raw_duration), gas),
+                7 => model.record_pressure(there, duration, gas),
+                8 => model.record_transit_pressure(here, there, duration, gas),
+                9 => model.record_loop(next_depth, duration, &ccr),
+                10 => model.record_loop_transit(depth, next_depth, duration, &ccr),
+                11 => model.surface_interval_on(duration, gas),
+                // Out of the water somewhere between 0.5 and 1.1 bar.
+                12 => {
+                    let ambient = Bar::new(0.5 + next_depth.get() / 200.0);
+                    model.surface_interval_at(ambient, duration, gas)
+                }
+                // Another site: a surface pressure from 0.6 to 1.2 bar.
+                13 => {
+                    let surface = Bar::new(0.6 + next_depth.get() / 200.0);
+                    model.set_environment(Environment::new(surface, 10.2)?)
+                }
+                14 => {
+                    model.reset_otu();
+                    assert_eq!(model.oxygen().otu(), 0.0);
+                    Ok(())
+                }
+                15 => {
+                    // Readouts must never change the live model.
+                    let now = model.supersaturation(there);
+                    let surfaced = model.surface_supersaturation();
+                    assert!(now.is_finite() && now >= 0.0);
+                    assert!(surfaced.is_finite() && surfaced >= 0.0);
+                    Ok(())
+                }
                 _ => {
                     // NDL probes must never change the live model.
                     match model.no_decompression_limit(next_depth, gas)? {
@@ -53,13 +87,13 @@ fuzz_target!(|data: &[u8]| {
         let result = apply(&mut model);
         assert_eq!(result, apply(&mut restored));
         assert_eq!(model, restored);
-        if result.is_err() || operation == 6 {
+        if result.is_err() || operation == 6 || operation == 15 {
             assert_eq!(model, before);
         }
         if result.is_ok() {
             match operation {
-                0 | 1 => depth = next_depth,
-                2 => depth = Meters::ZERO,
+                0 | 1 | 7..=10 => depth = next_depth,
+                2 | 11 | 12 => depth = Meters::ZERO,
                 _ => {}
             }
         }

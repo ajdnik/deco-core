@@ -83,3 +83,75 @@ cns_segment_monotone!(cns_limit_monotone_segment_6, 6);
 cns_segment_monotone!(cns_limit_monotone_segment_7, 7);
 cns_segment_monotone!(cns_limit_monotone_segment_8, 8);
 cns_segment_monotone!(cns_limit_monotone_segment_9, 9);
+
+/// A depth change is charged to the oxygen clocks in a bounded number of
+/// slices, whatever the two oxygen pressures are.
+#[kani::proof]
+fn oxygen_slices_are_bounded() {
+    let from = float();
+    let to = float();
+    // Oxygen pressures are a fraction of a validated ambient pressure.
+    kani::assume(from.is_finite() && to.is_finite());
+    let slices = crate::model::oxygen_slices(Bar::new(from), Bar::new(to));
+    assert!((1..=64).contains(&slices));
+    if from == to {
+        assert_eq!(slices, 1);
+    }
+    kani::cover!(slices == 1, "one slice");
+    kani::cover!(slices == 64, "the cap");
+    kani::cover!(slices > 1 && slices < 64, "in between");
+    kani::cover!(from == f64::MAX && to == f64::MIN, "the widest range");
+}
+
+/// How a loop loads the tissues at any pressure: the open-circuit equivalent
+/// is pure oxygen, the plain diluent, or the diluent's inert gas breathed at
+/// the ambient pressure less the setpoint, and each only in its own band.
+#[kani::proof]
+fn loop_drive_has_three_regimes() {
+    use crate::{Gas, Rebreather};
+    let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR).unwrap();
+    let ambient = float();
+    kani::assume(ambient.is_finite());
+    let (shift, gas) = ccr.drive_at(ambient);
+    let oxygen_only = 1.3 + Bar::WATER_VAPOUR.get();
+    let diluent_only = 1.3 / 0.21 + Bar::WATER_VAPOUR.get();
+    if ambient <= oxygen_only {
+        assert!(shift == 0.0 && gas == Gas::OXYGEN);
+    } else if ambient >= diluent_only {
+        assert!(shift == 0.0 && gas == Gas::AIR);
+    } else {
+        // Inside the band the setpoint is held and no oxygen is inspired
+        // beyond it: an oxygen-free mix at the pressure left over.
+        assert!(shift == 1.3 && gas.o2() == 0.0 && gas.he() == 0.0);
+        assert!(ambient - shift > Bar::WATER_VAPOUR.get());
+    }
+    kani::cover!(ambient <= oxygen_only, "oxygen");
+    kani::cover!(ambient >= diluent_only, "diluent");
+    kani::cover!(shift == 1.3, "setpoint held");
+}
+
+/// The limit the CNS clock runs against is positive and no longer than the
+/// table's longest, at any pressure that has one.
+///
+/// Past the table the limit goes through `libm::pow` on a symbolic exponent,
+/// and this exceeds the 15-minute harness timeout. Opt in with
+/// RUSTFLAGS="--cfg kani_expensive". The integration tests check the same
+/// bounds over a sweep of pressures.
+#[cfg(kani_expensive)]
+#[kani::proof]
+#[kani::unwind(12)]
+fn cns_clock_limit_is_positive_and_bounded() {
+    let pressure = float();
+    let limit = crate::oxygen::cns_clock_limit_minutes(Bar::new(pressure));
+    assert_eq!(limit.is_some(), pressure.is_finite() && pressure >= 0.5);
+    if let Some(limit) = limit {
+        let minutes = limit.get();
+        assert!(minutes >= 1.0 / 60.0 && minutes <= 720.0);
+        if pressure <= 1.6 {
+            assert!(minutes >= 45.0);
+        }
+    }
+    kani::cover!(pressure > 1.6 && pressure < 2.0, "past the table");
+    kani::cover!(pressure == f64::MAX, "far past the table");
+    kani::cover!(pressure == 1.6, "the last node");
+}
