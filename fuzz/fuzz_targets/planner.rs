@@ -44,6 +44,11 @@ fuzz_target!(|data: &[u8]| {
     config = config
         .with_gas_switch_minutes(u32::from(input.byte() % 8))
         .with_require_below_ceiling(!input.byte().is_multiple_of(2));
+    // Oxygen breaks: a zero byte asks for none.
+    if !input.byte().is_multiple_of(3) {
+        config =
+            config.with_oxygen_breaks(u32::from(input.byte() % 30), u32::from(input.byte() % 30));
+    }
     // Ascent rate zones: a zero byte asks for none. Four is one too many.
     let mut zones = Vec::new();
     for _ in 0..input.byte() % 5 {
@@ -98,6 +103,13 @@ fuzz_target!(|data: &[u8]| {
             ));
             let ambient = model.environment().ambient_at(stop.depth);
             assert!(stop.gas.ppo2(ambient).get() + 1e-9 >= config.min_ppo2().get());
+            // Breaks are part of the stop, on a leaner gas from the list.
+            assert!(stop.break_minutes.get() >= 0.0 && stop.break_minutes < stop.duration);
+            assert_eq!(stop.break_gas.is_some(), stop.break_minutes.get() > 0.0);
+            if let Some(break_gas) = stop.break_gas {
+                assert!(config.oxygen_breaks().is_some());
+                assert!(gases.contains(&break_gas) && break_gas.o2() < stop.gas.o2());
+            }
             previous = stop.depth;
             minutes += stop.duration.get();
         }

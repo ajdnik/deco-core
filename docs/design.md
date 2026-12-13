@@ -69,7 +69,9 @@ No call can run unboundedly:
   be deeper than the arrival depth, and its end is chosen from a pass over the
   gas list for each gas in it.
 - The planner spends one unit of an iteration budget per travel leg and per
-  stop-length trial, each a bounded amount of work.
+  stop-length trial, each a bounded amount of work. With oxygen breaks a
+  trial of `m` minutes is recorded in at most `m` periods, since a period is
+  at least a minute, and `m` is capped by `max_stop_minutes`.
   A stop's length is found by doubling and then halving a whole-minute
   bracket, at most 32 trials per stop. The budget defaults to 10 000 and
   cannot exceed `MAX_PLAN_ITERATIONS` (100 000). A single stop is capped at
