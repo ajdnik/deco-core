@@ -125,6 +125,30 @@ fn zh_l16_helium_m_values_match_baker() {
     }
 }
 
+/// The same tables' row for compartment 1, the 1.51 minute helium
+/// compartment that goes with the 4.0 minute nitrogen one: 41.0 msw,
+/// 134.5 fsw, slope 2.3557. Variant A carries it; from compartment 2 down the
+/// two helium tables are the same.
+#[test]
+fn zh_l16a_helium_compartment_one_matches_baker() {
+    let table = Variant::A.helium();
+    assert_eq!(table.half_times[0], 1.51);
+    let (a, b) = (table.a[0], table.b[0]);
+    assert_eq!(m0_msw(a, b), 41.0);
+    assert_eq!(m0_fsw(a, b), 134.5);
+    assert_eq!(slope(b), 2.3557);
+
+    let shared = Variant::C.helium();
+    assert_eq!(shared.half_times[0], 1.88);
+    for i in 1..COMPARTMENTS {
+        assert_eq!(table.half_times[i], shared.half_times[i]);
+        assert_eq!((table.a[i], table.b[i]), (shared.a[i], shared.b[i]));
+    }
+    // The nitrogen side of the same pairing.
+    assert_eq!(Variant::A.nitrogen().half_times[0], 4.0);
+    assert_eq!(Variant::C.nitrogen().half_times[0], 5.0);
+}
+
 /// ZH-L16A surfacing M-values match Baker everywhere except compartment 4.
 ///
 /// This crate's A set is the closed-form regression, which puts compartment
@@ -168,9 +192,8 @@ fn water_vapour_matches_baker() {
 /// 15/45, starting saturated with air at sea level. Baker works compartment 1:
 /// the nitrogen tension starts at 24.46 fsw and arrives at 28.36 fsw.
 ///
-/// His helium figure (27.03 fsw) is for the 1.51 minute compartment 1, which
-/// ZH-L16 later replaced with 1.88 minutes as compartment 1b; this crate ships
-/// only 1b, so there is nothing to compare it with.
+/// His helium figure, 27.03 fsw, is for the 1.51 minute compartment 1, which
+/// Variant A carries.
 #[test]
 fn schreiner_descent_matches_baker() {
     // Sea level at one atmosphere, depth measured in pressure.
@@ -188,6 +211,13 @@ fn schreiner_descent_matches_baker() {
         .unwrap();
     let arrived = model.tissues().nitrogen()[0] / BAR_PER_FSW;
     close(arrived, 28.36, 0.005);
+
+    assert_eq!(Variant::A.helium().half_times[0], 1.51);
+    // 27.035 here against his printed 27.03: within a hundredth of a foot of
+    // sea water, though not within half of one. The 1.88 minute compartment
+    // would arrive at about 23 fsw.
+    let helium = model.tissues().helium()[0] / BAR_PER_FSW;
+    close(helium, 27.03, 0.01);
 }
 
 /// The 13/50 trimix dive Baker uses to illustrate gradient factors in

@@ -108,7 +108,7 @@ python3 verification/check_rounding_contracts.py
 The deterministic checker uses Python binary64 operations and exact rational
 references for every intermediate result. It checks 9,488 interpolation cases
 (including signed zeros, subnormals, extreme endpoint differences, and values
-next to the branch boundary), plus 6,384 division cases using all published
+next to the branch boundary), plus 8,512 division cases using all published
 half-times. The division check uses the standard round-to-nearest budget
 `2^-53 * |exact quotient| + 2^-1075`, now proved under the nearest-rounding
 contract in `Binary64.lean`.

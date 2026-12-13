@@ -70,7 +70,8 @@ def main():
     source = (Path(__file__).resolve().parents[1] / "src/tables.rs").read_text()
     arrays = re.findall(r"half_times:\s*\[\s*([0-9][0-9.,\s]*)\]", source)
     half_times = [float(value) for array in arrays for value in array.split(",") if value.strip()]
-    assert len(half_times) == 48, "Expected the three published 16-compartment tables"
+    # Nitrogen for ZH-L16A and ZH-L16C, and helium for each.
+    assert len(half_times) == 64, "Expected the four published 16-compartment tables"
     durations = [0.0, from_bits(1), from_bits(0x0010000000000000), 1.0, from_bits(0x7FEFFFFFFFFFFFFF)]
     durations += [from_bits(rng.randrange(0x7FF0000000000000)) for _ in range(128)]
     division_count = 0
