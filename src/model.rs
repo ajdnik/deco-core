@@ -6,7 +6,7 @@ use crate::error::Field;
 use crate::gas::Gas;
 use crate::gradient::GradientFactors;
 use crate::math;
-use crate::oxygen::{CNS_FLOOR, OxygenExposure};
+use crate::oxygen::OxygenExposure;
 use crate::tables::{COMPARTMENTS, Variant};
 use crate::tissue::Tissues;
 use crate::units::{Bar, Meters, Minutes};
@@ -42,8 +42,38 @@ pub(crate) enum Breath {
     Loop(Rebreather),
 }
 
-/// Slices a piece of a loop depth change is cut into for the oxygen clocks.
-const LOOP_OXYGEN_SLICES: u32 = 8;
+/// Most slices a depth change is cut into for the oxygen clocks.
+const MAX_OXYGEN_SLICES: u32 = 64;
+
+/// Oxygen pressure range one slice of a depth change may cover, in bar.
+const OXYGEN_SLICE_BAR: f64 = 0.05;
+
+/// How many slices to charge a depth change in, from the oxygen pressure at
+/// its two ends.
+///
+/// The CNS limit falls so fast near the top of its table, and faster past it,
+/// that charging a leg at its mean pressure understates it. One slice per
+/// 0.05 bar keeps a leg from 0.5 to 2 bar within a few percent of the same
+/// leg taken in thousands of steps. A leg at one oxygen pressure, which is
+/// most of a rebreather dive, is a single slice.
+fn oxygen_slices(from: Bar, to: Bar) -> u32 {
+    let range = math::abs(to.get() - from.get());
+    let wanted = math::ceil(range / OXYGEN_SLICE_BAR);
+    let mut slices = 1;
+    // NaN compares false and leaves a single slice.
+    if wanted > 1.0 {
+        slices = MAX_OXYGEN_SLICES;
+    }
+    if wanted < f64::from(MAX_OXYGEN_SLICES) && wanted > 1.0 {
+        // In range, so the conversion is exact.
+        slices = wanted as u32;
+    }
+    debug_assert!(
+        (1..=MAX_OXYGEN_SLICES).contains(&slices),
+        "a leg is charged in a bounded number of slices"
+    );
+    slices
+}
 
 /// Outcome of a bounded no-decompression search.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -346,6 +376,16 @@ impl DecoModel {
         self.gradient_factors = gf;
     }
 
+    /// Start the OTU count again from zero, for a new day of diving.
+    ///
+    /// OTU is a daily budget and nothing else resets it: a surface interval
+    /// leaves it alone. Note the day's total first if a multi-day limit is
+    /// being tracked. The CNS clock and the tissues are not touched.
+    #[inline]
+    pub fn reset_otu(&mut self) {
+        self.oxygen.reset_otu();
+    }
+
     /// Forget the deep gradient reference.
     ///
     /// Call this between dives. The reference is the deepest stop of *this*
@@ -475,8 +515,7 @@ impl DecoModel {
     fn hold_unchecked(&mut self, ambient: Bar, duration: Minutes, gas: Gas) {
         self.tissues
             .constant_depth_unchecked(ambient, gas, duration, self.variant);
-        self.oxygen
-            .accumulate_unchecked(gas.ppo2(ambient), duration);
+        self.oxygen.expose_unchecked(gas.ppo2(ambient), duration);
         self.refresh_gradient_reference();
     }
 
@@ -572,9 +611,14 @@ impl DecoModel {
     fn ramp_unchecked(&mut self, from: Bar, to: Bar, duration: Minutes, gas: Gas) {
         self.tissues
             .transit_unchecked(from, to, gas, duration, self.variant);
-        // Charge oxygen at the mean pressure across the leg.
-        let mean = Bar::new(from.get() / 2.0 + to.get() / 2.0);
-        self.oxygen.accumulate_unchecked(gas.ppo2(mean), duration);
+        // Charge oxygen in slices, each at the pressure in its middle.
+        let slices = oxygen_slices(gas.ppo2(from), gas.ppo2(to));
+        let slice = Minutes::new(duration.get() / f64::from(slices));
+        for i in 0..slices {
+            let along = (f64::from(i) + 0.5) / f64::from(slices);
+            let ambient = Bar::new(from.get() + (to.get() - from.get()) * along);
+            self.oxygen.expose_unchecked(gas.ppo2(ambient), slice);
+        }
         self.refresh_gradient_reference();
     }
 
@@ -604,8 +648,9 @@ impl DecoModel {
     }
 
     pub(crate) fn surface_interval_unchecked(&mut self, duration: Minutes) {
+        // Air at the surface is under the threshold, so the hold recovers
+        // the CNS clock.
         self.record_unchecked(Meters::ZERO, duration, Gas::AIR);
-        self.oxygen.decay_cns_unchecked(duration);
         self.reset_gradient_reference();
     }
 
@@ -670,10 +715,6 @@ impl DecoModel {
         debug_assert!(duration.get() > 0.0, "zero-length intervals returned early");
         let mut next = *self;
         next.hold_unchecked(ambient, duration, gas);
-        // The clock recovers only while it is not being charged.
-        if gas.ppo2(ambient).get() <= CNS_FLOOR {
-            next.oxygen.decay_cns_unchecked(duration);
-        }
         next.reset_gradient_reference();
         next.validate()?;
         *self = next;
@@ -819,7 +860,7 @@ impl DecoModel {
         self.tissues
             .constant_depth_unchecked(driving, gas, duration, self.variant);
         self.oxygen
-            .accumulate_unchecked(ccr.loop_ppo2(ambient), duration);
+            .expose_unchecked(ccr.loop_ppo2(ambient), duration);
     }
 
     /// Load the tissues and oxygen clocks for a depth change on the loop.
@@ -871,15 +912,13 @@ impl DecoModel {
             minutes,
             self.variant,
         );
-        // The CNS clock is far from linear in oxygen pressure near its upper
-        // limit, and a leg can cover a lot of it, so charge the leg in slices
-        // at the pressure in the middle of each.
-        let slice = Minutes::new(minutes.get() / f64::from(LOOP_OXYGEN_SLICES));
-        for i in 0..LOOP_OXYGEN_SLICES {
-            let along = (f64::from(i) + 0.5) / f64::from(LOOP_OXYGEN_SLICES);
+        // Oxygen is charged in slices, as on an open-circuit leg.
+        let slices = oxygen_slices(ccr.loop_ppo2(Bar::new(from)), ccr.loop_ppo2(Bar::new(to)));
+        let slice = Minutes::new(minutes.get() / f64::from(slices));
+        for i in 0..slices {
+            let along = (f64::from(i) + 0.5) / f64::from(slices);
             let ambient = Bar::new(from + (to - from) * along);
-            self.oxygen
-                .accumulate_unchecked(ccr.loop_ppo2(ambient), slice);
+            self.oxygen.expose_unchecked(ccr.loop_ppo2(ambient), slice);
         }
     }
 

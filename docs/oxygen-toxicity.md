@@ -50,15 +50,36 @@ Time spent at a given ppO2 is charged as a fraction of its limit, and the
 fractions add up. Thirty minutes at 1.4 bar is 20% of the clock. Between table
 entries the limit is interpolated linearly.
 
-Above 1.6 bar the table runs out and the 1.6 figure is used. This understates
-the risk: past that point tolerance falls off steeply and unpredictably, and no
-published table is willing to name a number.
+### Above 1.6 bar
+
+The table stops at 1.6 bar. Past that point tolerance falls off steeply and
+unpredictably, and no published table names a number. Running the clock at the
+1.6 bar rate for any higher pressure would understate the exposure badly, so
+the clock continues the table's last segment, 120 minutes at 1.5 bar and 45 at
+1.6, as a straight line in the logarithm of the limit. Each further 0.1 bar
+cuts the limit to 45/120 of what it was:
+
+| ppO2 (bar) | 1.6 | 1.7 | 1.8 | 1.9 | 2.0 |
+|---|---|---|---|---|---|
+| Limit (min) | 45 | 16.9 | 6.3 | 2.4 | 0.9 |
+
+This is an extrapolation, not data, and nobody should plan to be there. Its
+purpose is that a clock which has been there says so. Subsurface extends the
+table the same way. The limit is never taken below one second, so the clock
+stays finite at any pressure.
+
+`cns_limit_minutes` is the table alone and returns 45 minutes above 1.6 bar.
+`cns_clock_limit_minutes` is what the clock runs against.
 
 ### Recovery
 
-At the surface the CNS clock decays with a 90 minute half-time
-(`CNS_HALF_TIME_MINUTES`), the figure dive computers commonly use.
-`DecoModel::surface_interval` applies this.
+At or below 0.5 bar of oxygen the CNS clock is not being charged, and it
+decays with a 90 minute half-time (`CNS_HALF_TIME_MINUTES`), the figure dive
+computers commonly use. That happens wherever the diver is: at the surface,
+which is what `DecoModel::surface_interval` records, and also in the water, on
+the shallow part of an air dive or through hours in a habitat. A clock that
+only recovered at the surface would climb without limit over a day-long dive
+however little oxygen the diver was breathing for most of it.
 
 ## OTU
 
@@ -74,8 +95,9 @@ The REPEX limits allow roughly 850 units on a single day, dropping to about 700
 per day over two days and 300 per day across a ten day trip.
 
 OTU is **not** decayed over a surface interval. It is a daily budget, and the
-REPEX limits already account for recovery between days. Tracking the budget
-across days is up to the caller.
+REPEX limits already account for recovery between days. `DecoModel::reset_otu`
+starts the count again for a new day; noting each day's total against a
+multi-day limit is up to the caller.
 
 ## Working and decompression limits
 
@@ -94,7 +116,10 @@ convention. The CNS and OTU clocks are not: they are charged against true
 ambient pressure throughout, with no convention and no tolerance, because they
 are physiological limits rather than planning conventions.
 
-On a travel leg, oxygen is charged at the mean ambient pressure across the leg.
+On a travel leg, oxygen is charged in slices, each at the pressure in its
+middle: one slice for every 0.05 bar of oxygen pressure the leg covers, up to
+64. The CNS limit falls so fast near the top of the table that charging a long
+leg at its mean pressure understates it.
 
 ## Related
 

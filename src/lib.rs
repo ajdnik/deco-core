@@ -130,7 +130,7 @@ pub use gradient::GradientFactors;
 pub use model::{DecoModel, ModelSnapshot, Ndl};
 pub use oxygen::{
     CNS_HALF_TIME_MINUTES, MAX_PPO2_DECO, MAX_PPO2_WORKING, MIN_PPO2, OxygenExposure,
-    cns_limit_minutes,
+    cns_clock_limit_minutes, cns_limit_minutes,
 };
 pub use plan::{
     AscentConfig, AscentPlanner, AscentStep, AscentSummary, AscentTotals, MAX_PLAN_ITERATIONS,

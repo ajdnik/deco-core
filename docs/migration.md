@@ -65,3 +65,15 @@ surface. Single-ascent schedules are unchanged. A dive with a second obligation
 after the first has cleared gets a shallower anchor for it, and so slightly
 longer stops. A snapshot taken before any stop is owed now has
 `gradient_reference: None` where it may have had a value.
+
+### Oxygen clocks
+
+- **Above 1.6 bar** the CNS clock runs faster than it did. It used to charge
+  every pressure above the table at the 1.6 bar rate; it now continues the
+  table's last segment log-linearly. `cns_limit_minutes` is unchanged.
+- **At or below 0.5 bar** the CNS clock now recovers in the water as well as
+  at the surface, so a dive with a long shallow phase ends with a lower CNS
+  figure than before.
+- **Travel legs** charge oxygen in slices rather than at the leg's mean
+  pressure. The difference is small except on deep legs on a rich gas.
+- `DecoModel::reset_otu` starts the OTU count again for a new day.
