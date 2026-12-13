@@ -2,7 +2,7 @@ Reference tests, fuzzing, Kani proofs and the Lean specification.
 
 ## Reference tests
 
-Three independent references, all encoded as tests.
+Four independent references, all encoded as tests.
 
 ### Against Subsurface
 
@@ -20,9 +20,12 @@ with EAN36 and oxygen, GF 100/100, ZH-L16C — asserts a 109 minute runtime:
 |---|---|
 | Subsurface `testMetric` | 109 min |
 | deco-core, same setup | 109.6 min |
+| Subsurface `testImperial` (260 ft, 10 ft stops, last stop 20 ft) | 110.97 min |
+| deco-core, same setup | 110.67 min |
 
-Gas switch depths (33 m to EAN36, 6 m to oxygen), the recreational NDL
-boundaries, and both coefficient tables match as well.
+Gas switch depths (33 m to EAN36, 6 m to oxygen; 110 ft and 20 ft in
+imperial), the recreational NDL boundaries, and both coefficient tables match
+as well.
 
 Building this comparison found two real bugs:
 
@@ -124,6 +127,34 @@ NDLs, MODs, OTU, CNS, trimix, gradient factors and rebreather loop gas.
 Coefficient tables are additionally cross-checked against the closed-form
 regression, which pins the two places the published tables deliberately depart
 from it.
+
+### Against Erik Baker
+
+Erik Baker introduced gradient factors and wrote the most widely read accounts
+of the Bühlmann model's arithmetic. `tests/it/baker.rs` checks this crate
+against figures transcribed from three of his papers:
+
+| Source | Check | Result |
+|---|---|---|
+| "Understanding M-values", Tables 1–4 | Surfacing M-value and slope for every compartment, msw and fsw: ZH-L16C nitrogen and ZH-L16 helium | all match |
+| same | ZH-L16A nitrogen surfacing M-values | all match except compartment 4, below |
+| "Introductory Deco Lessons" | Schreiner equation: 0 to 120 fsw at 60 fsw/min on 15/45, compartment 1 nitrogen | 24.46 → 28.36 fsw, matches |
+| same | Alveolar water vapour at Rq 1.0 | 0.0627 bar, matches |
+| "Clearing Up The Confusion About Deep Stops" | M-value and tolerated ambient pressure under a gradient factor, and the GF slope between first stop and surface | match to bisection resolution |
+| "Understanding M-values" | Mixed-gas `a` and `b` weighted by helium and nitrogen tension | match |
+
+**ZH-L16A compartment 4.** This crate's A set follows the closed-form
+regression, which gives compartment 4 a `b` of 0.7725. Baker's ZH-L16A column
+uses 0.7825, the value the published B and C sets carry, and his surfacing
+M-value of 20.3 msw only comes out with it (0.7725 gives 20.5). The test pins
+the difference rather than resolving it. Baker's tables also contain one typo:
+the compartment 1 slope prints as 1.9082 where 1 / 0.5050 is 1.9802, which his
+own surfacing value confirms.
+
+The same paper's example of a full GF 20/75 trimix schedule is not used as a
+test. It doesn't state the descent rate or which nitrogen set produced it, and
+the runtime this crate computes for it moves between 99 and 122 minutes across
+plausible descent rates, so any match would be fitted rather than checked.
 
 ## Running the checks
 
