@@ -41,8 +41,9 @@ fuzz_target!(|data: &[u8]| {
                     // NDL probes must never change the live model.
                     match model.no_decompression_limit(next_depth, gas)? {
                         Ndl::Limit(t) | Ndl::BeyondHorizon(t) => {
-                            assert!(t.is_finite() && (0.0..=360.0).contains(&t.get()))
+                            assert!(t.is_finite() && (0.0..=6350.0).contains(&t.get()))
                         }
+                        Ndl::Unlimited => assert!(!model.in_decompression()),
                         Ndl::AlreadyInDecompression => assert!(model.in_decompression()),
                     }
                     Ok(())

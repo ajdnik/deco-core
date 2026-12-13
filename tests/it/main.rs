@@ -20,6 +20,7 @@ mod common;
 mod baker;
 mod boundaries;
 mod decotengu_parity;
+mod long_exposures;
 mod parity;
 mod planner;
 mod robustness;

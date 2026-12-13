@@ -33,7 +33,7 @@ fn on_sample(
 
     let no_stop = match model.no_decompression_limit(depth, gas)? {
         Ndl::Limit(time) | Ndl::BeyondHorizon(time) => Some(time),
-        Ndl::AlreadyInDecompression => None,
+        Ndl::Unlimited | Ndl::AlreadyInDecompression => None,
     };
 
     Ok(Display {
@@ -169,7 +169,9 @@ tick". See [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent).
 |---|---|
 | `record` | 32 exponentials (16 compartments, two gases) plus a validation pass. |
 | `ceiling` | A 30-step bisection per compartment: under a thousand floating point operations. |
-| `no_decompression_limit` | About 30 trial `record` calls on a copy. Worth running less often than every tick on a small processor. |
+| `no_decompression_limit` | Up to 32 sampled bottom times, stopping at the first that owes a stop, then a 30-step bisection; each is a trial `record` and ceiling on a copy. Deep, short limits are found in the first few samples. Worth running less often than every tick on a small processor. |
+| `no_decompression_limit_within` | The same over a shorter horizon. A computer that displays at most 99 minutes can pass 99 and skip the long samples. |
+| `plan_ascent` | Per stop, about `2 * log2(minutes)` trial holds, each one `record` and one ceiling on a copy. |
 
 `cargo bench` measures these on the host.
 

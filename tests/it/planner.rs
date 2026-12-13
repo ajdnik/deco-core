@@ -82,6 +82,16 @@ fn each_editable_planner_setting_is_validated() {
             .validate(),
         Err(Error::InvalidInput(Field::MaxIterations))
     );
+    assert_eq!(defaults.max_stop_minutes(), 600);
+    let longest = defaults.with_max_stop_minutes(MAX_STOP_MINUTES);
+    assert_eq!(longest.max_stop_minutes(), MAX_STOP_MINUTES);
+    assert_eq!(longest.validate(), Ok(()));
+    for bad in [0, MAX_STOP_MINUTES + 1] {
+        assert_eq!(
+            defaults.with_max_stop_minutes(bad).validate(),
+            Err(Error::InvalidInput(Field::MaxStop))
+        );
+    }
     let no_budget = defaults.with_max_iterations(0);
     assert_eq!(
         no_budget.validate(),

@@ -100,14 +100,19 @@ fn main() -> Result<(), Error> {
     match model.no_decompression_limit(Meters::new(30.0), Gas::AIR)? {
         Ndl::Limit(time) => println!("{time:.0} of no-stop time left"),
         Ndl::BeyondHorizon(horizon) => println!("more than {horizon:.0}"),
+        Ndl::Unlimited => println!("no limit at this depth"),
         Ndl::AlreadyInDecompression => println!("already owes a stop"),
     }
     Ok(())
 }
 ```
 
-`BeyondHorizon` means no limit was found within the six-hour search; it is not
-a promise of unlimited time.
+The search runs out to equilibrium, about four and a half days, so the default
+call answers `Limit` or `Unlimited`. `Unlimited` means a diver fully
+equilibrated at that depth on that gas still owes nothing; it says nothing
+about oxygen exposure or gas supply. `BeyondHorizon` comes from
+`no_decompression_limit_within`, which searches a shorter horizon for less
+work, and means only that no limit was found that far out.
 
 ## Run the worked example
 

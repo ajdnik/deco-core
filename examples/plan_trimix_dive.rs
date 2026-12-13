@@ -72,6 +72,7 @@ fn dive(bottom: Meters, bottom_mix: Gas) -> DecoModel {
             .no_decompression_limit(bottom, bottom_mix)
             .map(|m| match m {
                 deco_core::Ndl::Limit(m) | deco_core::Ndl::BeyondHorizon(m) => m.get(),
+                deco_core::Ndl::Unlimited => f64::INFINITY,
                 deco_core::Ndl::AlreadyInDecompression => 0.0,
             })
             .unwrap_or(0.0)

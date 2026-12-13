@@ -21,8 +21,18 @@ use crate::units::{Bar, Meters, Minutes};
 /// on a microcontroller sampling once a second.
 const CEILING_ITERATIONS: u32 = 30;
 
-/// Longest bottom time the no-decompression search will consider.
-const NDL_SEARCH_CEILING_MINUTES: f64 = 360.0;
+/// Bottom time by which every compartment has reached equilibrium, as far as
+/// the no-decompression search is concerned.
+///
+/// Ten half-times of the slowest compartment (635 minutes), which leaves every
+/// tension within 0.1% of its final value. About four and a half days.
+const NDL_SATURATION_MINUTES: f64 = 6350.0;
+
+/// Bottom times the no-decompression search tries before bisecting.
+///
+/// They are spaced geometrically from one minute to the horizon, so across the
+/// default horizon each is about a third longer than the one before.
+const NDL_SAMPLES: u32 = 32;
 
 /// Outcome of a bounded no-decompression search.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -33,6 +43,13 @@ pub enum Ndl {
     Limit(Minutes),
     /// No limit found within this horizon; this is not unlimited time.
     BeyondHorizon(Minutes),
+    /// No limit exists: the search ran to equilibrium without finding an
+    /// obligation, and a diver fully equilibrated at this depth on this gas
+    /// owes nothing either.
+    ///
+    /// This is what the model permits. It is not a statement about oxygen
+    /// exposure, gas supply, or how well the model describes very long dives.
+    Unlimited,
 }
 /// Complete restart state. Restore with [`DecoModel::restore`].
 ///
@@ -272,6 +289,19 @@ impl DecoModel {
         Ok(())
     }
 
+    /// The ceiling after a further `duration` at `depth` on `gas`, leaving the
+    /// model as it is. What the planner asks when sizing a stop.
+    pub(crate) fn ceiling_after(
+        &self,
+        depth: Meters,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<Meters, crate::Error> {
+        let mut later = *self;
+        later.record(depth, duration, gas)?;
+        Ok(later.ceiling())
+    }
+
     pub(crate) fn record_unchecked(&mut self, depth: Meters, duration: Minutes, gas: Gas) {
         let ambient = self.environment.ambient_at(depth);
         self.tissues
@@ -415,9 +445,10 @@ impl DecoModel {
     /// How much longer the diver may stay at `depth` on `gas` before owing a
     /// decompression stop.
     ///
-    /// Searches up to six hours. The result distinguishes existing obligations,
-    /// calculated limits, and reaching the search horizon without finding a limit.
-    /// The model is not modified.
+    /// Searches out to equilibrium, about four and a half days, so the answer
+    /// is either an existing obligation, a calculated limit, or
+    /// [`Ndl::Unlimited`]. Use [`DecoModel::no_decompression_limit_within`] to
+    /// search a shorter horizon for less work. The model is not modified.
     ///
     /// ```
     /// use deco_core::prelude::*;
@@ -433,9 +464,14 @@ impl DecoModel {
     ///     other => panic!("30 m on air has a no-stop limit, got {other:?}"),
     /// }
     ///
-    /// // Shallow enough, and six hours is not long enough to owe a stop.
+    /// // Shallow enough, and no amount of time owes a stop.
     /// let shallow = model.no_decompression_limit(Meters::new(3.0), Gas::AIR)?;
-    /// assert!(matches!(shallow, Ndl::BeyondHorizon(_)));
+    /// assert_eq!(shallow, Ndl::Unlimited);
+    ///
+    /// // A limit exists at 12 m, but it is far beyond the first two hours.
+    /// let two_hours = Minutes::new(120.0);
+    /// let bounded = model.no_decompression_limit_within(Meters::new(12.0), Gas::AIR, two_hours)?;
+    /// assert_eq!(bounded, Ndl::BeyondHorizon(two_hours));
     /// # Ok::<(), Error>(())
     /// ```
     ///
@@ -445,37 +481,113 @@ impl DecoModel {
     /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if a projected exposure produces an invalid
     /// state.
     pub fn no_decompression_limit(&self, depth: Meters, gas: Gas) -> Result<Ndl, crate::Error> {
+        self.no_decompression_limit_within(depth, gas, Minutes::new(NDL_SATURATION_MINUTES))
+    }
+
+    /// [`DecoModel::no_decompression_limit`] over a horizon the caller chooses.
+    ///
+    /// A fixed set of bottom times up to `horizon` is tried in order, and the
+    /// first one that owes a stop is refined by bisection. A dive computer
+    /// that only displays limits up to 99 minutes can pass that and stop
+    /// there.
+    ///
+    /// The ceiling does not always grow with bottom time. After a change of
+    /// inert gas, helium can enter a compartment faster than nitrogen leaves
+    /// it, and an obligation can appear and later clear. Sampling finds such an
+    /// obligation where testing only the horizon would miss it; the limit
+    /// reported is the start of the first one found.
+    ///
+    /// [`Ndl::Unlimited`] is only returned when `horizon` reaches equilibrium,
+    /// which the default horizon does. A shorter search that finds nothing
+    /// returns [`Ndl::BeyondHorizon`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite depth, or a horizon
+    /// that is not finite and positive; [`Error::NumericalFailure`](crate::Error::NumericalFailure) if a
+    /// projected exposure produces an invalid state.
+    pub fn no_decompression_limit_within(
+        &self,
+        depth: Meters,
+        gas: Gas,
+        horizon: Minutes,
+    ) -> Result<Ndl, crate::Error> {
         crate::error::nonnegative(depth.get(), Field::Depth)?;
+        crate::error::positive(horizon.get(), Field::Duration)?;
         if self.in_decompression() {
             return Ok(Ndl::AlreadyInDecompression);
         }
-
-        let owes_after = |minutes: f64| -> Result<bool, crate::Error> {
-            let mut probe = *self;
-            probe.record(depth, Minutes::new(minutes), gas)?;
-            Ok(probe.in_decompression())
+        let Some((clean, owing)) = self.first_owing_sample(depth, gas, horizon.get())? else {
+            let settled =
+                horizon.get() >= NDL_SATURATION_MINUTES && !self.owes_at_equilibrium(depth, gas)?;
+            return Ok(if settled {
+                Ndl::Unlimited
+            } else {
+                Ndl::BeyondHorizon(horizon)
+            });
         };
-
-        if !owes_after(NDL_SEARCH_CEILING_MINUTES)? {
-            return Ok(Ndl::BeyondHorizon(Minutes::new(NDL_SEARCH_CEILING_MINUTES)));
-        }
-
-        // Ceiling grows monotonically with bottom time at a fixed depth, so a
-        // plain bisection finds the crossing.
-        let (mut lo, mut hi) = (0.0, NDL_SEARCH_CEILING_MINUTES);
+        // An obligation starts somewhere between the two samples.
+        let (mut lo, mut hi) = (clean, owing);
         for _ in 0..CEILING_ITERATIONS {
-            let mid = (lo + hi) / 2.0;
-            if owes_after(mid)? {
+            let mid = lo / 2.0 + hi / 2.0;
+            if self.owes_after(depth, mid, gas)? {
                 hi = mid;
             } else {
                 lo = mid;
             }
         }
         debug_assert!(
-            (0.0..=NDL_SEARCH_CEILING_MINUTES).contains(&lo) && lo <= hi,
+            (0.0..=horizon.get()).contains(&lo) && lo <= hi,
             "bisection stays inside the search horizon"
         );
         Ok(Ndl::Limit(Minutes::new(lo)))
+    }
+
+    /// Whether a further `minutes` at `depth` on `gas` would owe a stop.
+    fn owes_after(&self, depth: Meters, minutes: f64, gas: Gas) -> Result<bool, crate::Error> {
+        let mut probe = *self;
+        probe.record(depth, Minutes::new(minutes), gas)?;
+        Ok(probe.in_decompression())
+    }
+
+    /// The first sampled bottom time that owes a stop, with the sample before
+    /// it, which does not. `None` if no sample up to `horizon` owes one.
+    fn first_owing_sample(
+        &self,
+        depth: Meters,
+        gas: Gas,
+        horizon: f64,
+    ) -> Result<Option<(f64, f64)>, crate::Error> {
+        let first = if horizon < 1.0 { horizon } else { 1.0 };
+        let last_index = NDL_SAMPLES.saturating_sub(1);
+        let mut clean = 0.0;
+        for k in 0..NDL_SAMPLES {
+            let sample = if k == last_index {
+                horizon
+            } else {
+                let position = f64::from(k) / f64::from(last_index);
+                first * math::powf(horizon / first, position)
+            };
+            debug_assert!(
+                math::not_below(sample, clean) && math::not_above(sample, horizon),
+                "samples run forward to the horizon"
+            );
+            if self.owes_after(depth, sample, gas)? {
+                return Ok(Some((clean, sample)));
+            }
+            clean = sample;
+        }
+        Ok(None)
+    }
+
+    /// Whether a diver fully equilibrated at `depth` on `gas` would owe a stop.
+    fn owes_at_equilibrium(&self, depth: Meters, gas: Gas) -> Result<bool, crate::Error> {
+        let ambient = self.environment.ambient_at(depth);
+        let mut settled = *self;
+        settled.tissues = Tissues::equilibrated_internal(ambient, gas);
+        settled.refresh_gradient_reference();
+        settled.validate()?;
+        Ok(settled.in_decompression())
     }
 
     /// Whether the diver may ascend to `altitude` without exceeding their
