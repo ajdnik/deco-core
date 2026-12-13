@@ -123,6 +123,12 @@ fuzz_target!(|data: &[u8]| {
         assert_eq!(whole, stepped(&model, from, &gases, &config));
     }
     assert_eq!(model, before);
+    // A loop ascent from the same state, when the input asks for one. A zero
+    // byte skips it, so the checked-in seeds are unaffected.
+    if !input.byte().is_multiple_of(2) {
+        loop_ascent(&mut input, &model, from, &config);
+        assert_eq!(model, before);
+    }
     // Entries past the returned stops are untouched.
     if let Some(written) = written {
         assert!(out[written..capacity].iter().all(|stop| *stop == sentinel));
@@ -158,4 +164,66 @@ fn stepped(model: &DecoModel, from: Meters, gases: &[Gas], config: &AscentConfig
     }
     // `plan_ascent` succeeded or failed inside this many steps.
     panic!("the stepped plan outlasted the budget");
+}
+
+/// Plan the ascent on a rebreather loop, in one call and a step at a time.
+fn loop_ascent(input: &mut Input, model: &DecoModel, from: Meters, config: &AscentConfig) {
+    let diluent = input.gas();
+    let Ok(ccr) = Rebreather::new(Bar::new(input.setting(1.3, 2.0)), diluent) else {
+        return;
+    };
+    let mut out = [Stop::default(); 32];
+    let whole = model
+        .plan_loop_ascent(from, &ccr, config, &mut out)
+        .map(|summary| {
+            (
+                summary.stops.to_vec(),
+                summary.time_to_surface,
+                summary.stop_time,
+                summary.started_above_ceiling,
+            )
+        });
+    if let Ok((stops, time_to_surface, stop_time, _)) = &whole {
+        assert!(time_to_surface.is_finite() && stop_time.is_finite());
+        assert!(time_to_surface >= stop_time && stop_time.get() >= 0.0);
+        assert!(stops.windows(2).all(|pair| pair[0].depth > pair[1].depth));
+        for stop in stops {
+            assert!(stop.depth.get() > 0.0 && stop.duration.get() >= 1.0);
+            assert!(stop.duration.get() <= f64::from(config.max_stop_minutes()));
+            let ambient = model.environment().ambient_at(stop.depth);
+            assert_eq!(Ok(stop.gas), ccr.loop_gas(ambient));
+        }
+    }
+    if matches!(
+        whole,
+        Err(PlanError::BufferTooSmall | PlanError::BudgetExceeded)
+    ) {
+        return;
+    }
+    let stepped = (|| {
+        let mut planner = model.loop_ascent_planner(from, &ccr, config)?;
+        let mut stops = Vec::new();
+        for _ in 0..config.max_iterations() {
+            let before = planner;
+            match planner.step(&[]) {
+                Ok(AscentStep::Working) => {}
+                Ok(AscentStep::Stop(stop)) => stops.push(stop),
+                Ok(AscentStep::Surfaced(totals)) => {
+                    return Ok((
+                        stops,
+                        totals.time_to_surface,
+                        totals.stop_time,
+                        totals.started_above_ceiling,
+                    ));
+                }
+                Ok(_) => unreachable!("no other step kinds exist"),
+                Err(error) => {
+                    assert_eq!(planner, before);
+                    return Err(error);
+                }
+            }
+        }
+        panic!("the stepped loop plan outlasted the budget");
+    })();
+    assert_eq!(whole, stepped);
 }

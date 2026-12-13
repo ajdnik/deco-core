@@ -5,9 +5,13 @@
 //! pressure at a setpoint by injecting oxygen, so it is the *fraction* that
 //! changes with depth.
 //!
-//! Nothing in the decompression model needs to know about any of this. The loop
-//! produces a [`Gas`] like any other, and [`crate::DecoModel::record`] cannot
-//! tell whether the fractions came from a cylinder valve or a solenoid.
+//! [`Rebreather::loop_gas`] gives the mix in the loop at one pressure, as a
+//! [`Gas`] like any other. To load the tissues, use
+//! [`DecoModel::record_loop`](crate::DecoModel::record_loop) and
+//! [`DecoModel::record_loop_transit`](crate::DecoModel::record_loop_transit),
+//! which follow the loop through a depth change exactly, and
+//! [`DecoModel::plan_loop_ascent`](crate::DecoModel::plan_loop_ascent) for a
+//! schedule.
 
 use crate::error::Field;
 use crate::gas::Gas;
@@ -20,9 +24,10 @@ use crate::units::Bar;
 /// partial pressure at a setpoint by injecting oxygen, so it is the *fraction*
 /// that changes with depth.
 ///
-/// Nothing in the decompression model needs to know about this. The loop
-/// produces a [`Gas`] like any other: work out the loop gas at the current
-/// depth each sample and record it.
+/// Record time on the loop with
+/// [`DecoModel::record_loop`](crate::DecoModel::record_loop), and depth
+/// changes with
+/// [`DecoModel::record_loop_transit`](crate::DecoModel::record_loop_transit).
 ///
 /// ```
 /// use deco_core::prelude::*;
@@ -36,19 +41,30 @@ use crate::units::Bar;
 /// let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR)?;
 ///
 /// let depth = Meters::new(30.0);
-/// let ambient = model.environment().ambient_at(depth);
-/// let loop_gas = ccr.loop_gas(ambient)?;
-/// model.record(depth, Minutes::new(1.0), loop_gas)?;
+/// model.record_loop_transit(Meters::ZERO, depth, Minutes::new(1.5), &ccr)?;
+/// model.record_loop(depth, Minutes::new(20.0), &ccr)?;
 ///
 /// // The loop holds 1.3 bar of oxygen at 30 m.
+/// let ambient = model.environment().ambient_at(depth);
+/// let loop_gas = ccr.loop_gas(ambient)?;
 /// assert!((loop_gas.ppo2(ambient).get() - 1.3).abs() < 1e-9);
 /// # Ok::<(), Error>(())
 /// ```
 ///
-/// [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent) plans
-/// open-circuit ascents from a list of fixed gases. To project a
-/// closed-circuit ascent, step the model yourself, recomputing the loop gas at
-/// each depth.
+/// # Two ways to load the tissues
+///
+/// Recording [`Rebreather::loop_gas`] with
+/// [`DecoModel::record`](crate::DecoModel::record) treats the loop as a
+/// cylinder mix: water vapour comes off the whole breath, the oxygen's share
+/// of it included, so the inert gas reaching the tissues is
+/// `(1 - setpoint / ambient) * (ambient - water vapour)`. The loop methods
+/// take the setpoint as the oxygen pressure in the lungs, which is what the
+/// cells in a humid loop report, leaving `ambient - water vapour - setpoint`.
+/// That is the convention of Baker's constant-ppO2 method and of Subsurface.
+/// It loads `setpoint * water vapour / ambient` less inert gas, 0.02 bar at
+/// 30 m on a 1.3 bar setpoint, and unlike the first it is linear in ambient
+/// pressure, so a depth change can be integrated exactly. Use one or the other
+/// throughout a dive.
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawRebreather"))]
@@ -165,6 +181,60 @@ impl Rebreather {
             "loop oxygen stays between the diluent's and pure oxygen"
         );
         Gas::new_unchecked(fraction_o2, he)
+    }
+
+    /// The oxygen partial pressure actually in the loop at `ambient`: the
+    /// setpoint where the loop can hold it, ambient pressure where even pure
+    /// oxygen falls short, and the diluent's own where it already exceeds the
+    /// setpoint.
+    pub(crate) fn loop_ppo2(&self, ambient: Bar) -> Bar {
+        self.loop_gas_internal(ambient).ppo2(ambient)
+    }
+
+    /// Ambient pressure at or below which the lungs hold nothing but oxygen
+    /// and water vapour, so no inert gas is inspired.
+    pub(crate) fn oxygen_only_below(&self) -> f64 {
+        self.setpoint.get() + Bar::WATER_VAPOUR.get()
+    }
+
+    /// Ambient pressure at or above which the diluent alone already delivers
+    /// the setpoint, so the loop is plain diluent. Infinite for a diluent
+    /// with no oxygen.
+    pub(crate) fn diluent_only_above(&self) -> f64 {
+        let o2 = self.diluent.o2();
+        if o2 > 0.0 {
+            self.setpoint.get() / o2 + Bar::WATER_VAPOUR.get()
+        } else {
+            f64::INFINITY
+        }
+    }
+
+    /// How the loop loads the tissues at `ambient`, as an open-circuit
+    /// equivalent: a pressure to take off the ambient pressure, and the gas to
+    /// breathe at what is left.
+    ///
+    /// With the controller holding the setpoint, the lungs hold water vapour,
+    /// the setpoint's worth of oxygen, and inert gas making up the rest in the
+    /// diluent's ratio: `(ambient - water vapour - setpoint)`. That is the
+    /// tissue equations' open-circuit form for an oxygen-free mix breathed at
+    /// `ambient - setpoint`, and it is linear in ambient pressure, which is
+    /// what lets a depth change on the loop be integrated exactly. Outside the
+    /// band where the setpoint can be held the loop is pure oxygen or plain
+    /// diluent, and the three pieces meet without a step.
+    pub(crate) fn drive_at(&self, ambient: f64) -> (f64, Gas) {
+        let inert = self.diluent.inert();
+        if inert <= 0.0 || ambient <= self.oxygen_only_below() {
+            return (0.0, Gas::OXYGEN);
+        }
+        if ambient >= self.diluent_only_above() {
+            return (0.0, self.diluent);
+        }
+        let helium = self.diluent.he() / inert;
+        debug_assert!(
+            crate::math::not_below(helium, 0.0) && crate::math::not_above(helium, 1.0),
+            "the diluent's helium share of its inert gas is a fraction"
+        );
+        (self.setpoint.get(), Gas::new_unchecked(0.0, helium))
     }
 
     /// Whether the loop can still hold its setpoint at this depth.
