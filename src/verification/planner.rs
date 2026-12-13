@@ -32,6 +32,9 @@ fn planner_config_contract() {
         min_ppo2: Bar::new(float()),
         gas_switch_minutes: kani::any(),
         require_below_ceiling: kani::any(),
+        break_on_minutes: kani::any(),
+        break_off_minutes: kani::any(),
+        break_above_ppo2: Bar::new(float()),
     };
     let positive = |v: f64| v.is_finite() && v > 0.0;
     let tolerance = config.gas_switch_tolerance.get();
@@ -47,6 +50,8 @@ fn planner_config_contract() {
         && tolerance.is_finite()
         && tolerance >= 0.0
         && config.surfacing_rate.is_none_or(positive)
+        && (config.break_on_minutes == 0) == (config.break_off_minutes == 0)
+        && positive(config.break_above_ppo2.get())
         && config.rate_zone_count <= 3
         && config.rate_zones.iter().enumerate().all(|(index, zone)| {
             index >= usize::from(config.rate_zone_count)
@@ -206,6 +211,7 @@ fn planner_last_stop_buffer_and_summary() {
         depth: Meters::new(99.0),
         duration: Minutes::new(99.0),
         gas: Gas::OXYGEN,
+        ..Stop::default()
     };
     let mut buffer = [sentinel; 2];
     let result = model
@@ -237,7 +243,8 @@ fn planner_last_stop_buffer_and_summary() {
             Stop {
                 depth: Meters::new(6.0),
                 duration: Minutes::new(1.0),
-                gas: Gas::AIR
+                gas: Gas::AIR,
+                ..Stop::default()
             }
         );
         assert_eq!(*buffer.last().unwrap(), sentinel);

@@ -16,7 +16,7 @@ use crate::error::Field;
 use crate::error::PlanError;
 use crate::gas::Gas;
 use crate::math::{ceil, floor};
-use crate::model::{Breath, DecoModel};
+use crate::model::{Breaks, Breath, DecoModel};
 use crate::oxygen::{MAX_PPO2_DECO, MIN_PPO2};
 use crate::units::{Bar, Meters, Minutes};
 
@@ -98,14 +98,28 @@ pub struct Stop {
     pub duration: Minutes,
     /// The gas the planner selected for this stop.
     pub gas: Gas,
+    /// How much of `duration` is spent on the break gas. Zero unless
+    /// [`AscentConfig::with_oxygen_breaks`] is set and the stop is long enough
+    /// to reach a break. The stop starts on `gas` and alternates.
+    pub break_minutes: Minutes,
+    /// The gas breathed during breaks, if this stop has any.
+    pub break_gas: Option<Gas>,
 }
 
 impl Stop {
-    const fn new(depth: Meters, duration: Minutes, gas: Gas) -> Self {
+    /// A stop of `duration` on `gas`, of which `broken` was on the break gas
+    /// of `breath`, if it has one.
+    fn held(depth: Meters, duration: Minutes, gas: Gas, broken: Minutes, breath: Breath) -> Self {
+        let break_gas = match breath {
+            Breath::Broken(_, breaks) if broken.get() > 0.0 => Some(breaks.gas),
+            _ => None,
+        };
         Stop {
             depth,
             duration,
             gas,
+            break_minutes: broken,
+            break_gas,
         }
     }
 }
@@ -116,6 +130,8 @@ impl Default for Stop {
             depth: Meters::ZERO,
             duration: Minutes::ZERO,
             gas: Gas::AIR,
+            break_minutes: Minutes::ZERO,
+            break_gas: None,
         }
     }
 }
@@ -133,6 +149,8 @@ impl Default for Stop {
 /// | `min_ppo2` | 0.16 bar | Least oxygen a gas may deliver where it is breathed. |
 /// | `gas_switch_minutes` | 0 | Least time held at a depth where the gas changes. |
 /// | `require_below_ceiling` | `false` | Refuse a start above the ceiling instead of planning from it. |
+/// | `oxygen_breaks` | none | Minutes on a rich stop gas, then minutes on a lean one, in turn. |
+/// | `break_above_ppo2` | 1.3 bar | Stop-gas oxygen pressure from which breaks are taken. |
 /// | `gas_switch_tolerance` | 0.3 m | How far past its MOD a gas may still be selected. |
 /// | `max_iterations` | 10 000 | Total loop iterations, including stop-length trials. |
 /// | `max_stop_minutes` | 600 | Longest single stop, in whole minutes. |
@@ -194,6 +212,12 @@ pub struct AscentConfig {
     /// Fail with [`PlanError::AboveCeiling`] when the start is above the
     /// ceiling, instead of planning a return to the first stop.
     pub(crate) require_below_ceiling: bool,
+    /// Whole minutes on the stop gas before a break. Zero means no breaks.
+    pub(crate) break_on_minutes: u32,
+    /// Whole minutes of each break.
+    pub(crate) break_off_minutes: u32,
+    /// Oxygen partial pressure of the stop gas from which breaks are taken.
+    pub(crate) break_above_ppo2: Bar,
 }
 
 impl Default for AscentConfig {
@@ -213,6 +237,9 @@ impl Default for AscentConfig {
             min_ppo2: MIN_PPO2,
             gas_switch_minutes: 0,
             require_below_ceiling: false,
+            break_on_minutes: 0,
+            break_off_minutes: 0,
+            break_above_ppo2: Bar::new(1.3),
         }
     }
 }
@@ -331,6 +358,23 @@ impl AscentConfig {
         self.require_below_ceiling
     }
 
+    /// The oxygen break pattern: whole minutes on the stop gas and whole
+    /// minutes on the break gas, or `None` when breaks are off.
+    #[must_use]
+    pub const fn oxygen_breaks(&self) -> Option<(u32, u32)> {
+        if self.break_on_minutes == 0 {
+            None
+        } else {
+            Some((self.break_on_minutes, self.break_off_minutes))
+        }
+    }
+
+    /// Oxygen partial pressure of the stop gas from which breaks are taken.
+    #[must_use]
+    pub const fn break_above_ppo2(&self) -> Bar {
+        self.break_above_ppo2
+    }
+
     /// Set the total loop iteration budget.
     #[must_use]
     pub const fn with_max_iterations(mut self, max_iterations: u32) -> Self {
@@ -430,6 +474,34 @@ impl AscentConfig {
         self
     }
 
+    /// Take breaks from a rich stop gas: `on_minutes` on it, then
+    /// `off_minutes` on the leanest gas usable at that depth, in turn.
+    ///
+    /// Long stops on oxygen are commonly broken up this way, 12 minutes on
+    /// and 6 off for instance, to hold down the oxygen exposure. Break time
+    /// is planned for what it is: it clears inert gas more slowly, so a stop
+    /// with breaks comes out longer than the same stop without, and its
+    /// [`Stop::duration`] includes the breaks.
+    ///
+    /// Breaks are taken at stops whose gas delivers at least
+    /// [`AscentConfig::break_above_ppo2`] there, when the list holds a leaner
+    /// gas that is usable at that depth. A stop no longer than `on_minutes`
+    /// has none. Loop ascents take none.
+    #[must_use]
+    pub const fn with_oxygen_breaks(mut self, on_minutes: u32, off_minutes: u32) -> Self {
+        self.break_on_minutes = on_minutes;
+        self.break_off_minutes = off_minutes;
+        self
+    }
+
+    /// Set the stop-gas oxygen partial pressure from which breaks are taken.
+    /// The default, 1.3 bar, covers oxygen at 6 m and at 3 m.
+    #[must_use]
+    pub const fn with_break_above_ppo2(mut self, break_above_ppo2: Bar) -> Self {
+        self.break_above_ppo2 = break_above_ppo2;
+        self
+    }
+
     /// Refuse to plan from above the ceiling.
     ///
     /// By default a start above the ceiling is planned: the schedule returns
@@ -463,7 +535,9 @@ impl AscentConfig {
     /// negative gas switch tolerance, a minimum oxygen pressure that is
     /// negative or above the maximum, an iteration budget of zero or above
     /// [`MAX_PLAN_ITERATIONS`], a stop cap of zero or above
-    /// [`MAX_STOP_MINUTES`], or a gas switch stop longer than the stop cap.
+    /// [`MAX_STOP_MINUTES`], a gas switch stop longer than the stop cap, or
+    /// oxygen breaks with only one of the two periods set or a break
+    /// threshold that is not finite and positive.
     pub fn validate(&self) -> Result<(), crate::Error> {
         crate::error::positive(self.stop_interval.get(), Field::StopInterval)?;
         crate::error::positive(self.ascent_rate, Field::AscentRate)?;
@@ -482,6 +556,10 @@ impl AscentConfig {
         if usize::from(self.rate_zone_count) > MAX_RATE_ZONES {
             return Err(crate::Error::InvalidInput(Field::AscentRateZone));
         }
+        if (self.break_on_minutes == 0) != (self.break_off_minutes == 0) {
+            return Err(crate::Error::InvalidInput(Field::OxygenBreak));
+        }
+        crate::error::positive(self.break_above_ppo2.get(), Field::OxygenBreak)?;
         // Over the fixed slots, not a slice of the ones in use: a loop whose
         // length depends on the configuration cannot be bounded under Kani.
         for (index, zone) in self.rate_zones.iter().enumerate() {
@@ -687,10 +765,14 @@ impl AscentPlanner {
         let next_up = next_up(leg.to, &self.config)?;
         let floor = self.config.switch_hold(leg.gas, gas);
         debug_assert!(leg.to <= self.depth, "legs only go up");
+        let breath = match breaks_at(gases, leg.to, gas, &self.config, &env) {
+            Some(breaks) => Breath::Broken(gas, breaks),
+            None => Breath::Open(gas),
+        };
         if probe.ceiling().get() > next_up {
             let search = HoldSearch::new();
             let hold = Phase::Hold {
-                gas: Breath::Open(gas),
+                gas: breath,
                 next_up,
                 floor,
                 search,
@@ -702,7 +784,7 @@ impl AscentPlanner {
         if floor == 0 {
             return Ok(AscentStep::Working);
         }
-        self.settle(Breath::Open(gas), floor)
+        self.settle(breath, floor)
     }
 
     /// [`AscentPlanner::travel`] for a diver on a loop. There is no gas to
@@ -791,16 +873,29 @@ impl AscentPlanner {
         debug_assert!(minutes > 0, "a stop holds for at least a minute");
         let duration = Minutes::new(f64::from(minutes));
         let mut probe = self.probe;
-        probe.record_on(self.depth, duration, gas)?;
+        let broken = probe.record_on(self.depth, duration, gas)?;
         // A loop stop reports what the loop holds at that depth.
         let breathed = match gas {
-            Breath::Open(gas) => gas,
+            Breath::Open(gas) | Breath::Broken(gas, _) => gas,
             Breath::Loop(ccr) => ccr.loop_gas(probe.environment().ambient_at(self.depth))?,
         };
         self.probe = probe;
         self.stop_time += duration.get();
         self.phase = Phase::Travel;
-        Ok(AscentStep::Stop(Stop::new(self.depth, duration, breathed)))
+        let stop = Stop::held(self.depth, duration, breathed, broken, gas);
+        Ok(AscentStep::Stop(stop))
+    }
+}
+
+impl<'a> AscentSummary<'a> {
+    /// The stops written and how the ascent came out.
+    const fn of(stops: &'a [Stop], totals: AscentTotals) -> Self {
+        AscentSummary {
+            stops,
+            time_to_surface: totals.time_to_surface,
+            stop_time: totals.stop_time,
+            started_above_ceiling: totals.started_above_ceiling,
+        }
     }
 }
 
@@ -1047,13 +1142,15 @@ impl DecoModel {
             let stop_gas = usable_gas(gases, depth, depth, config, &env)?;
             let next_up = next_up(depth, config)?;
             let mut minutes = config.switch_hold(leg.gas, stop_gas);
+            let breaks = breaks_at(gases, depth, stop_gas, config, &env);
             if probe.ceiling().get() > next_up {
                 let mut search = HoldSearch::new();
                 let mut settled = None;
                 for _ in 0..HOLD_SEARCH_TRIALS {
                     spend_iteration(&mut budget)?;
                     let trial = Minutes::new(f64::from(search.trial));
-                    let cleared = probe.ceiling_after(depth, trial, stop_gas)?.get() <= next_up;
+                    let after = probe.ceiling_after_stop(depth, trial, stop_gas, breaks)?;
+                    let cleared = after.get() <= next_up;
                     settled = search.advance(cleared, config.max_stop_minutes)?;
                     if settled.is_some() {
                         break;
@@ -1066,17 +1163,14 @@ impl DecoModel {
                 continue;
             }
             let duration = Minutes::new(f64::from(minutes));
-            probe.record(depth, duration, stop_gas)?;
-            written = write_stop(out, written, Stop::new(depth, duration, stop_gas))?;
+            let broken = probe.record_stop(depth, duration, stop_gas, breaks)?;
+            let breath = breaks.map_or(Breath::Open(stop_gas), |b| Breath::Broken(stop_gas, b));
+            let stop = Stop::held(depth, duration, stop_gas, broken, breath);
+            written = write_stop(out, written, stop)?;
             stop_time += duration.get();
         }
         let totals = totals(&probe, stop_time, travel_time, above)?;
-        Ok(AscentSummary {
-            stops: written_prefix(out, written),
-            time_to_surface: totals.time_to_surface,
-            stop_time: totals.stop_time,
-            started_above_ceiling: totals.started_above_ceiling,
-        })
+        Ok(AscentSummary::of(written_prefix(out, written), totals))
     }
 
     /// Start an ascent plan to be worked out a step at a time.
@@ -1186,12 +1280,7 @@ impl DecoModel {
                 AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
                 AscentStep::Surfaced(totals) => {
                     debug_assert!(written <= out.len(), "never write past the buffer");
-                    return Ok(AscentSummary {
-                        stops: written_prefix(out, written),
-                        time_to_surface: totals.time_to_surface,
-                        stop_time: totals.stop_time,
-                        started_above_ceiling: totals.started_above_ceiling,
-                    });
+                    return Ok(AscentSummary::of(written_prefix(out, written), totals));
                 }
             }
         }
@@ -1410,6 +1499,41 @@ fn hypoxic_depth(gas: Gas, config: &AscentConfig, env: &Environment) -> Meters {
     }
     let ambient = Bar::new(config.min_ppo2.get() / gas.o2());
     next_stop_depth(env.depth_at(ambient), config.stop_interval)
+}
+
+/// The breaks to take at a stop at `depth` on `stop_gas`, if any.
+///
+/// Breaks are taken when the configuration asks for them, the stop gas is
+/// rich enough there, and the list holds a leaner gas usable at that depth.
+/// The break gas is the leanest such gas.
+fn breaks_at(
+    gases: &[Gas],
+    depth: Meters,
+    stop_gas: Gas,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Option<Breaks> {
+    let (on, off) = config.oxygen_breaks()?;
+    let ambient = env.ambient_at(depth);
+    if stop_gas.ppo2(ambient) < config.break_above_ppo2 {
+        return None;
+    }
+    let mut leanest: Option<Gas> = None;
+    for &gas in gases {
+        let leaner = gas.o2() < stop_gas.o2();
+        if leaner && usable_gas(&[gas], depth, depth, config, env).is_ok() {
+            match leanest {
+                Some(current) if current.o2() <= gas.o2() => {}
+                _ => leanest = Some(gas),
+            }
+        }
+    }
+    debug_assert!(on > 0 && off > 0, "validated break periods are positive");
+    leanest.map(|gas| Breaks {
+        on: f64::from(on),
+        off: f64::from(off),
+        gas,
+    })
 }
 
 /// The gas to leave `depth` on: within its limit there and still breathable

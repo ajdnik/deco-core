@@ -54,6 +54,9 @@ pub enum Field {
     NitrogenTension,
     /// Oxygen toxicity units.
     Otu,
+    /// [`AscentConfig`](crate::AscentConfig) oxygen break periods or
+    /// threshold.
+    OxygenBreak,
     /// Oxygen partial pressure.
     Ppo2,
     /// Rebreather setpoint.
@@ -101,6 +104,7 @@ impl Field {
             Self::MinPpo2 => "minimum oxygen pressure",
             Self::NitrogenTension => "nitrogen tension",
             Self::Otu => "OTU",
+            Self::OxygenBreak => "oxygen break",
             Self::Ppo2 => "oxygen pressure",
             Self::Setpoint => "setpoint",
             Self::StartingDepth => "starting depth",
@@ -356,6 +360,7 @@ mod tests {
             Field::MinPpo2,
             Field::NitrogenTension,
             Field::Otu,
+            Field::OxygenBreak,
             Field::Ppo2,
             Field::Setpoint,
             Field::StartingDepth,
