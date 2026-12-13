@@ -49,6 +49,26 @@ fn real_time(c: &mut Criterion) {
         );
         b.iter(|| black_box(&surface).no_decompression_limit(Meters::new(30.0), Gas::AIR));
     });
+    // The worst case for the search: nothing owes, so every sample is tried.
+    c.bench_function("no-decompression limit, unlimited", |b| {
+        let surface = DecoModel::new(
+            Environment::SEA_LEVEL_SALT,
+            Variant::C,
+            GradientFactors::MODERATE,
+        );
+        b.iter(|| black_box(&surface).no_decompression_limit(Meters::new(5.0), Gas::AIR));
+    });
+    c.bench_function("no-decompression limit within 99 min", |b| {
+        let surface = DecoModel::new(
+            Environment::SEA_LEVEL_SALT,
+            Variant::C,
+            GradientFactors::MODERATE,
+        );
+        let horizon = Minutes::new(99.0);
+        b.iter(|| {
+            black_box(&surface).no_decompression_limit_within(Meters::new(5.0), Gas::AIR, horizon)
+        });
+    });
 }
 
 fn planning(c: &mut Criterion) {
@@ -60,6 +80,24 @@ fn planning(c: &mut Criterion) {
         b.iter(|| {
             black_box(&model)
                 .plan_ascent(Meters::new(40.0), &gases, &config, &mut stops)
+                .map(|plan| plan.stops.len())
+        });
+    });
+    // Three days at 30 m on air: days of decompression, stops of many hours.
+    c.bench_function("plan ascent after 72 h at 30 m", |b| {
+        let mut saturated = DecoModel::new(
+            Environment::SEA_LEVEL_SALT,
+            Variant::C,
+            GradientFactors::MODERATE,
+        );
+        saturated
+            .record(Meters::new(30.0), Minutes::new(72.0 * 60.0), Gas::AIR)
+            .expect("valid exposure");
+        let long = AscentConfig::default().with_max_stop_minutes(deco_core::MAX_STOP_MINUTES);
+        let mut stops = [Stop::default(); 32];
+        b.iter(|| {
+            black_box(&saturated)
+                .plan_ascent(Meters::new(30.0), &[Gas::AIR], &long, &mut stops)
                 .map(|plan| plan.stops.len())
         });
     });

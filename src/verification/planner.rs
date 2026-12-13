@@ -6,6 +6,7 @@ use super::*;
 fn planner_config_contract() {
     let config = AscentConfig {
         max_iterations: kani::any(),
+        max_stop_minutes: kani::any(),
         stop_interval: Meters::new(float()),
         ascent_rate: float(),
         max_ppo2: Bar::new(float()),
@@ -16,6 +17,8 @@ fn planner_config_contract() {
     let tolerance = config.gas_switch_tolerance.get();
     let valid = config.max_iterations > 0
         && config.max_iterations <= MAX_PLAN_ITERATIONS
+        && config.max_stop_minutes > 0
+        && config.max_stop_minutes <= crate::MAX_STOP_MINUTES
         && positive(config.stop_interval.get())
         && positive(config.ascent_rate)
         && positive(config.max_ppo2.get())
@@ -70,8 +73,68 @@ fn clearing_hold(
     model.set_gradient_factors(GradientFactors::RAW);
     Ok(())
 }
-fn persistent_hold(_: &mut DecoModel, _: Meters, _: Minutes, _: Gas) -> Result<(), Error> {
-    Ok(())
+
+// What a trial hold finds: the ceiling one hold later, without the copy of the
+// model the real `ceiling_after` makes. Symbolic execution of that copy inside
+// the search loop is what the planner proofs cannot afford.
+fn clears_after_any_hold(
+    _: &DecoModel,
+    depth: Meters,
+    duration: Minutes,
+    _: Gas,
+) -> Result<Meters, Error> {
+    assert_eq!(depth, Meters::new(6.0));
+    assert!(duration.get() >= 1.0);
+    Ok(Meters::ZERO)
+}
+fn never_clears(_: &DecoModel, _: Meters, duration: Minutes, _: Gas) -> Result<Meters, Error> {
+    assert!(duration.get() >= 1.0);
+    Ok(Meters::new(3.0))
+}
+
+// One step of the stop-length search, from every state the search can be in:
+// nothing longer than `lo` has failed to clear, nothing shorter than `hi` has
+// cleared, and the trial lies between them.
+#[kani::proof]
+fn hold_search_step_narrows_or_settles() {
+    let lo: u32 = kani::any();
+    let trial: u32 = kani::any();
+    let hi: Option<u32> = kani::any();
+    let max_stop: u32 = kani::any();
+    let cleared: bool = kani::any();
+    kani::assume(lo < trial && trial <= max_stop);
+    kani::assume(hi.is_none_or(|hi| trial < hi && hi <= max_stop));
+    let mut search = crate::plan::HoldSearch { lo, hi, trial };
+    let result = search.advance(cleared, max_stop);
+    let new_hi = if cleared { Some(trial) } else { hi };
+    let new_lo = if cleared { lo } else { trial };
+    match (result, new_hi) {
+        // Nothing has cleared and the cap is reached.
+        (Err(error), None) => {
+            assert_eq!(error, PlanError::StopTooLong);
+            assert_eq!(trial, max_stop);
+        }
+        // Still doubling: a strictly longer trial under the cap.
+        (Ok(None), None) => {
+            assert!(search.lo == trial && search.hi.is_none());
+            assert!(search.trial > trial && search.trial <= max_stop);
+        }
+        // Bisecting: the next trial is strictly inside a narrower bracket.
+        (Ok(None), Some(top)) => {
+            assert!(search.lo == new_lo && search.hi == Some(top));
+            assert!(new_lo < search.trial && search.trial < top);
+            assert!(hi.is_none_or(|old| top - new_lo < old - lo));
+        }
+        // Settled: the hold clears and one minute less was tried and did not.
+        (Ok(Some(minutes)), Some(top)) => {
+            assert!(minutes == top && top - new_lo == 1 && top <= max_stop);
+        }
+        _ => panic!("a cleared trial always leaves a bracket"),
+    }
+    kani::cover!(result == Err(PlanError::StopTooLong));
+    kani::cover!(result == Ok(None) && search.hi.is_none());
+    kani::cover!(result == Ok(None) && search.hi.is_some());
+    kani::cover!(matches!(result, Ok(Some(_))));
 }
 
 #[kani::proof]
@@ -80,6 +143,7 @@ fn persistent_hold(_: &mut DecoModel, _: Meters, _: Minutes, _: Gas) -> Result<(
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after, clears_after_any_hold)]
 #[kani::stub(DecoModel::record, clearing_hold)]
 fn planner_last_stop_buffer_and_summary() {
     let model = surface_model();
@@ -152,7 +216,7 @@ fn planner_last_stop_buffer_and_summary() {
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
-#[kani::stub(DecoModel::record, persistent_hold)]
+#[kani::stub(DecoModel::ceiling_after, never_clears)]
 fn planner_persistent_ceiling_exhausts_budget() {
     let model = surface_model();
     let before = model.snapshot();
@@ -281,28 +345,30 @@ fn planner_hold_failure_is_propagated() {
     kani::cover!(len == 2);
 }
 
-// Full-loop experiment timed out; the shared guard is proved below.
-#[cfg(kani_expensive)]
 #[kani::proof]
-#[kani::unwind(602)]
+#[kani::unwind(33)]
 #[kani::stub(DecoModel::validate, accepted_model)]
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
-#[kani::stub(DecoModel::record, persistent_hold)]
+#[kani::stub(DecoModel::ceiling_after, never_clears)]
 fn planner_stop_cap_and_budget_precedence() {
     let model = surface_model();
     let before = model.snapshot();
     let cap_reachable: bool = kani::any();
-    // One outer iteration plus 600 one-minute holds consumes 601 units.
-    let budget = if cap_reachable { 601 } else { 600 };
+    // One outer iteration plus trials of 1, 2, 4, ... 512 and 600 minutes
+    // consumes 12 units; the cap is then reported without spending another.
+    let budget = if cap_reachable { 12 } else { 11 };
     let config = AscentConfig {
         max_iterations: budget,
         last_stop: Meters::new(6.0),
         ..AscentConfig::default()
     };
     let mut buffer = [Stop::default(); 2];
-    let result = model.plan_ascent(Meters::new(6.0), &[Gas::AIR], &config, &mut buffer);
+    let result = model
+        .plan_ascent(Meters::new(6.0), &[Gas::AIR], &config, &mut buffer)
+        // Release the buffer borrow: keep only the outcome.
+        .map(|summary| summary.stops.len());
     assert_eq!(
         result,
         Err(if cap_reachable {
@@ -334,22 +400,19 @@ fn planner_iteration_budget_contract() {
 }
 
 #[kani::proof]
-fn planner_hold_cap_precedes_budget() {
+fn planner_hold_trials_grow_to_the_cap() {
     let minutes: u32 = kani::any();
-    let original: u32 = kani::any();
-    let mut budget = original;
-    let result = crate::plan::check_hold_budget(minutes, &mut budget);
-    if minutes >= 600 {
+    let max_stop: u32 = kani::any();
+    let result = crate::plan::next_trial(minutes, max_stop);
+    if minutes >= max_stop {
         assert_eq!(result, Err(PlanError::StopTooLong));
-        assert_eq!(budget, original);
-    } else if original == 0 {
-        assert_eq!(result, Err(PlanError::BudgetExceeded));
-        assert_eq!(budget, original);
     } else {
-        assert_eq!(result, Ok(()));
-        assert_eq!(budget, original - 1);
+        let next = result.unwrap();
+        assert!(next > minutes && next <= max_stop);
+        // Doubling, unless the cap or the first minute intervenes.
+        assert!(next == max_stop || next == 1 || u64::from(next) == 2 * u64::from(minutes));
     }
-    kani::cover!(minutes == 599 && original == 0);
-    kani::cover!(minutes == 600 && original == 0);
-    kani::cover!(minutes == 599 && original == 1);
+    kani::cover!(minutes == 599 && max_stop == 600);
+    kani::cover!(minutes == 600 && max_stop == 600);
+    kani::cover!(minutes == 0 && max_stop == u32::MAX);
 }

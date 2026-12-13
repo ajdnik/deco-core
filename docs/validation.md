@@ -209,7 +209,7 @@ to every finite nonnegative duration and all published half-times. These are
 scalar range guarantees, not numerical accuracy or whole-model correctness proofs.
 Representative moving Schreiner ramps also have range proofs and independent
 high-precision regression tests. Planner proofs cover first-update error
-propagation and the actual budget/600-minute-cap guards.
+propagation, the actual budget guard and the stop-length trial sequence.
 The separate **Formal verification** workflow runs
 these proofs on pushes and pull requests. See [the verification guide, proof inventory and roadmap](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
 for the pinned verifier, required proof flags, exact bounds, trusted dependencies, and remaining work. These

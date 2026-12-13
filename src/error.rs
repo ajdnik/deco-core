@@ -39,6 +39,8 @@ pub enum Field {
     MaxIterations,
     /// [`AscentConfig`](crate::AscentConfig) oxygen partial pressure limit.
     MaxPpo2,
+    /// [`AscentConfig`](crate::AscentConfig) per-stop cap.
+    MaxStop,
     /// Water density, as metres per bar.
     MetersPerBar,
     /// A nitrogen tissue tension.
@@ -83,6 +85,7 @@ impl Field {
             Self::LastStop => "last stop",
             Self::MaxIterations => "iteration budget",
             Self::MaxPpo2 => "maximum oxygen pressure",
+            Self::MaxStop => "maximum stop length",
             Self::MetersPerBar => "metres per bar",
             Self::NitrogenTension => "nitrogen tension",
             Self::Otu => "OTU",
@@ -219,8 +222,9 @@ pub enum PlanError {
     BufferTooSmall,
     /// No gas in the set met the upper MOD limit at some ascent depth.
     NoGasWithinMod,
-    /// A stop ran past the planner's internal cap of 600 minutes without the
-    /// ceiling lifting, a computational limit, not a physiological conclusion.
+    /// A stop ran past [`AscentConfig::max_stop_minutes`](crate::AscentConfig::max_stop_minutes)
+    /// without the ceiling lifting, a computational limit, not a physiological
+    /// conclusion.
     StopTooLong,
     /// The gas list was empty.
     NoGases,

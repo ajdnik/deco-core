@@ -44,8 +44,8 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
-All 60 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 160 satisfied reachability covers. The audited
+All 62 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 166 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the `math::lerp` function contract (`-Z function-contracts`) reused by the
 composed GF and blend harnesses.
@@ -167,22 +167,36 @@ These are error-propagation proofs under an abstraction, not demonstrations that
 the numerical kernels fail for these particular physical inputs; later failures
 after already-written stops remain to be covered.
 
-The actual planner now shares two private resource-check helpers with default
-proofs. Extraction preserves the original control-flow order:
+The actual planner shares its resource guards and its stop-length search with
+default proofs:
 
 - `planner_iteration_budget_contract`: for every u32 budget, zero rejects without
   mutation and a positive value succeeds with exactly one unit deducted.
-- `planner_hold_cap_precedes_budget`: for every u32 minute count and budget,
-  counts >= 600 return StopTooLong without spending budget; below 600, zero
-  budget returns BudgetExceeded, otherwise exactly one unit is deducted.
+- `planner_hold_trials_grow_to_the_cap`: for every u32 trial length and cap, a
+  trial at or past the cap returns StopTooLong; otherwise the next trial is
+  strictly longer, within the cap, and double the last unless the cap or the
+  first minute intervenes.
+- `hold_search_step_narrows_or_settles`: one step of the search from every
+  bracketed state and either trial outcome. It reports StopTooLong only at the
+  cap with nothing cleared; otherwise it lengthens the trial under the cap,
+  strictly narrows the bracket, or settles on a hold that cleared and whose
+  predecessor was tried and did not.
+- `planner_stop_cap_and_budget_precedence`: the real search inside the planner
+  against a ceiling that never clears. Trials run at 1, 2, 4, ... 512 and 600
+  minutes under the default cap; a budget of 12 reports the cap and a budget of
+  11 runs out first. This harness timed out when a stop was held one minute at
+  a time and is now part of the passing inventory.
 
-Covers distinguish 599/600 minutes and zero/one remaining budget. These are
-unbounded counter-domain proofs of the actual guards; they do not prove all
-planner loops terminate or establish behavior of numerical subcalls.
+The first three are unbounded counter-domain proofs of the actual guards. The
+step proof shows each step makes progress; that the search finishes within its
+fixed trial bound for every cap up to `MAX_STOP_MINUTES` is checked by the unit
+tests in `src/plan.rs`, not by Kani. None of these establish behavior of
+numerical subcalls.
 
-A full-loop `planner_stop_cap_and_budget_precedence` harness also exists under
-`cfg(kani_expensive)`. Unrolling 600 holds at budgets 600/601 timed out after
-60 seconds; it remains unresolved and excluded from the passing inventory.
+The search is written as a small state machine the planner loop drives, with
+the budget spent in the loop itself. That shape is deliberate: a search that
+returned its answer through a `Result` made every later value symbolic and the
+whole-planner harnesses went from seconds to timeouts.
 
 ## Numerical implementation proofs
 

@@ -132,10 +132,16 @@ fn ndl_distinguishes_horizon_from_obligation() {
         Variant::C,
         GradientFactors::default(),
     );
-    assert!(matches!(
+    assert_eq!(
         m.no_decompression_limit(Meters::ZERO, Gas::AIR).unwrap(),
-        Ndl::BeyondHorizon(_)
-    ));
+        Ndl::Unlimited
+    );
+    let hour = Minutes::new(60.0);
+    assert_eq!(
+        m.no_decompression_limit_within(Meters::ZERO, Gas::AIR, hour)
+            .unwrap(),
+        Ndl::BeyondHorizon(hour)
+    );
 }
 #[test]
 fn generated_profiles_have_finite_bounded_results() {

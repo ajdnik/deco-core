@@ -19,13 +19,26 @@ use crate::model::DecoModel;
 use crate::oxygen::MAX_PPO2_DECO;
 use crate::units::{Bar, Meters, Minutes};
 
-/// Longest a single stop may run before the planner gives up.
-const MAX_STOP_MINUTES: u32 = 600;
+/// Largest per-stop cap [`AscentConfig::validate`] accepts, in whole minutes.
+///
+/// Fourteen days. This bounds the search for a stop's length; it says nothing
+/// about how long a stop the model is fit to schedule.
+pub const MAX_STOP_MINUTES: u32 = 20_160;
+
+/// Per-stop cap of [`AscentConfig::default`], in whole minutes.
+const DEFAULT_MAX_STOP_MINUTES: u32 = 600;
+
+/// Most trials the stop-length search can take.
+///
+/// Doubling from one minute reaches any cap up to [`MAX_STOP_MINUTES`] in at
+/// most `log2(cap) + 2` trials, the last of them at the cap itself. Halving
+/// the bracket that leaves, which is narrower than the cap, takes fewer.
+const HOLD_SEARCH_TRIALS: u32 = (MAX_STOP_MINUTES.ilog2() + 2) * 2;
 
 /// Largest iteration budget [`AscentConfig::validate`] accepts.
 ///
-/// Each iteration is one ceiling evaluation plus at most one minute of model
-/// time, so this caps the worst-case cost of a single [`DecoModel::plan_ascent`] call
+/// Each iteration is one ceiling evaluation plus at most one tissue update, so
+/// this caps the worst-case cost of a single [`DecoModel::plan_ascent`] call
 /// regardless of configuration. Ten times the default budget.
 pub const MAX_PLAN_ITERATIONS: u32 = 100_000;
 
@@ -39,8 +52,12 @@ const _: () = assert!(
     "the default budget must pass validation"
 );
 const _: () = assert!(
-    MAX_STOP_MINUTES < DEFAULT_MAX_ITERATIONS,
-    "the default budget must allow a maximum-length stop"
+    DEFAULT_MAX_STOP_MINUTES > 0 && DEFAULT_MAX_STOP_MINUTES <= MAX_STOP_MINUTES,
+    "the default stop cap must pass validation"
+);
+const _: () = assert!(
+    HOLD_SEARCH_TRIALS < DEFAULT_MAX_ITERATIONS,
+    "the default budget must allow a full stop-length search"
 );
 
 /// One decompression stop.
@@ -74,7 +91,8 @@ impl Default for Stop {
 /// | `ascent_rate` | 10 | Metres per minute. |
 /// | `max_ppo2` | 1.6 bar | Oxygen limit used when choosing decompression gases. |
 /// | `gas_switch_tolerance` | 0.3 m | How far past its MOD a gas may still be selected. |
-/// | `max_iterations` | 10 000 | Total loop iterations, including one-minute holds. |
+/// | `max_iterations` | 10 000 | Total loop iterations, including stop-length trials. |
+/// | `max_stop_minutes` | 600 | Longest single stop, in whole minutes. |
 ///
 /// Each setting has a getter of the same name and a `with_*` builder.
 /// [`AscentConfig::validate`] rejects values that are out of range.
@@ -91,9 +109,13 @@ impl Default for Stop {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct AscentConfig {
-    /// Total loop iterations, including one-minute holds. Default: 10000,
+    /// Total loop iterations, including stop-length trials. Default: 10000,
     /// at most [`MAX_PLAN_ITERATIONS`].
     pub(crate) max_iterations: u32,
+    /// Longest single stop in whole minutes. Default: 600, at most
+    /// [`MAX_STOP_MINUTES`]. Raise it for exposures long enough to owe more
+    /// than ten hours at one depth.
+    pub(crate) max_stop_minutes: u32,
     /// Spacing between stops. Conventionally 3 m.
     pub(crate) stop_interval: Meters,
     /// Ascent rate in metres per minute. 10 is the common technical figure;
@@ -119,6 +141,7 @@ impl Default for AscentConfig {
     fn default() -> Self {
         AscentConfig {
             max_iterations: DEFAULT_MAX_ITERATIONS,
+            max_stop_minutes: DEFAULT_MAX_STOP_MINUTES,
             stop_interval: Meters::new(3.0),
             ascent_rate: 10.0,
             max_ppo2: MAX_PPO2_DECO,
@@ -129,10 +152,16 @@ impl Default for AscentConfig {
 }
 
 impl AscentConfig {
-    /// Total loop iterations, including one-minute holds.
+    /// Total loop iterations, including stop-length trials.
     #[must_use]
     pub const fn max_iterations(&self) -> u32 {
         self.max_iterations
+    }
+
+    /// Longest single stop, in whole minutes.
+    #[must_use]
+    pub const fn max_stop_minutes(&self) -> u32 {
+        self.max_stop_minutes
     }
 
     /// Spacing between stops.
@@ -169,6 +198,16 @@ impl AscentConfig {
     #[must_use]
     pub const fn with_max_iterations(mut self, max_iterations: u32) -> Self {
         self.max_iterations = max_iterations;
+        self
+    }
+
+    /// Set the longest single stop, in whole minutes.
+    ///
+    /// A stop that has not cleared by then fails the plan with
+    /// [`PlanError::StopTooLong`].
+    #[must_use]
+    pub const fn with_max_stop_minutes(mut self, max_stop_minutes: u32) -> Self {
+        self.max_stop_minutes = max_stop_minutes;
         self
     }
 
@@ -213,8 +252,9 @@ impl AscentConfig {
     ///
     /// [`Error::InvalidInput`](crate::Error::InvalidInput) naming the first setting that is out of range:
     /// non-positive or non-finite distances, rate or pressure, a negative gas
-    /// switch tolerance, or an iteration budget of zero or above
-    /// [`MAX_PLAN_ITERATIONS`].
+    /// switch tolerance, an iteration budget of zero or above
+    /// [`MAX_PLAN_ITERATIONS`], or a stop cap of zero or above
+    /// [`MAX_STOP_MINUTES`].
     pub fn validate(&self) -> Result<(), crate::Error> {
         crate::error::positive(self.stop_interval.get(), Field::StopInterval)?;
         crate::error::positive(self.ascent_rate, Field::AscentRate)?;
@@ -223,6 +263,9 @@ impl AscentConfig {
         crate::error::nonnegative(self.gas_switch_tolerance.get(), Field::GasSwitchTolerance)?;
         if self.max_iterations == 0 || self.max_iterations > MAX_PLAN_ITERATIONS {
             return Err(crate::Error::InvalidInput(Field::MaxIterations));
+        }
+        if self.max_stop_minutes == 0 || self.max_stop_minutes > MAX_STOP_MINUTES {
+            return Err(crate::Error::InvalidInput(Field::MaxStop));
         }
         Ok(())
     }
@@ -269,11 +312,85 @@ pub(crate) fn spend_iteration(budget: &mut u32) -> Result<(), PlanError> {
     Ok(())
 }
 
-pub(crate) fn check_hold_budget(minutes: u32, budget: &mut u32) -> Result<(), PlanError> {
-    if minutes >= MAX_STOP_MINUTES {
+/// The next, longer hold to try after `minutes` did not clear the stop.
+///
+/// Doubles, capped at `max_stop`. A hold already at the cap has nowhere to go,
+/// which is how a stop that cannot clear is reported.
+pub(crate) fn next_trial(minutes: u32, max_stop: u32) -> Result<u32, PlanError> {
+    if minutes >= max_stop {
         return Err(PlanError::StopTooLong);
     }
-    spend_iteration(budget)
+    let next = minutes.saturating_mul(2).max(1).min(max_stop);
+    debug_assert!(
+        next > minutes && next <= max_stop,
+        "trials grow and stay under the cap"
+    );
+    Ok(next)
+}
+
+/// Search for the shortest whole-minute hold that clears a stop.
+///
+/// Trial lengths double until one clears, then the bracket between the last
+/// hold that did not clear and the first that did is halved down to adjacent
+/// minutes. Every trial is taken from the state at the start of the stop, so
+/// the answer carries no rounding accumulated over the stop, and a stop of `m`
+/// minutes costs about `2 * log2(m)` ceiling evaluations rather than `m`.
+///
+/// The hold it settles on always clears, and one minute less was always tried
+/// and did not. That is the first clearing minute whenever waiting longer
+/// never makes a stop harder to leave.
+///
+/// This is only the arithmetic. The planner runs the trials and spends the
+/// budget, which keeps every fallible step in the planner loop itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct HoldSearch {
+    /// Longest hold tried that did not clear; zero before any has.
+    pub(crate) lo: u32,
+    /// Shortest hold tried that cleared.
+    pub(crate) hi: Option<u32>,
+    /// The hold to try next.
+    pub(crate) trial: u32,
+}
+
+impl HoldSearch {
+    /// A search that has tried nothing, starting at one minute.
+    pub(crate) const fn new() -> Self {
+        HoldSearch {
+            lo: 0,
+            hi: None,
+            trial: 1,
+        }
+    }
+
+    /// Take in whether the current trial cleared the stop, and choose the next.
+    ///
+    /// Returns the settled hold once the bracket has closed, and `None` while
+    /// there is another trial to run.
+    pub(crate) fn advance(
+        &mut self,
+        cleared: bool,
+        max_stop: u32,
+    ) -> Result<Option<u32>, PlanError> {
+        if cleared {
+            self.hi = Some(self.trial);
+        } else {
+            self.lo = self.trial;
+        }
+        let Some(hi) = self.hi else {
+            self.trial = next_trial(self.trial, max_stop)?;
+            return Ok(None);
+        };
+        let gap = hi.saturating_sub(self.lo);
+        debug_assert!(
+            gap >= 1,
+            "a hold that cleared is longer than one that did not"
+        );
+        if gap <= 1 {
+            return Ok(Some(hi));
+        }
+        self.trial = self.lo.saturating_add(gap / 2);
+        Ok(None)
+    }
 }
 
 impl DecoModel {
@@ -294,9 +411,9 @@ impl DecoModel {
     ///    than `last_stop` unless the surface is reachable.
     /// 2. Travel there at `ascent_rate`, on the richest gas usable at the depth
     ///    being left. Travel is integrated with Schreiner's equation.
-    /// 3. Switch to the richest gas usable at the stop and hold, one minute at
-    ///    a time, until the ceiling lifts past the next increment. From the
-    ///    last stop the next move is the surface, so the whole remaining
+    /// 3. Switch to the richest gas usable at the stop and hold for the fewest
+    ///    whole minutes that lift the ceiling past the next increment. From
+    ///    the last stop the next move is the surface, so the whole remaining
     ///    obligation is discharged there.
     /// 4. Repeat until the diver surfaces.
     ///
@@ -392,22 +509,30 @@ impl DecoModel {
             // At the stop, switch to the richest gas this depth allows.
             let stop_gas = best_gas(gases, depth, config, &env)?;
             let next_up = next_up(depth, config)?;
-            let mut minutes = 0u32;
-            // bound: `MAX_STOP_MINUTES` and the shared budget, both checked per minute.
-            while probe.ceiling().get() > next_up {
-                check_hold_budget(minutes, &mut budget)?;
-                probe.record(depth, Minutes::new(1.0), stop_gas)?;
-                minutes = minutes.saturating_add(1);
+            if probe.ceiling().get() <= next_up {
+                continue;
             }
-            if minutes > 0 {
-                let stop = Stop {
-                    depth,
-                    duration: Minutes::new(f64::from(minutes)),
-                    gas: stop_gas,
-                };
-                written = write_stop(out, written, stop)?;
-                stop_time += stop.duration.get();
+            let mut search = HoldSearch::new();
+            let mut settled = None;
+            for _ in 0..HOLD_SEARCH_TRIALS {
+                spend_iteration(&mut budget)?;
+                let trial = Minutes::new(f64::from(search.trial));
+                let cleared = probe.ceiling_after(depth, trial, stop_gas)?.get() <= next_up;
+                settled = search.advance(cleared, config.max_stop_minutes)?;
+                if settled.is_some() {
+                    break;
+                }
             }
+            // The search closes within its trial bound, so this is defensive.
+            let minutes = settled.ok_or(PlanError::StopTooLong)?;
+            let stop = Stop {
+                depth,
+                duration: Minutes::new(f64::from(minutes)),
+                gas: stop_gas,
+            };
+            probe.record(depth, stop.duration, stop_gas)?;
+            written = write_stop(out, written, stop)?;
+            stop_time += stop.duration.get();
         }
         summarize(&probe, out, written, stop_time, travel_time)
     }
@@ -538,16 +663,52 @@ mod tests {
     }
 
     #[test]
-    fn hold_cap_is_checked_before_the_budget() {
-        let mut budget = 0;
-        assert_eq!(
-            check_hold_budget(MAX_STOP_MINUTES, &mut budget),
-            Err(PlanError::StopTooLong)
-        );
-        assert_eq!(
-            check_hold_budget(MAX_STOP_MINUTES - 1, &mut budget),
-            Err(PlanError::BudgetExceeded)
-        );
+    fn trials_double_up_to_the_cap_and_then_fail() {
+        assert_eq!(next_trial(0, 600), Ok(1));
+        assert_eq!(next_trial(1, 600), Ok(2));
+        assert_eq!(next_trial(256, 600), Ok(512));
+        assert_eq!(next_trial(512, 600), Ok(600));
+        assert_eq!(next_trial(600, 600), Err(PlanError::StopTooLong));
+        assert_eq!(next_trial(u32::MAX - 1, u32::MAX), Ok(u32::MAX));
+        assert_eq!(next_trial(0, 0), Err(PlanError::StopTooLong));
+    }
+
+    /// Drive a search against "clears at `first` minutes or more".
+    fn run_search(first: u32, max_stop: u32) -> (Result<u32, PlanError>, u32) {
+        let mut search = HoldSearch::new();
+        let mut trials = 0u32;
+        loop {
+            trials = trials.saturating_add(1);
+            assert!(trials <= HOLD_SEARCH_TRIALS, "search exceeded its bound");
+            match search.advance(search.trial >= first, max_stop) {
+                Ok(None) => {}
+                Ok(Some(minutes)) => return (Ok(minutes), trials),
+                Err(error) => return (Err(error), trials),
+            }
+        }
+    }
+
+    #[test]
+    fn hold_search_finds_the_first_clearing_minute() {
+        for first in (1..=700).chain([4095, 4096, 4097, 16_383, 16_384, 16_385, 20_159, 20_160]) {
+            let (found, trials) = run_search(first, MAX_STOP_MINUTES);
+            assert_eq!(found, Ok(first));
+            assert!(trials <= HOLD_SEARCH_TRIALS, "{first}: {trials}");
+        }
+        // One minute is found in one trial.
+        assert_eq!(run_search(1, 600), (Ok(1), 1));
+        // A stop that clears exactly at the cap is allowed.
+        assert_eq!(run_search(600, 600).0, Ok(600));
+    }
+
+    #[test]
+    fn hold_search_gives_up_at_the_cap() {
+        // Trials of 1, 2, 4, ... 512 and 600 minutes.
+        assert_eq!(run_search(601, 600), (Err(PlanError::StopTooLong), 11));
+        assert_eq!(run_search(u32::MAX, 2), (Err(PlanError::StopTooLong), 2));
+        let (result, trials) = run_search(u32::MAX, MAX_STOP_MINUTES);
+        assert_eq!(result, Err(PlanError::StopTooLong));
+        assert!(trials <= HOLD_SEARCH_TRIALS / 2);
     }
 
     #[test]

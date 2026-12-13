@@ -244,6 +244,42 @@ fn main() {
 To see the schedule without a gas, leave it out of the list. Planning on the
 bottom mix alone shows the contingency.
 
+## Long exposures
+
+A stop is capped at 600 minutes by default, and a plan that needs a longer one
+fails with `PlanError::StopTooLong`. Raise the cap for exposures of many hours:
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), PlanError> {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    // Twenty-four hours at 30 m on air.
+    model.record(Meters::new(30.0), Minutes::new(24.0 * 60.0), Gas::AIR)?;
+
+    let config = AscentConfig::default().with_max_stop_minutes(deco_core::MAX_STOP_MINUTES);
+    let mut stops = [Stop::default(); 16];
+    let plan = model.plan_ascent(Meters::new(30.0), &[Gas::AIR], &config, &mut stops)?;
+    assert!(plan.stop_time > Minutes::new(600.0));
+    Ok(())
+}
+```
+
+The cost of planning does not grow with the length of the schedule in any way
+that matters: a stop's length is found by doubling and halving, not by stepping
+a minute at a time.
+
+That the planner returns a schedule is not evidence the schedule is sound.
+ZH-L16's slowest compartment has a 635 minute half-time, and the dives its
+limits were derived from lasted hours, not days. A diver who has spent a day at
+depth is close to saturated, and saturation decompression is practised with
+much slower ascents than any M-value model of this kind produces. Treat
+schedules for exposures beyond a few hours as extrapolation.
+
 ## What the planner does not do
 
 - It does not plan gas *volumes*. It tells you which gas and for how long;

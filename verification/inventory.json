@@ -297,9 +297,16 @@
       "minimum_covers": 2,
       "ci_seconds": 1
     },
-    "verification::planner::planner_hold_cap_precedes_budget": {
+    "verification::planner::hold_search_step_narrows_or_settles": {
       "source": "src/verification/planner.rs",
-      "domain": "All u32 hold minutes and budget values; 600-minute cap precedes budget consumption.",
+      "domain": "One step of the stop-length search from every bracketed state (lo < trial <= cap, and trial < hi <= cap once a hold has cleared) with either trial outcome: StopTooLong only at the cap with nothing cleared; otherwise a longer trial under the cap, a strictly narrower bracket, or a settled hold that cleared and whose predecessor did not.",
+      "stubs": [],
+      "minimum_covers": 4,
+      "ci_seconds": 2
+    },
+    "verification::planner::planner_hold_trials_grow_to_the_cap": {
+      "source": "src/verification/planner.rs",
+      "domain": "All u32 trial lengths and caps; a trial at or past the cap reports StopTooLong, otherwise the next trial is strictly longer, within the cap, and double the last unless the cap or the first minute intervenes.",
       "stubs": [],
       "minimum_covers": 3,
       "ci_seconds": 1
@@ -332,6 +339,7 @@
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after, clears_after_any_hold",
         "DecoModel::record, clearing_hold"
       ],
       "minimum_covers": 3,
@@ -345,10 +353,23 @@
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
-        "DecoModel::record, persistent_hold"
+        "DecoModel::ceiling_after, never_clears"
       ],
       "minimum_covers": 1,
       "ci_seconds": 24
+    },
+    "verification::planner::planner_stop_cap_and_budget_precedence": {
+      "source": "src/verification/planner.rs",
+      "domain": "A ceiling that never clears under the default 600-minute cap, through the real search: trials of 1, 2, 4, ... 512 and 600 minutes; budget 12 reports StopTooLong and budget 11 BudgetExceeded, without writing stops or modifying the input model; start/last stop 6 m, air, two slots",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after, never_clears"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 16
     },
     "verification::planner::planner_rejects_invalid_depth_before_model_work": {
       "source": "src/verification/planner.rs",
@@ -478,7 +499,6 @@
   "excluded_experiments": {
     "interpolation_containment_for_any_decay": "timeout; exhaustive four-way partition passes instead",
     "exp2_negative_infinity_is_zero": "generated NaN-on-division failure; outside finite production exponent domain",
-    "planner_stop_cap_and_budget_precedence": "timeout for complete 600-minute loop; scalar guards are proved",
     "schreiner_symbolic_rising_containment": "timeout",
     "schreiner_symbolic_falling_containment": "timeout",
     "schreiner_partition_rising_below": "timeout",
