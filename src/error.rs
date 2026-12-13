@@ -61,6 +61,9 @@ pub enum Field {
     Ppo2,
     /// Rebreather setpoint.
     Setpoint,
+    /// An [`AscentConfig`](crate::AscentConfig) setpoint change, or one too
+    /// many.
+    SetpointChange,
     /// Depth an ascent starts from.
     StartingDepth,
     /// Pressure at the start of a transit.
@@ -107,6 +110,7 @@ impl Field {
             Self::OxygenBreak => "oxygen break",
             Self::Ppo2 => "oxygen pressure",
             Self::Setpoint => "setpoint",
+            Self::SetpointChange => "setpoint change",
             Self::StartingDepth => "starting depth",
             Self::StartingPressure => "starting pressure",
             Self::StopInterval => "stop interval",
@@ -363,6 +367,7 @@ mod tests {
             Field::OxygenBreak,
             Field::Ppo2,
             Field::Setpoint,
+            Field::SetpointChange,
             Field::StartingDepth,
             Field::StartingPressure,
             Field::StopInterval,

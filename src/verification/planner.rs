@@ -32,6 +32,21 @@ fn planner_config_contract() {
         min_ppo2: Bar::new(float()),
         gas_switch_minutes: kani::any(),
         require_below_ceiling: kani::any(),
+        setpoint_changes: [
+            crate::plan::SetpointChange {
+                depth: Meters::new(float()),
+                setpoint: Bar::new(float()),
+            },
+            crate::plan::SetpointChange {
+                depth: Meters::new(float()),
+                setpoint: Bar::new(float()),
+            },
+            crate::plan::SetpointChange {
+                depth: Meters::new(float()),
+                setpoint: Bar::new(float()),
+            },
+        ],
+        setpoint_change_count: kani::any(),
         break_on_minutes: kani::any(),
         break_off_minutes: kani::any(),
         break_above_ppo2: Bar::new(float()),
@@ -52,6 +67,15 @@ fn planner_config_contract() {
         && config.surfacing_rate.is_none_or(positive)
         && (config.break_on_minutes == 0) == (config.break_off_minutes == 0)
         && positive(config.break_above_ppo2.get())
+        && config.setpoint_change_count <= 3
+        && config
+            .setpoint_changes
+            .iter()
+            .enumerate()
+            .all(|(index, change)| {
+                index >= usize::from(config.setpoint_change_count)
+                    || (positive(change.depth.get()) && positive(change.setpoint.get()))
+            })
         && config.rate_zone_count <= 3
         && config.rate_zones.iter().enumerate().all(|(index, zone)| {
             index >= usize::from(config.rate_zone_count)

@@ -201,6 +201,18 @@ fn loop_ascent(input: &mut Input, model: &DecoModel, from: Meters, config: &Asce
     let Ok(ccr) = Rebreather::new(Bar::new(input.setting(1.3, 2.0)), diluent) else {
         return;
     };
+    // Setpoint changes on the way up: a zero byte asks for none.
+    let mut config = *config;
+    let mut changes = Vec::new();
+    for _ in 0..input.byte() % 5 {
+        let change = (
+            Meters::new(input.setting(6.0, 60.0)),
+            Bar::new(input.setting(1.6, 2.0)),
+        );
+        config = config.with_setpoint_from(change.0, change.1);
+        changes.push(change);
+    }
+    let config = &config;
     let mut out = [Stop::default(); 32];
     let whole = model
         .plan_loop_ascent(from, &ccr, config, &mut out)
@@ -219,8 +231,15 @@ fn loop_ascent(input: &mut Input, model: &DecoModel, from: Meters, config: &Asce
         for stop in stops {
             assert!(stop.depth.get() > 0.0 && stop.duration.get() >= 1.0);
             assert!(stop.duration.get() <= f64::from(config.max_stop_minutes()));
+            // The stop reports the loop at the setpoint in force there.
             let ambient = model.environment().ambient_at(stop.depth);
-            assert_eq!(Ok(stop.gas), ccr.loop_gas(ambient));
+            let setpoint = config.setpoint_at(stop.depth, ccr.setpoint());
+            let held = Rebreather::new(setpoint, ccr.diluent()).unwrap();
+            assert_eq!(Ok(stop.gas), held.loop_gas(ambient));
+            assert!(
+                held.loop_gas(ambient).unwrap().ppo2(ambient).get()
+                    <= config.max_ppo2().get() + 1e-9
+            );
         }
     }
     if matches!(
@@ -234,7 +253,7 @@ fn loop_ascent(input: &mut Input, model: &DecoModel, from: Meters, config: &Asce
         let mut stops = Vec::new();
         for _ in 0..config.max_iterations() {
             let before = planner;
-            match planner.step(&[]) {
+            match planner.step() {
                 Ok(AscentStep::Working) => {}
                 Ok(AscentStep::Stop(stop)) => stops.push(stop),
                 Ok(AscentStep::Surfaced(totals)) => {

@@ -408,10 +408,21 @@ linear in ambient pressure and so has a closed-form solution. The leg is split
 where the loop turns to pure oxygen near the surface, and where it turns to
 plain diluent at depth.
 
-**Limits.** The plan fails with `NoBreathableGas` if the setpoint is below
-`min_ppo2`, and with `NoGasWithinMod` if the loop holds more than `max_ppo2`
-at the starting depth, which means the setpoint or the diluent is too rich
-there.
+**Raising the setpoint.** `with_setpoint_from(depth, setpoint)` runs the loop
+at another setpoint at and shallower than a depth, up to three times over: 1.3
+bar at depth and 1.6 from 6 m is `with_setpoint_from(Meters::new(6.0),
+Bar::new(1.6))`. The rebreather passed to the planner supplies the diluent and
+the setpoint at depth. A change takes effect from the first stop depth at or
+above the depth given, so the richer setpoint is never run deeper than asked.
+
+**Limits.** The plan fails with `NoBreathableGas` if a setpoint is below
+`min_ppo2`, and with `NoGasWithinMod` if the loop would hold more than
+`max_ppo2` at the deepest depth a setpoint is run at: the starting depth for
+the one in force there, and its own change depth for each one after. That
+means a setpoint or the diluent is too rich for that depth.
+
+**A step at a time.** `loop_ascent_planner` returns a `LoopAscentPlanner`,
+whose `step()` takes no gas list.
 
 ## Long exposures
 
@@ -455,8 +466,6 @@ schedules for exposures beyond a few hours as extrapolation.
   consumption is up to you.
 - It does not check narcotic depth or gas density. A mix is chosen on oxygen
   alone.
-- It does not change a rebreather's setpoint on the way up. A loop ascent is
-  planned at one setpoint.
 
 ## Related
 
