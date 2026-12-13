@@ -327,6 +327,7 @@ mod tests {
             Field::LastStop,
             Field::MaxIterations,
             Field::MaxPpo2,
+            Field::MaxStop,
             Field::MetersPerBar,
             Field::NitrogenTension,
             Field::Otu,

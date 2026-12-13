@@ -55,7 +55,10 @@ fuzz_target!(|data: &[u8]| {
         let mut minutes = 0.0;
         for stop in stops {
             assert!(stop.depth.is_finite() && stop.depth.get() > 0.0 && stop.depth <= previous);
-            assert!(stop.duration.is_finite() && (1.0..=f64::from(config.max_stop_minutes())).contains(&stop.duration.get()));
+            assert!(
+                stop.duration.is_finite()
+                    && (1.0..=f64::from(config.max_stop_minutes())).contains(&stop.duration.get())
+            );
             assert_eq!(stop.duration.get().fract(), 0.0);
             assert!(gases.contains(&stop.gas));
             assert!(stop.gas.is_within_mod(
