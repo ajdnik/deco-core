@@ -243,5 +243,7 @@ the total accuracy guarantee is still conditional.
 The [gradient/ceiling specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/GRADIENT_CEILING.md) adds
 17 theorems for interpolation, blending, and constant-GF ceiling algebra. The
 [oxygen specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/OXYGEN.md) adds eight theorems for
-accumulation and CNS recovery. These real-number results do not yet establish
+accumulation and CNS recovery and ten for the CNS limit past its table. The
+[loop specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/LOOP.md) adds six for the inert gas a rebreather loop
+delivers, and the [stop search specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/HOLD_SEARCH.md) six for the planner's search. These real-number results do not yet establish
 whole-model floating-point correctness or planner safety.

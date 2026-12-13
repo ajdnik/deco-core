@@ -5,6 +5,9 @@ import DecoSpec.Binary64Checks
 import DecoSpec.Exp2Limits
 import DecoSpec.GradientCeiling
 import DecoSpec.Oxygen
+import DecoSpec.OxygenLimits
+import DecoSpec.Loop
+import DecoSpec.HoldSearch
 import DecoSpec.Exp2Polynomial
 import DecoSpec.Exp2Composition
 import DecoSpec.Exp2Reduction
