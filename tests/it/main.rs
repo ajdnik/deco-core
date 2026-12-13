@@ -17,6 +17,7 @@
 
 mod common;
 
+mod air_breaks;
 mod baker;
 mod boundaries;
 mod closed_circuit;

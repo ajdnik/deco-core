@@ -13,6 +13,9 @@ pub enum Field {
     AmbientPressure,
     /// [`AscentConfig`](crate::AscentConfig) ascent rate.
     AscentRate,
+    /// An [`AscentConfig`](crate::AscentConfig) ascent rate zone, or one zone
+    /// too many.
+    AscentRateZone,
     /// CNS oxygen clock.
     CnsExposure,
     /// A depth.
@@ -51,10 +54,16 @@ pub enum Field {
     NitrogenTension,
     /// Oxygen toxicity units.
     Otu,
+    /// [`AscentConfig`](crate::AscentConfig) oxygen break periods or
+    /// threshold.
+    OxygenBreak,
     /// Oxygen partial pressure.
     Ppo2,
     /// Rebreather setpoint.
     Setpoint,
+    /// An [`AscentConfig`](crate::AscentConfig) setpoint change, or one too
+    /// many.
+    SetpointChange,
     /// Depth an ascent starts from.
     StartingDepth,
     /// Pressure at the start of a transit.
@@ -78,6 +87,7 @@ impl Field {
         match self {
             Self::AmbientPressure => "ambient pressure",
             Self::AscentRate => "ascent rate",
+            Self::AscentRateZone => "ascent rate zone",
             Self::CnsExposure => "CNS exposure",
             Self::Depth => "depth",
             Self::Duration => "duration",
@@ -97,8 +107,10 @@ impl Field {
             Self::MinPpo2 => "minimum oxygen pressure",
             Self::NitrogenTension => "nitrogen tension",
             Self::Otu => "OTU",
+            Self::OxygenBreak => "oxygen break",
             Self::Ppo2 => "oxygen pressure",
             Self::Setpoint => "setpoint",
+            Self::SetpointChange => "setpoint change",
             Self::StartingDepth => "starting depth",
             Self::StartingPressure => "starting pressure",
             Self::StopInterval => "stop interval",
@@ -332,6 +344,7 @@ mod tests {
         let fields = [
             Field::AmbientPressure,
             Field::AscentRate,
+            Field::AscentRateZone,
             Field::CnsExposure,
             Field::Depth,
             Field::Duration,
@@ -351,8 +364,10 @@ mod tests {
             Field::MinPpo2,
             Field::NitrogenTension,
             Field::Otu,
+            Field::OxygenBreak,
             Field::Ppo2,
             Field::Setpoint,
+            Field::SetpointChange,
             Field::StartingDepth,
             Field::StartingPressure,
             Field::StopInterval,

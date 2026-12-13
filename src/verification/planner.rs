@@ -3,6 +3,7 @@
 use super::*;
 
 #[kani::proof]
+#[kani::unwind(5)]
 fn planner_config_contract() {
     let config = AscentConfig {
         max_iterations: kani::any(),
@@ -13,9 +14,42 @@ fn planner_config_contract() {
         last_stop: Meters::new(float()),
         gas_switch_tolerance: Meters::new(float()),
         surfacing_rate: kani::any(),
+        rate_zones: [
+            crate::plan::RateZone {
+                depth: Meters::new(float()),
+                rate: float(),
+            },
+            crate::plan::RateZone {
+                depth: Meters::new(float()),
+                rate: float(),
+            },
+            crate::plan::RateZone {
+                depth: Meters::new(float()),
+                rate: float(),
+            },
+        ],
+        rate_zone_count: kani::any(),
         min_ppo2: Bar::new(float()),
         gas_switch_minutes: kani::any(),
         require_below_ceiling: kani::any(),
+        setpoint_changes: [
+            crate::plan::SetpointChange {
+                depth: Meters::new(float()),
+                setpoint: Bar::new(float()),
+            },
+            crate::plan::SetpointChange {
+                depth: Meters::new(float()),
+                setpoint: Bar::new(float()),
+            },
+            crate::plan::SetpointChange {
+                depth: Meters::new(float()),
+                setpoint: Bar::new(float()),
+            },
+        ],
+        setpoint_change_count: kani::any(),
+        break_on_minutes: kani::any(),
+        break_off_minutes: kani::any(),
+        break_above_ppo2: Bar::new(float()),
     };
     let positive = |v: f64| v.is_finite() && v > 0.0;
     let tolerance = config.gas_switch_tolerance.get();
@@ -31,6 +65,22 @@ fn planner_config_contract() {
         && tolerance.is_finite()
         && tolerance >= 0.0
         && config.surfacing_rate.is_none_or(positive)
+        && (config.break_on_minutes == 0) == (config.break_off_minutes == 0)
+        && positive(config.break_above_ppo2.get())
+        && config.setpoint_change_count <= 3
+        && config
+            .setpoint_changes
+            .iter()
+            .enumerate()
+            .all(|(index, change)| {
+                index >= usize::from(config.setpoint_change_count)
+                    || (positive(change.depth.get()) && positive(change.setpoint.get()))
+            })
+        && config.rate_zone_count <= 3
+        && config.rate_zones.iter().enumerate().all(|(index, zone)| {
+            index >= usize::from(config.rate_zone_count)
+                || (positive(zone.depth.get()) && positive(zone.rate))
+        })
         && least.is_finite()
         && least >= 0.0
         && least <= config.max_ppo2.get()
@@ -185,6 +235,7 @@ fn planner_last_stop_buffer_and_summary() {
         depth: Meters::new(99.0),
         duration: Minutes::new(99.0),
         gas: Gas::OXYGEN,
+        ..Stop::default()
     };
     let mut buffer = [sentinel; 2];
     let result = model
@@ -216,7 +267,8 @@ fn planner_last_stop_buffer_and_summary() {
             Stop {
                 depth: Meters::new(6.0),
                 duration: Minutes::new(1.0),
-                gas: Gas::AIR
+                gas: Gas::AIR,
+                ..Stop::default()
             }
         );
         assert_eq!(*buffer.last().unwrap(), sentinel);
@@ -442,4 +494,143 @@ fn planner_hold_trials_grow_to_the_cap() {
     kani::cover!(minutes == 599 && max_stop == 600);
     kani::cover!(minutes == 600 && max_stop == 600);
     kani::cover!(minutes == 0 && max_stop == u32::MAX);
+}
+
+// The step planner under the same abstraction as the whole-planner harnesses:
+// the 6 m last-stop scenario, taken a step at a time.
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
+#[kani::stub(DecoModel::record, clearing_hold)]
+fn stepper_last_stop_travels_holds_and_surfaces() {
+    let model = surface_model();
+    let before = model.snapshot();
+    let config = AscentConfig {
+        last_stop: Meters::new(6.0),
+        ..AscentConfig::default()
+    };
+    let gases = [Gas::AIR];
+    let mut planner = model
+        .ascent_planner(Meters::new(6.0), &gases, &config)
+        .unwrap();
+    assert_eq!(planner.depth(), Meters::new(6.0));
+
+    // Arrive at the stop the diver is already on; the ceiling is pending.
+    assert_eq!(planner.step(&gases), Ok(AscentStep::Working));
+    // One trial clears it: a one-minute stop on air.
+    let stop = Stop {
+        depth: Meters::new(6.0),
+        duration: Minutes::new(1.0),
+        gas: Gas::AIR,
+        ..Stop::default()
+    };
+    assert_eq!(planner.step(&gases), Ok(AscentStep::Stop(stop)));
+    // Then the surface.
+    let surfaced = planner.step(&gases);
+    let Ok(AscentStep::Surfaced(totals)) = surfaced else {
+        panic!("the third step surfaces");
+    };
+    assert_eq!(totals.stop_time, Minutes::new(1.0));
+    assert_eq!(totals.time_to_surface, Minutes::new(1.6));
+    assert!(!totals.started_above_ceiling);
+    assert_eq!(planner.depth(), Meters::ZERO);
+    // That a finished planner goes on giving the same answer is left to the
+    // integration tests: stepping it again here sends this proof from seconds
+    // to a timeout.
+    // The model the plan was started from is untouched.
+    same_state(before, model.snapshot());
+    kani::cover!(totals.stop_time == Minutes::new(1.0));
+}
+
+// A step that fails changes nothing, whichever update fails.
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, failed_transit)]
+#[kani::stub(DecoModel::record, clearing_hold)]
+fn stepper_failed_transit_changes_nothing() {
+    let model = surface_model();
+    let config = AscentConfig {
+        last_stop: Meters::new(6.0),
+        ..AscentConfig::default()
+    };
+    let gases = [Gas::AIR];
+    let mut planner = model
+        .ascent_planner(Meters::new(6.0), &gases, &config)
+        .unwrap();
+    let before = planner;
+    let failed = Err(PlanError::Calculation(Error::NumericalFailure));
+    assert_eq!(planner.step(&gases), failed);
+    assert!(planner == before);
+    assert_eq!(planner.step(&gases), failed);
+    assert!(planner == before);
+    kani::cover!(planner.depth() == Meters::new(6.0));
+}
+
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
+#[kani::stub(DecoModel::record, failed_hold)]
+fn stepper_failed_hold_changes_nothing() {
+    let model = surface_model();
+    let config = AscentConfig {
+        last_stop: Meters::new(6.0),
+        ..AscentConfig::default()
+    };
+    let gases = [Gas::AIR];
+    let mut planner = model
+        .ascent_planner(Meters::new(6.0), &gases, &config)
+        .unwrap();
+    assert_eq!(planner.step(&gases), Ok(AscentStep::Working));
+    let before = planner;
+    let failed = Err(PlanError::Calculation(Error::NumericalFailure));
+    assert_eq!(planner.step(&gases), failed);
+    assert!(planner == before);
+    kani::cover!(planner.depth() == Meters::new(6.0));
+}
+
+// Ascent rate and setpoint lookups: for any depth the answer is one of the
+// values configured, the deep value below every zone, and the zones in the
+// order of their depths.
+#[kani::proof]
+#[kani::unwind(5)]
+fn zone_lookups_return_a_configured_value() {
+    let config = AscentConfig::default()
+        .with_ascent_rate(9.0)
+        .with_ascent_rate_above(Meters::new(21.0), 6.0)
+        .with_ascent_rate_above(Meters::new(9.0), 3.0)
+        .with_surfacing_rate(1.0)
+        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3))
+        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+    let depth = float();
+    kani::assume(depth.is_finite() && depth >= 0.0);
+    let at = Meters::new(depth);
+
+    let rate = config.ascent_rate_at(at);
+    assert!(rate == 9.0 || rate == 6.0 || rate == 3.0 || rate == 1.0);
+    assert!((rate == 9.0) == (depth > 21.0));
+    assert!((rate == 1.0) == (depth <= 3.0));
+    assert!((rate == 3.0) == (depth > 3.0 && depth <= 9.0));
+
+    let deep = Bar::new(1.0);
+    let setpoint = config.setpoint_at(at, deep).get();
+    assert!(setpoint == 1.0 || setpoint == 1.3 || setpoint == 1.6);
+    assert!((setpoint == 1.0) == (depth > 21.0));
+    assert!((setpoint == 1.6) == (depth <= 6.0));
+
+    kani::cover!(rate == 9.0);
+    kani::cover!(rate == 6.0);
+    kani::cover!(rate == 3.0);
+    kani::cover!(rate == 1.0);
+    kani::cover!(setpoint == 1.3);
 }

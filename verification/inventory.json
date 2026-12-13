@@ -290,9 +290,71 @@
       "minimum_covers": 3,
       "ci_seconds": 1
     },
+    "verification::planner::stepper_last_stop_travels_holds_and_surfaces": {
+      "source": "src/verification/planner.rs",
+      "domain": "The step planner in the 6 m last-stop scenario under the planner abstraction: a first step arrives and finds the ceiling pending, a second settles a one-minute stop on air, a third surfaces with the exact totals; the input model is preserved. Concrete inputs; a repeated step after surfacing is left to the integration tests.",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
+        "DecoModel::record, clearing_hold"
+      ],
+      "minimum_covers": 1,
+      "ci_seconds": 15
+    },
+    "verification::planner::stepper_failed_transit_changes_nothing": {
+      "source": "src/verification/planner.rs",
+      "domain": "A step whose travel update fails, with a stub free to replace every field of the planner's private probe, returns the calculation error and leaves the planner equal to what it was; a second step fails the same way.",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, failed_transit",
+        "DecoModel::record, clearing_hold"
+      ],
+      "minimum_covers": 1,
+      "ci_seconds": 8
+    },
+    "verification::planner::stepper_failed_hold_changes_nothing": {
+      "source": "src/verification/planner.rs",
+      "domain": "A step whose trial hold fails, with a stub free to replace every field of the planner's private probe, returns the calculation error and leaves the planner equal to what it was.",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
+        "DecoModel::record, failed_hold"
+      ],
+      "minimum_covers": 1,
+      "ci_seconds": 8
+    },
+    "verification::planner::zone_lookups_return_a_configured_value": {
+      "source": "src/verification/planner.rs",
+      "domain": "Ascent rate and loop setpoint lookups for every finite nonnegative depth, on a fixed configuration of two rate zones, a surfacing rate and two setpoint changes: the result is one of the configured values, and each value applies exactly over its own depth range.",
+      "stubs": [],
+      "minimum_covers": 5,
+      "ci_seconds": 2
+    },
+    "verification::oxygen::oxygen_slices_are_bounded": {
+      "source": "src/verification/oxygen.rs",
+      "domain": "All pairs of finite oxygen pressures: a depth change is charged in between 1 and 64 slices, and in one when the two pressures are equal.",
+      "stubs": [],
+      "minimum_covers": 4,
+      "ci_seconds": 3
+    },
+    "verification::oxygen::loop_drive_has_three_regimes": {
+      "source": "src/verification/oxygen.rs",
+      "domain": "All finite ambient pressures, for a 1.3 bar loop on an air diluent: pure oxygen at or below setpoint plus water vapour, plain diluent at or above the pressure where the diluent delivers the setpoint, and between them an oxygen-free mix breathed at ambient less the setpoint, which stays above water vapour pressure.",
+      "stubs": [],
+      "minimum_covers": 3,
+      "ci_seconds": 2
+    },
     "verification::planner::planner_config_contract": {
       "source": "src/verification/planner.rs",
-      "domain": "Configuration accepts exactly its documented domains: finite positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap; All f64 bit patterns, u32 values and flags; actual validation",
+      "domain": "Configuration accepts exactly its documented domains: finite positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a finite positive depth and rate, oxygen break periods both set or both zero, finite positive break threshold, at most three setpoint changes each with a finite positive depth and setpoint; All f64 bit patterns, u32 values and flags; actual validation",
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 1
@@ -511,6 +573,7 @@
     "schreiner_partition_falling_below": "timeout",
     "schreiner_partition_falling_inside": "timeout",
     "schreiner_partition_falling_above": "timeout",
+    "cns_clock_limit_is_positive_and_bounded": "opt-in cfg(kani_expensive); libm::pow on a symbolic exponent exceeds the 15-minute harness timeout; the bounds are swept by tests/it/oxygen.rs; not in passing inventory",
     "cns_limit_monotone_segment_0": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
     "cns_limit_monotone_segment_1": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",
     "cns_limit_monotone_segment_2": "opt-in cfg(kani_expensive); two symbolic divisions exceed the 5-minute default harness timeout; not in passing inventory",

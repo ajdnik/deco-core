@@ -383,7 +383,7 @@ fn a_stepped_loop_plan_is_the_one_call_plan() {
     let mut stops = Vec::new();
     let totals = loop {
         assert!(stops.len() < 64);
-        match planner.step(&[]).unwrap() {
+        match planner.step().unwrap() {
             AscentStep::Stop(stop) => stops.push(stop),
             AscentStep::Surfaced(totals) => break totals,
             _ => {}
@@ -392,12 +392,7 @@ fn a_stepped_loop_plan_is_the_one_call_plan() {
     assert_eq!(plan.stops, &stops[..]);
     assert_eq!(plan.time_to_surface, totals.time_to_surface);
     assert_eq!(plan.stop_time, totals.stop_time);
-    // The gas list is not consulted on a loop.
-    let mut ignoring = model.loop_ascent_planner(from, &ccr, &config).unwrap();
-    let mut reference = model.loop_ascent_planner(from, &ccr, &config).unwrap();
-    for _ in 0..5 {
-        assert_eq!(ignoring.step(&[Gas::OXYGEN]), reference.step(&[]));
-    }
+    assert_eq!(planner.depth(), Meters::ZERO);
 }
 
 #[test]
@@ -521,4 +516,224 @@ fn a_loop_ascent_follows_the_surfacing_rate_and_a_deepening_ceiling() {
         .record_loop_transit(from, first.depth, leg, &ccr)
         .unwrap();
     assert!(arrived.ceiling() <= first.depth);
+}
+
+#[test]
+fn the_setpoint_can_be_raised_on_the_way_up() {
+    let diluent = Gas::trimix(0.10, 0.50).unwrap();
+    let deep = Rebreather::new(Bar::new(1.3), diluent).unwrap();
+    let rich = Rebreather::new(Bar::new(1.6), diluent).unwrap();
+    let env = Environment::SEA_LEVEL_SALT;
+    let model = loop_dive(&deep, 60.0, 25.0);
+    let from = Meters::new(60.0);
+    let single = AscentConfig::default();
+    let raised = single.with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+    assert_eq!(raised.validate(), Ok(()));
+
+    let (mut a, mut b) = ([Stop::default(); 32], [Stop::default(); 32]);
+    let at_one = model
+        .plan_loop_ascent(from, &deep, &single, &mut a)
+        .unwrap();
+    let plan = model
+        .plan_loop_ascent(from, &deep, &raised, &mut b)
+        .unwrap();
+    assert!(plan.time_to_surface < at_one.time_to_surface);
+
+    // Stops report the loop at the setpoint in force at their depth.
+    let loop_at = |depth: Meters| {
+        if depth <= Meters::new(6.0) {
+            rich
+        } else {
+            deep
+        }
+    };
+    for stop in plan.stops {
+        let ambient = env.ambient_at(stop.depth);
+        assert_eq!(stop.gas, loop_at(stop.depth).loop_gas(ambient).unwrap());
+    }
+    // Deeper than the change the two plans are the same.
+    for (ours, theirs) in plan.stops.iter().zip(at_one.stops) {
+        if ours.depth > Meters::new(6.0) {
+            assert_eq!(ours, theirs);
+        }
+    }
+
+    // Replay: each leg on the setpoint in force where it starts, cut at 6 m.
+    let mut diver = model;
+    let mut depth = from;
+    let mut waypoints: Vec<f64> = plan.stops.iter().map(|s| s.depth.get()).collect();
+    waypoints.extend([6.0, 0.0]);
+    waypoints.sort_by(|a, b| b.total_cmp(a));
+    waypoints.dedup();
+    for next in waypoints {
+        let next = Meters::new(next);
+        let leg = Minutes::new((depth.get() - next.get()) / 10.0);
+        diver
+            .record_loop_transit(depth, next, leg, &loop_at(depth))
+            .unwrap();
+        depth = next;
+        assert!(diver.ceiling().get() <= next.get() + 1e-6);
+        let Some((index, stop)) = plan.stops.iter().enumerate().find(|(_, s)| s.depth == next)
+        else {
+            continue;
+        };
+        let after = plan.stops.get(index + 1).map_or(Meters::ZERO, |s| s.depth);
+        let mut early = diver;
+        early
+            .record_loop(next, stop.duration - Minutes::new(1.0), &loop_at(next))
+            .unwrap();
+        assert!(early.ceiling() > after, "stop at {next} is a minute long");
+        diver
+            .record_loop(next, stop.duration, &loop_at(next))
+            .unwrap();
+        assert!(diver.ceiling() <= after);
+    }
+    assert!(!diver.in_decompression());
+
+    // The stepped planner agrees.
+    let mut planner = model.loop_ascent_planner(from, &deep, &raised).unwrap();
+    let mut stops = Vec::new();
+    let totals = loop {
+        assert!(stops.len() < 64);
+        match planner.step().unwrap() {
+            AscentStep::Stop(stop) => stops.push(stop),
+            AscentStep::Surfaced(totals) => break totals,
+            _ => {}
+        }
+    };
+    assert_eq!(plan.stops, &stops[..]);
+    assert_eq!(plan.time_to_surface, totals.time_to_surface);
+}
+
+#[test]
+fn setpoint_changes_apply_from_a_stop_depth_and_in_any_order() {
+    let deep = Bar::new(1.0);
+    let config = AscentConfig::default()
+        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3))
+        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+    let reversed = AscentConfig::default()
+        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6))
+        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3));
+    for (depth, setpoint) in [
+        (40.0, 1.0),
+        (21.1, 1.0),
+        (21.0, 1.3),
+        (6.1, 1.3),
+        (6.0, 1.6),
+        (0.0, 1.6),
+    ] {
+        let depth = Meters::new(depth);
+        assert_eq!(
+            config.setpoint_at(depth, deep),
+            Bar::new(setpoint),
+            "at {depth}"
+        );
+        assert_eq!(reversed.setpoint_at(depth, deep), Bar::new(setpoint));
+    }
+    // Given off the stop grid, a change waits for the stop above: the richer
+    // setpoint is never run deeper than asked.
+    let off_grid = AscentConfig::default().with_setpoint_from(Meters::new(5.0), Bar::new(1.6));
+    assert_eq!(off_grid.setpoint_at(Meters::new(5.0), deep), deep);
+    assert_eq!(off_grid.setpoint_at(Meters::new(3.0), deep), Bar::new(1.6));
+
+    // With no stops owed, a leg still ends where the setpoint changes, so the
+    // rest of the way up is taken on the new one.
+    let ccr = Rebreather::new(deep, Gas::AIR).unwrap();
+    let fresh = surface_model();
+    let from = Meters::new(30.0);
+    let mut planner = fresh.loop_ascent_planner(from, &ccr, &config).unwrap();
+    let mut waypoints = Vec::new();
+    for _ in 0..8 {
+        let step = planner.step().unwrap();
+        waypoints.push(planner.depth().get());
+        if matches!(step, AscentStep::Surfaced(_)) {
+            break;
+        }
+    }
+    assert_eq!(waypoints, [21.0, 6.0, 0.0]);
+    // A change to the setpoint already in force is no change: a loop at 1.3
+    // bar is cut only at 6 m.
+    let mut same = fresh
+        .loop_ascent_planner(from, &air_loop(), &config)
+        .unwrap();
+    assert!(matches!(same.step().unwrap(), AscentStep::Working));
+    assert_eq!(same.depth(), Meters::new(6.0));
+    // One setpoint all the way: one leg.
+    let mut single = fresh
+        .loop_ascent_planner(from, &ccr, &AscentConfig::default())
+        .unwrap();
+    assert!(matches!(single.step().unwrap(), AscentStep::Surfaced(_)));
+
+    // An open-circuit plan takes no notice.
+    let model = loaded();
+    let (mut a, mut b) = ([Stop::default(); 16], [Stop::default(); 16]);
+    let from = Meters::new(40.0);
+    let plain = model
+        .plan_ascent(from, &[Gas::AIR], &AscentConfig::default(), &mut a)
+        .unwrap();
+    let with = model
+        .plan_ascent(from, &[Gas::AIR], &config, &mut b)
+        .unwrap();
+    assert_eq!(plain, with);
+}
+
+#[test]
+fn each_setpoint_is_checked_where_it_is_run_deepest() {
+    let ccr = trimix_loop();
+    let model = loop_dive(&ccr, 60.0, 25.0);
+    let from = Meters::new(60.0);
+    let config = AscentConfig::default();
+    let mut out = [Stop::default(); 32];
+    let plan = |config: &AscentConfig, out: &mut [Stop]| {
+        model
+            .plan_loop_ascent(from, &ccr, config, out)
+            .map(|plan| plan.stops.len())
+    };
+    let change = |depth: f64, setpoint: f64| {
+        config.with_setpoint_from(Meters::new(depth), Bar::new(setpoint))
+    };
+
+    // 1.6 bar from 6 m is at the limit there, and allowed.
+    assert!(plan(&change(6.0, 1.6), &mut out).is_ok());
+    // From 9 m it is over the limit at 9 m.
+    assert_eq!(
+        plan(&change(9.0, 1.7), &mut out),
+        Err(PlanError::NoGasWithinMod)
+    );
+    // A change to a setpoint the configuration calls hypoxic.
+    assert_eq!(
+        plan(&change(6.0, 0.1), &mut out),
+        Err(PlanError::NoBreathableGas)
+    );
+    // A change given deeper than the start is in force from the start, and
+    // is checked there.
+    assert_eq!(
+        plan(&change(90.0, 1.7), &mut out),
+        Err(PlanError::NoGasWithinMod)
+    );
+    assert!(plan(&change(90.0, 1.5), &mut out).is_ok());
+
+    // Bad changes, and a fourth.
+    for (depth, setpoint) in [
+        (0.0, 1.3),
+        (-1.0, 1.3),
+        (f64::NAN, 1.3),
+        (6.0, 0.0),
+        (6.0, f64::INFINITY),
+    ] {
+        assert_eq!(
+            change(depth, setpoint).validate(),
+            Err(Error::InvalidInput(Field::SetpointChange))
+        );
+    }
+    let three = change(30.0, 1.1)
+        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3))
+        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+    assert_eq!(three.validate(), Ok(()));
+    assert_eq!(
+        three
+            .with_setpoint_from(Meters::new(3.0), Bar::new(1.6))
+            .validate(),
+        Err(Error::InvalidInput(Field::SetpointChange))
+    );
 }

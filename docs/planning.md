@@ -252,10 +252,59 @@ The defaults are the common technical ones. These settings change them:
 
 | Setting | What it does |
 |---|---|
+| `with_ascent_rate_above` | A different rate shallower than a depth, up to three times over: 9 m/min at depth, 6 from 21 m, 3 from 9 m. A zone takes effect from the first stop depth at or below the depth given. |
 | `with_surfacing_rate` | A different rate from the last stop to the surface. Many divers take the last few metres at 3 m/min or slower. |
 | `with_gas_switch_minutes` | Holds at least this long wherever the breathing gas changes, even where the ceiling asks for no stop. |
 | `with_min_ppo2` | The least oxygen a gas may deliver where it is breathed, 0.16 bar by default. |
+| `with_oxygen_breaks` | Breaks from a rich stop gas onto a lean one: so many minutes on, so many off, in turn. |
 | `with_require_below_ceiling` | Refuses a start above the ceiling instead of planning from it. |
+
+### Oxygen breaks
+
+Long stops on oxygen are commonly broken up, 12 minutes on and 6 off for
+instance, to hold down the oxygen exposure. `with_oxygen_breaks(on, off)` plans
+them.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bottom = Meters::new(60.0);
+    let mix = Gas::trimix(0.18, 0.45)?;
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    model.record(bottom, Minutes::new(30.0), mix)?;
+
+    let gases = [mix, Gas::EAN50, Gas::OXYGEN];
+    let config = AscentConfig::default().with_oxygen_breaks(12, 6);
+    let mut stops = [Stop::default(); 32];
+    let plan = model.plan_ascent(bottom, &gases, &config, &mut stops)?;
+
+    let last = plan.stops.last().ok_or("a stop")?;
+    // One entry for the stop: its whole time, and how much of that is break.
+    assert_eq!(last.gas, Gas::OXYGEN);
+    assert_eq!(last.break_gas, Some(mix));
+    assert!(last.break_minutes < last.duration);
+    Ok(())
+}
+```
+
+- **What the schedule shows.** A stop stays one entry. `duration` is all the
+  time at that depth, `break_minutes` is how much of it is on the break gas,
+  and `break_gas` names it. The stop starts on its own gas and alternates.
+- **Break time is not free.** It is planned on the gas actually breathed, which
+  clears inert gas more slowly. A stop with breaks is longer than the same stop
+  without, and the planner finds that length, not the unbroken one plus the
+  breaks.
+- **Where breaks are taken.** At stops whose gas delivers at least
+  `break_above_ppo2` there, 1.3 bar unless set, which covers oxygen at 6 m and
+  3 m. The break gas is the leanest gas in the list usable at that depth; if
+  there is none, that stop has no breaks. A stop no longer than the `on` period
+  never reaches one.
+- **Loop ascents** take no breaks: a loop holds its setpoint.
 
 ### Hypoxic mixes
 
@@ -359,10 +408,21 @@ linear in ambient pressure and so has a closed-form solution. The leg is split
 where the loop turns to pure oxygen near the surface, and where it turns to
 plain diluent at depth.
 
-**Limits.** The plan fails with `NoBreathableGas` if the setpoint is below
-`min_ppo2`, and with `NoGasWithinMod` if the loop holds more than `max_ppo2`
-at the starting depth, which means the setpoint or the diluent is too rich
-there.
+**Raising the setpoint.** `with_setpoint_from(depth, setpoint)` runs the loop
+at another setpoint at and shallower than a depth, up to three times over: 1.3
+bar at depth and 1.6 from 6 m is `with_setpoint_from(Meters::new(6.0),
+Bar::new(1.6))`. The rebreather passed to the planner supplies the diluent and
+the setpoint at depth. A change takes effect from the first stop depth at or
+above the depth given, so the richer setpoint is never run deeper than asked.
+
+**Limits.** The plan fails with `NoBreathableGas` if a setpoint is below
+`min_ppo2`, and with `NoGasWithinMod` if the loop would hold more than
+`max_ppo2` at the deepest depth a setpoint is run at: the starting depth for
+the one in force there, and its own change depth for each one after. That
+means a setpoint or the diluent is too rich for that depth.
+
+**A step at a time.** `loop_ascent_planner` returns a `LoopAscentPlanner`,
+whose `step()` takes no gas list.
 
 ## Long exposures
 
@@ -406,9 +466,6 @@ schedules for exposures beyond a few hours as extrapolation.
   consumption is up to you.
 - It does not check narcotic depth or gas density. A mix is chosen on oxygen
   alone.
-- It does not schedule air breaks during long oxygen stops.
-- It does not change a rebreather's setpoint on the way up. A loop ascent is
-  planned at one setpoint.
 
 ## Related
 

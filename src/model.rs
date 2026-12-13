@@ -39,8 +39,23 @@ const NDL_SAMPLES: u32 = 32;
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(crate) enum Breath {
     Open(Gas),
+    /// A cylinder gas taken with breaks on another.
+    Broken(Gas, Breaks),
     Loop(Rebreather),
 }
+
+/// Breaks from a stop gas: so long on it, so long on the break gas, and round
+/// again. Periods are in minutes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct Breaks {
+    pub(crate) on: f64,
+    pub(crate) off: f64,
+    pub(crate) gas: Gas,
+}
+
+/// Most periods one stop can be cut into: a stop of the longest length the
+/// planner allows, in periods of the shortest length it allows.
+const MAX_BREAK_PERIODS: u32 = crate::plan::MAX_STOP_MINUTES;
 
 /// Most slices a depth change is cut into for the oxygen clocks.
 const MAX_OXYGEN_SLICES: u32 = 64;
@@ -56,7 +71,7 @@ const OXYGEN_SLICE_BAR: f64 = 0.05;
 /// 0.05 bar keeps a leg from 0.5 to 2 bar within a few percent of the same
 /// leg taken in thousands of steps. A leg at one oxygen pressure, which is
 /// most of a rebreather dive, is a single slice.
-fn oxygen_slices(from: Bar, to: Bar) -> u32 {
+pub(crate) fn oxygen_slices(from: Bar, to: Bar) -> u32 {
     let range = math::abs(to.get() - from.get());
     let wanted = math::ceil(range / OXYGEN_SLICE_BAR);
     let mut slices = 1;
@@ -922,16 +937,87 @@ impl DecoModel {
         }
     }
 
-    /// [`DecoModel::record`] on either kind of breathing source.
+    /// Hold a stop of `duration` at `depth` on `gas`, with breaks if any are
+    /// given. Returns the time spent on the break gas.
+    ///
+    /// The stop starts on `gas` and alternates: `on` minutes of it, `off`
+    /// minutes of the break gas, and so on until the time is up. Break time is
+    /// recorded for what it is, on the gas breathed, so it off-gasses more
+    /// slowly and charges the oxygen clocks less.
+    pub(crate) fn record_stop(
+        &mut self,
+        depth: Meters,
+        duration: Minutes,
+        gas: Gas,
+        breaks: Option<Breaks>,
+    ) -> Result<Minutes, crate::Error> {
+        let Some(breaks) = breaks else {
+            self.record(depth, duration, gas)?;
+            return Ok(Minutes::ZERO);
+        };
+        let mut next = *self;
+        let (mut remaining, mut on_break, mut broken) = (duration.get(), false, 0.0);
+        for _ in 0..=MAX_BREAK_PERIODS {
+            if !math::is_positive(remaining) {
+                break;
+            }
+            let (period, breathed) = if on_break {
+                (breaks.off, breaks.gas)
+            } else {
+                (breaks.on, gas)
+            };
+            let spent = if period < remaining {
+                period
+            } else {
+                remaining
+            };
+            next.record(depth, Minutes::new(spent), breathed)?;
+            if on_break {
+                broken += spent;
+            }
+            remaining -= spent;
+            on_break = !on_break;
+        }
+        debug_assert!(
+            !math::is_positive(remaining) || remaining.is_nan(),
+            "periods of a minute or more use up any stop the planner allows"
+        );
+        *self = next;
+        Ok(Minutes::new(broken))
+    }
+
+    /// The ceiling after a stop of `duration` at `depth` on `gas`, with
+    /// breaks if any are given, leaving the model as it is.
+    pub(crate) fn ceiling_after_stop(
+        &self,
+        depth: Meters,
+        duration: Minutes,
+        gas: Gas,
+        breaks: Option<Breaks>,
+    ) -> Result<Meters, crate::Error> {
+        if breaks.is_none() {
+            return self.ceiling_after(depth, duration, gas);
+        }
+        let mut later = *self;
+        let _ = later.record_stop(depth, duration, gas, breaks)?;
+        Ok(later.ceiling())
+    }
+
+    /// [`DecoModel::record`] on any kind of breathing source. Returns the
+    /// time spent on a break gas, which is zero unless breaks are being taken.
     pub(crate) fn record_on(
         &mut self,
         depth: Meters,
         duration: Minutes,
         breath: Breath,
-    ) -> Result<(), crate::Error> {
+    ) -> Result<Minutes, crate::Error> {
         match breath {
-            Breath::Open(gas) => self.record(depth, duration, gas),
-            Breath::Loop(ccr) => self.record_loop(depth, duration, &ccr),
+            Breath::Open(gas) => self.record_stop(depth, duration, gas, None),
+            Breath::Broken(gas, breaks) => self.record_stop(depth, duration, gas, Some(breaks)),
+            Breath::Loop(ccr) => {
+                self.record_loop(depth, duration, &ccr)?;
+                Ok(Minutes::ZERO)
+            }
         }
     }
 
@@ -944,7 +1030,7 @@ impl DecoModel {
         breath: Breath,
     ) -> Result<Meters, crate::Error> {
         let mut later = *self;
-        later.record_on(depth, duration, breath)?;
+        let _ = later.record_on(depth, duration, breath)?;
         Ok(later.ceiling())
     }
 

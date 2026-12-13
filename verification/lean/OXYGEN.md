@@ -13,7 +13,10 @@ finite table limit between 45 and 720 minutes. The clock charges against
 `cns_clock_limit_minutes`, which is that table up to 1.6 bar and above it a
 log-linear continuation floored at one second. `DecoSpec/OxygenLimits.lean`
 specifies that continuation; see [below](#the-limit-past-the-table). Its
-floating-point evaluation is covered by tests, not by Kani. The exact-threshold lookup returns a
+floating-point evaluation is covered by tests, not by Kani: the harness for it,
+`cns_clock_limit_is_positive_and_bounded`, goes through `libm::pow` on a
+symbolic exponent and exceeds the 15-minute timeout, so it sits under
+`cfg(kani_expensive)` outside the passing inventory. The exact-threshold lookup returns a
 limit, while accumulation deliberately makes no charge at that threshold.
 
 The checked real properties are:
