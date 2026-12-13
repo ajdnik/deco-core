@@ -13,10 +13,10 @@
 use crate::environment::Environment;
 use crate::error::Field;
 use crate::error::PlanError;
-use crate::gas::{Gas, richest_gas_within_mod};
-use crate::math::ceil;
+use crate::gas::Gas;
+use crate::math::{ceil, floor};
 use crate::model::DecoModel;
-use crate::oxygen::MAX_PPO2_DECO;
+use crate::oxygen::{MAX_PPO2_DECO, MIN_PPO2};
 use crate::units::{Bar, Meters, Minutes};
 
 /// Largest per-stop cap [`AscentConfig::validate`] accepts, in whole minutes.
@@ -35,11 +35,17 @@ const DEFAULT_MAX_STOP_MINUTES: u32 = 600;
 /// the bracket that leaves, which is narrower than the cap, takes fewer.
 const HOLD_SEARCH_TRIALS: u32 = (MAX_STOP_MINUTES.ilog2() + 2) * 2;
 
+/// Times a travel leg is shortened because the ceiling on arrival would be
+/// deeper than the arrival depth. Each one moves the leg's end at least one
+/// stop deeper, so more than one or two is already unusual.
+const LEG_REFINEMENTS: u32 = 8;
+
 /// Largest iteration budget [`AscentConfig::validate`] accepts.
 ///
-/// Each iteration is one ceiling evaluation plus at most one tissue update, so
-/// this caps the worst-case cost of a single [`DecoModel::plan_ascent`] call
-/// regardless of configuration. Ten times the default budget.
+/// Each iteration is one travel leg or one stop-length trial, a bounded number
+/// of ceiling evaluations and tissue updates, so this caps the worst-case cost
+/// of a single [`DecoModel::plan_ascent`] call for a given gas list regardless
+/// of configuration. Ten times the default budget.
 pub const MAX_PLAN_ITERATIONS: u32 = 100_000;
 
 /// Iteration budget of [`AscentConfig::default`].
@@ -72,6 +78,16 @@ pub struct Stop {
     pub gas: Gas,
 }
 
+impl Stop {
+    const fn new(depth: Meters, duration: Minutes, gas: Gas) -> Self {
+        Stop {
+            depth,
+            duration,
+            gas,
+        }
+    }
+}
+
 impl Default for Stop {
     fn default() -> Self {
         Stop {
@@ -89,7 +105,11 @@ impl Default for Stop {
 /// | `stop_interval` | 3 m | Spacing between stops. |
 /// | `last_stop` | 3 m | Shallowest stop scheduled. Some divers prefer 6 m. |
 /// | `ascent_rate` | 10 | Metres per minute. |
+/// | `surfacing_rate` | as `ascent_rate` | Metres per minute from the last stop to the surface. |
 /// | `max_ppo2` | 1.6 bar | Oxygen limit used when choosing decompression gases. |
+/// | `min_ppo2` | 0.16 bar | Least oxygen a gas may deliver where it is breathed. |
+/// | `gas_switch_minutes` | 0 | Least time held at a depth where the gas changes. |
+/// | `require_below_ceiling` | `false` | Refuse a start above the ceiling instead of planning from it. |
 /// | `gas_switch_tolerance` | 0.3 m | How far past its MOD a gas may still be selected. |
 /// | `max_iterations` | 10 000 | Total loop iterations, including stop-length trials. |
 /// | `max_stop_minutes` | 600 | Longest single stop, in whole minutes. |
@@ -135,6 +155,17 @@ pub struct AscentConfig {
     /// density rather than the conventional 10 m per bar. Subsurface applies
     /// the same allowance as a rounding rule on the switch depth.
     pub(crate) gas_switch_tolerance: Meters,
+    /// Ascent rate from the last stop to the surface, in metres per minute.
+    /// `None` uses `ascent_rate`.
+    pub(crate) surfacing_rate: Option<f64>,
+    /// Least oxygen partial pressure a gas may deliver where it is breathed.
+    /// Defaults to [`MIN_PPO2`]. Zero disables the check.
+    pub(crate) min_ppo2: Bar,
+    /// Least whole minutes held at a depth where the breathing gas changes.
+    pub(crate) gas_switch_minutes: u32,
+    /// Fail with [`PlanError::AboveCeiling`] when the start is above the
+    /// ceiling, instead of planning a return to the first stop.
+    pub(crate) require_below_ceiling: bool,
 }
 
 impl Default for AscentConfig {
@@ -147,6 +178,10 @@ impl Default for AscentConfig {
             max_ppo2: MAX_PPO2_DECO,
             last_stop: Meters::new(3.0),
             gas_switch_tolerance: Meters::new(0.3),
+            surfacing_rate: None,
+            min_ppo2: MIN_PPO2,
+            gas_switch_minutes: 0,
+            require_below_ceiling: false,
         }
     }
 }
@@ -192,6 +227,34 @@ impl AscentConfig {
     #[must_use]
     pub const fn gas_switch_tolerance(&self) -> Meters {
         self.gas_switch_tolerance
+    }
+
+    /// Ascent rate from the last stop to the surface, in metres per minute.
+    /// The same as [`AscentConfig::ascent_rate`] unless set.
+    #[must_use]
+    pub const fn surfacing_rate(&self) -> f64 {
+        match self.surfacing_rate {
+            Some(rate) => rate,
+            None => self.ascent_rate,
+        }
+    }
+
+    /// Least oxygen partial pressure a gas may deliver where it is breathed.
+    #[must_use]
+    pub const fn min_ppo2(&self) -> Bar {
+        self.min_ppo2
+    }
+
+    /// Least whole minutes held at a depth where the breathing gas changes.
+    #[must_use]
+    pub const fn gas_switch_minutes(&self) -> u32 {
+        self.gas_switch_minutes
+    }
+
+    /// Whether a start above the ceiling is refused.
+    #[must_use]
+    pub const fn require_below_ceiling(&self) -> bool {
+        self.require_below_ceiling
     }
 
     /// Set the total loop iteration budget.
@@ -246,15 +309,65 @@ impl AscentConfig {
         self
     }
 
+    /// Set the ascent rate from the last stop to the surface, in metres per
+    /// minute. Many divers take the last few metres far slower than the rest
+    /// of the ascent.
+    #[must_use]
+    pub const fn with_surfacing_rate(mut self, surfacing_rate: f64) -> Self {
+        self.surfacing_rate = Some(surfacing_rate);
+        self
+    }
+
+    /// Set the least oxygen partial pressure a gas may deliver where it is
+    /// breathed. Zero disables the check, and a gas with no oxygen at all then
+    /// counts as usable.
+    #[must_use]
+    pub const fn with_min_ppo2(mut self, min_ppo2: Bar) -> Self {
+        self.min_ppo2 = min_ppo2;
+        self
+    }
+
+    /// Hold at least this many whole minutes wherever the breathing gas
+    /// changes, whether or not the ceiling asks for a stop there.
+    #[must_use]
+    pub const fn with_gas_switch_minutes(mut self, gas_switch_minutes: u32) -> Self {
+        self.gas_switch_minutes = gas_switch_minutes;
+        self
+    }
+
+    /// Refuse to plan from above the ceiling.
+    ///
+    /// By default a start above the ceiling is planned: the schedule returns
+    /// the diver to the first stop and carries on from there, and
+    /// [`AscentSummary::started_above_ceiling`] reports it. A dive computer
+    /// needs that. A planner that takes a start above the ceiling as a sign of
+    /// a wrong input can ask for [`PlanError::AboveCeiling`] instead.
+    #[must_use]
+    pub const fn with_require_below_ceiling(mut self, require_below_ceiling: bool) -> Self {
+        self.require_below_ceiling = require_below_ceiling;
+        self
+    }
+
+    /// The least whole minutes to hold on arriving on `arrived` at a stop
+    /// breathed on `stop_gas`: the gas switch stop if they differ.
+    fn switch_hold(&self, arrived: Gas, stop_gas: Gas) -> u32 {
+        if arrived == stop_gas {
+            0
+        } else {
+            self.gas_switch_minutes
+        }
+    }
+
     /// Reject invalid settings before planning.
     ///
     /// # Errors
     ///
     /// [`Error::InvalidInput`](crate::Error::InvalidInput) naming the first setting that is out of range:
-    /// non-positive or non-finite distances, rate or pressure, a negative gas
-    /// switch tolerance, an iteration budget of zero or above
-    /// [`MAX_PLAN_ITERATIONS`], or a stop cap of zero or above
-    /// [`MAX_STOP_MINUTES`].
+    /// non-positive or non-finite distances, rates or pressure limit, a
+    /// negative gas switch tolerance, a minimum oxygen pressure that is
+    /// negative or above the maximum, an iteration budget of zero or above
+    /// [`MAX_PLAN_ITERATIONS`], a stop cap of zero or above
+    /// [`MAX_STOP_MINUTES`], or a gas switch stop longer than the stop cap.
     pub fn validate(&self) -> Result<(), crate::Error> {
         crate::error::positive(self.stop_interval.get(), Field::StopInterval)?;
         crate::error::positive(self.ascent_rate, Field::AscentRate)?;
@@ -267,6 +380,18 @@ impl AscentConfig {
         if self.max_stop_minutes == 0 || self.max_stop_minutes > MAX_STOP_MINUTES {
             return Err(crate::Error::InvalidInput(Field::MaxStop));
         }
+        crate::error::positive(self.surfacing_rate(), Field::SurfacingRate)?;
+        crate::error::nonnegative(self.min_ppo2.get(), Field::MinPpo2)?;
+        if self.min_ppo2 > self.max_ppo2 {
+            return Err(crate::Error::InvalidInput(Field::MinPpo2));
+        }
+        if self.gas_switch_minutes > self.max_stop_minutes {
+            return Err(crate::Error::InvalidInput(Field::GasSwitchStop));
+        }
+        debug_assert!(
+            self.stop_interval.get() > 0.0 && self.ascent_rate > 0.0 && self.max_iterations > 0,
+            "accepted settings can make progress"
+        );
         Ok(())
     }
 }
@@ -283,6 +408,9 @@ pub struct AscentSummary<'a> {
     pub time_to_surface: Minutes,
     /// Time spent stopped, excluding travel.
     pub stop_time: Minutes,
+    /// The start was above the ceiling. The schedule begins by returning to
+    /// the first stop, and `time_to_surface` includes that descent.
+    pub started_above_ceiling: bool,
 }
 
 /// Round a ceiling up to the next stop increment.
@@ -409,18 +537,33 @@ impl DecoModel {
     ///
     /// 1. Round the ceiling up to the next stop increment, never shallower
     ///    than `last_stop` unless the surface is reachable.
-    /// 2. Travel there at `ascent_rate`, on the richest gas usable at the depth
-    ///    being left. Travel is integrated with Schreiner's equation.
+    /// 2. Travel towards it at `ascent_rate`, on the richest gas usable over
+    ///    the leg. The leg ends early at any stop depth where a different gas
+    ///    becomes the one to breathe, so a decompression gas is picked up on
+    ///    the way to the first stop rather than at it. It also ends early if
+    ///    the ceiling on arrival would be deeper than the arrival depth, which
+    ///    happens on long ascents from depth while slower compartments are
+    ///    still loading. Travel is integrated with Schreiner's equation.
     /// 3. Switch to the richest gas usable at the stop and hold for the fewest
     ///    whole minutes that lift the ceiling past the next increment. From
     ///    the last stop the next move is the surface, so the whole remaining
     ///    obligation is discharged there.
     /// 4. Repeat until the diver surfaces.
     ///
-    /// Gases are chosen with [`richest_gas_within_mod`], by upper MOD only. A
-    /// hypoxic mix in the list is selected wherever it is the richest within
-    /// its MOD. The planner models open-circuit ascents; it does not model a
-    /// rebreather setpoint.
+    /// A gas is usable at a depth when it is within its maximum operating
+    /// depth there, and delivers at least `min_ppo2` of oxygen at the true
+    /// ambient pressure wherever it is breathed. A travel gas has to stay
+    /// breathable to the end of its leg. The planner models open-circuit
+    /// ascents; it does not model a rebreather setpoint.
+    ///
+    /// # Starting above the ceiling
+    ///
+    /// A diver who has gone above their ceiling still needs a schedule. Unless
+    /// [`AscentConfig::with_require_below_ceiling`] is set, the plan starts by
+    /// returning to the first stop at `ascent_rate` and carries on from there,
+    /// and [`AscentSummary::started_above_ceiling`] is set. The stops are what
+    /// the model asks for from that state. It does not add any penalty for the
+    /// excursion, and procedures for omitted decompression are outside it.
     ///
     /// # Sizing the buffer
     ///
@@ -479,63 +622,259 @@ impl DecoModel {
         config.validate()?;
         crate::error::nonnegative(from_depth.get(), Field::StartingDepth)?;
         self.validate()?;
-        if from_depth < self.ceiling() {
+        let above = from_depth < self.ceiling();
+        if above && config.require_below_ceiling {
             return Err(PlanError::AboveCeiling);
         }
         if gases.is_empty() {
             return Err(PlanError::NoGases);
         }
+        debug_assert!(from_depth.get() >= 0.0, "the start was validated");
         let env = *self.environment();
         let mut probe = *self;
-        let mut depth = from_depth;
         let mut budget = config.max_iterations;
-        let (mut written, mut stop_time, mut travel_time) = (0usize, 0.0f64, 0.0f64);
-        // State stays in locals, not a struct of references, to keep the Kani
-        // planner proofs tractable.
+        let (mut written, mut stop_time) = (0usize, 0.0f64);
+        let (mut depth, mut travel_time) =
+            return_to_ceiling(&mut probe, from_depth, gases, config, &env)?;
+        // State stays in locals, not a struct of references, and the budget is
+        // spent here rather than in a helper, to keep the Kani planner proofs
+        // tractable.
         // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
         loop {
             spend_iteration(&mut budget)?;
-            let target = next_target(probe.ceiling(), depth, config)?;
-            // Travel on the best gas breathable at the depth being left.
-            let travel_gas = best_gas(gases, depth, config, &env)?;
-            let leg = Minutes::new((depth.get() - target.get()) / config.ascent_rate);
-            debug_assert!(leg.get() >= 0.0, "travel legs only go up");
-            probe.record_transit(depth, target, leg, travel_gas)?;
-            travel_time += leg.get();
-            depth = target;
+            let leg = plan_leg(&probe, gases, depth, config, &env)?;
+            probe.record_transit(depth, leg.to, leg.duration, leg.gas)?;
+            travel_time += leg.duration.get();
+            depth = leg.to;
             if depth.get() <= 0.0 {
                 break;
             }
             // At the stop, switch to the richest gas this depth allows.
-            let stop_gas = best_gas(gases, depth, config, &env)?;
+            let stop_gas = usable_gas(gases, depth, depth, config, &env)?;
             let next_up = next_up(depth, config)?;
-            if probe.ceiling().get() <= next_up {
+            let mut minutes = config.switch_hold(leg.gas, stop_gas);
+            if probe.ceiling().get() > next_up {
+                let mut search = HoldSearch::new();
+                let mut settled = None;
+                for _ in 0..HOLD_SEARCH_TRIALS {
+                    spend_iteration(&mut budget)?;
+                    let trial = Minutes::new(f64::from(search.trial));
+                    let cleared = probe.ceiling_after(depth, trial, stop_gas)?.get() <= next_up;
+                    settled = search.advance(cleared, config.max_stop_minutes)?;
+                    if settled.is_some() {
+                        break;
+                    }
+                }
+                // The search closes within its trial bound, so this is defensive.
+                minutes = settled.ok_or(PlanError::StopTooLong)?.max(minutes);
+            }
+            if minutes == 0 {
                 continue;
             }
-            let mut search = HoldSearch::new();
-            let mut settled = None;
-            for _ in 0..HOLD_SEARCH_TRIALS {
-                spend_iteration(&mut budget)?;
-                let trial = Minutes::new(f64::from(search.trial));
-                let cleared = probe.ceiling_after(depth, trial, stop_gas)?.get() <= next_up;
-                settled = search.advance(cleared, config.max_stop_minutes)?;
-                if settled.is_some() {
-                    break;
-                }
-            }
-            // The search closes within its trial bound, so this is defensive.
-            let minutes = settled.ok_or(PlanError::StopTooLong)?;
-            let stop = Stop {
-                depth,
-                duration: Minutes::new(f64::from(minutes)),
-                gas: stop_gas,
-            };
-            probe.record(depth, stop.duration, stop_gas)?;
-            written = write_stop(out, written, stop)?;
-            stop_time += stop.duration.get();
+            let duration = Minutes::new(f64::from(minutes));
+            probe.record(depth, duration, stop_gas)?;
+            written = write_stop(out, written, Stop::new(depth, duration, stop_gas))?;
+            stop_time += duration.get();
         }
-        summarize(&probe, out, written, stop_time, travel_time)
+        summarize(&probe, out, written, stop_time, travel_time, above)
     }
+}
+
+/// One travel leg: the gas breathed, where it ends and how long it takes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+struct Leg {
+    gas: Gas,
+    to: Meters,
+    duration: Minutes,
+}
+
+/// Return a diver who is above the ceiling to the first stop.
+///
+/// Gives the depth the ascent then starts from and the minutes spent getting
+/// there: `from` and zero for a diver who is not above the ceiling.
+fn return_to_ceiling(
+    probe: &mut DecoModel,
+    from: Meters,
+    gases: &[Gas],
+    config: &AscentConfig,
+    env: &Environment,
+) -> Result<(Meters, f64), PlanError> {
+    let ceiling = probe.ceiling();
+    if from >= ceiling {
+        return Ok((from, 0.0));
+    }
+    let to = stop_at_or_below(ceiling, config)?;
+    // Within its limit at the stop, and breathable where the diver is now.
+    let gas = usable_gas(gases, to, from, config, env)?;
+    let minutes = (to.get() - from.get()) / config.ascent_rate;
+    debug_assert!(minutes > 0.0, "the first stop is deeper than the diver");
+    probe.record_transit(from, to, Minutes::new(minutes), gas)?;
+    Ok((to, minutes))
+}
+
+/// Plan the next leg up from `depth`.
+///
+/// A diver held by the ceiling gets a leg of no length on the gas for a stop
+/// here. Otherwise the leg runs towards the ceiling, ending early where the
+/// gas should change or the surfacing rate takes over, and earlier still if
+/// the ceiling on arrival would be deeper than the arrival depth.
+fn plan_leg(
+    probe: &DecoModel,
+    gases: &[Gas],
+    depth: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Result<Leg, PlanError> {
+    let target = next_target(probe.ceiling(), depth, config)?;
+    if target >= depth {
+        return Ok(Leg {
+            gas: usable_gas(gases, depth, depth, config, env)?,
+            to: depth,
+            duration: Minutes::ZERO,
+        });
+    }
+    let gas = travel_gas(gases, depth, config, env)?;
+    let mut to = leg_end(gases, gas, depth, target, config, env);
+    let rate = if depth <= config.last_stop {
+        config.surfacing_rate()
+    } else {
+        config.ascent_rate
+    };
+    for _ in 0..LEG_REFINEMENTS {
+        let duration = Minutes::new((depth.get() - to.get()) / rate);
+        let arrival = probe.ceiling_after_transit(depth, to, duration, gas)?;
+        let deeper = next_target(arrival, depth, config)?;
+        if deeper <= to {
+            break;
+        }
+        to = deeper;
+    }
+    debug_assert!(
+        to >= target && to <= depth,
+        "a leg ends between the ceiling and the diver"
+    );
+    Ok(Leg {
+        gas,
+        to,
+        duration: Minutes::new((depth.get() - to.get()) / rate),
+    })
+}
+
+/// Where a leg up from `depth` on `gas` towards `target` should end.
+///
+/// The gas to travel on can only change at a stop depth where some gas comes
+/// within its maximum operating depth, or where one stops being breathable.
+/// The leg ends at the deepest of those where the choice does change. It also
+/// ends at the last stop when the rate from there to the surface is different.
+fn leg_end(
+    gases: &[Gas],
+    gas: Gas,
+    depth: Meters,
+    target: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Meters {
+    let mut end = target;
+    for candidate in gases {
+        for change in [
+            switch_depth(*candidate, config, env),
+            hypoxic_depth(*candidate, config, env),
+        ] {
+            let between = change > end && change < depth;
+            if between && travel_gas(gases, change, config, env) != Ok(gas) {
+                end = change;
+            }
+        }
+    }
+    let last = config.last_stop;
+    let rate_changes = config.surfacing_rate() != config.ascent_rate;
+    let between = last > end && last < depth;
+    if between && (rate_changes || travel_gas(gases, last, config, env) != Ok(gas)) {
+        end = last;
+    }
+    debug_assert!(
+        end >= target && end <= depth,
+        "a leg ends between its target and the diver"
+    );
+    end
+}
+
+/// The deepest stop depth at which `gas` is within its maximum operating
+/// depth. NaN for a gas with no oxygen, which has no such limit.
+fn switch_depth(gas: Gas, config: &AscentConfig, env: &Environment) -> Meters {
+    let step = config.stop_interval.get();
+    match gas.max_operating_depth(config.max_ppo2, env.meters_per_bar()) {
+        Some(limit) => {
+            let reach = limit.get() + config.gas_switch_tolerance.get() + 1e-9;
+            Meters::new(floor(reach / step) * step)
+        }
+        None => Meters::new(f64::NAN),
+    }
+}
+
+/// The shallowest stop depth at which `gas` still delivers the minimum oxygen
+/// partial pressure. NaN for a gas with no oxygen.
+fn hypoxic_depth(gas: Gas, config: &AscentConfig, env: &Environment) -> Meters {
+    if gas.o2() <= 0.0 {
+        return Meters::new(f64::NAN);
+    }
+    let ambient = Bar::new(config.min_ppo2.get() / gas.o2());
+    next_stop_depth(env.depth_at(ambient), config.stop_interval)
+}
+
+/// The gas to leave `depth` on: within its limit there and still breathable
+/// one stop up, which is as far as it is trusted before the choice is made
+/// again.
+fn travel_gas(
+    gases: &[Gas],
+    depth: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Result<Gas, PlanError> {
+    let up = Meters::new(next_up(depth, config)?);
+    usable_gas(gases, depth, up, config, env)
+}
+
+/// The richest gas that is within its maximum operating depth at `deep` and
+/// delivers the minimum oxygen partial pressure at `shallow`.
+///
+/// The maximum operating depth follows [`Gas::is_within_mod`], against the
+/// conventional 1 bar surface. The minimum is judged against the true ambient
+/// pressure of the site, since that is what the diver breathes.
+fn usable_gas(
+    gases: &[Gas],
+    deep: Meters,
+    shallow: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Result<Gas, PlanError> {
+    let least = config.min_ppo2.get();
+    let mut within_limit = false;
+    let mut best: Option<Gas> = None;
+    for &gas in gases {
+        let tolerance = config.gas_switch_tolerance;
+        if !gas.is_within_mod(deep, config.max_ppo2, env.meters_per_bar(), tolerance) {
+            continue;
+        }
+        within_limit = true;
+        // The 1e-9 covers limits that are exact in decimal but not in binary.
+        if gas.ppo2(env.ambient_at(shallow)).get() + 1e-9 < least {
+            continue;
+        }
+        match best {
+            Some(current) if current.o2() >= gas.o2() => {}
+            _ => best = Some(gas),
+        }
+    }
+    debug_assert!(
+        best.is_none_or(|choice| gases.contains(&choice)),
+        "the choice comes from the caller's list"
+    );
+    best.ok_or(if within_limit {
+        PlanError::NoBreathableGas
+    } else {
+        PlanError::NoGasWithinMod
+    })
 }
 
 /// Store `stop` at index `written` and return the new count.
@@ -554,6 +893,7 @@ fn summarize<'o>(
     written: usize,
     stop_time: f64,
     travel_time: f64,
+    started_above_ceiling: bool,
 ) -> Result<AscentSummary<'o>, PlanError> {
     if probe.in_decompression() {
         return Err(PlanError::NoProgress);
@@ -567,43 +907,35 @@ fn summarize<'o>(
         stops: written_prefix(out, written),
         time_to_surface: Minutes::new(total),
         stop_time: Minutes::new(stop_time),
+        started_above_ceiling,
     })
-}
-
-/// The richest gas usable at `depth`.
-fn best_gas(
-    gases: &[Gas],
-    depth: Meters,
-    config: &AscentConfig,
-    env: &Environment,
-) -> Result<Gas, PlanError> {
-    richest_gas_within_mod(
-        gases,
-        depth,
-        config.max_ppo2,
-        config.gas_switch_tolerance,
-        env,
-    )
-    .ok_or(PlanError::NoGasWithinMod)
 }
 
 /// Where `ceiling` says to go next from `depth`: rounded to the stop grid,
 /// never shallower than the last stop unless clear to surface, never deeper
 /// than the diver already is.
 fn next_target(ceiling: Meters, depth: Meters, config: &AscentConfig) -> Result<Meters, PlanError> {
-    let mut target = next_stop_depth(ceiling, config.stop_interval);
-    if target.get() > 0.0 && target.get() < config.last_stop.get() {
-        target = config.last_stop;
-    }
-    if !target.is_finite() {
-        return Err(crate::Error::NumericalFailure.into());
-    }
+    let mut target = stop_at_or_below(ceiling, config)?;
     if target > depth {
         target = depth;
     }
     debug_assert!(target <= depth, "target is never deeper than the diver");
     debug_assert!(target.get() >= 0.0, "target is never above the surface");
     Ok(target)
+}
+
+/// The stop a ceiling calls for: rounded to the stop grid, and never shallower
+/// than the last stop unless clear to surface.
+fn stop_at_or_below(ceiling: Meters, config: &AscentConfig) -> Result<Meters, PlanError> {
+    let mut stop = next_stop_depth(ceiling, config.stop_interval);
+    if stop.get() > 0.0 && stop.get() < config.last_stop.get() {
+        stop = config.last_stop;
+    }
+    if !stop.is_finite() {
+        return Err(crate::Error::NumericalFailure.into());
+    }
+    debug_assert!(stop.get() >= 0.0, "a stop is never above the surface");
+    Ok(stop)
 }
 
 /// Where the diver goes when the stop at `depth` clears. One increment up
@@ -779,29 +1111,89 @@ mod tests {
             .record(Meters::new(40.0), Minutes::new(30.0), Gas::AIR)
             .unwrap();
         assert_eq!(
-            summarize(&loaded, &[], 0, 0.0, 0.0),
+            summarize(&loaded, &[], 0, 0.0, 0.0, false),
             Err(PlanError::NoProgress)
         );
         assert_eq!(
-            summarize(&clean, &[], 0, f64::INFINITY, 0.0),
+            summarize(&clean, &[], 0, f64::INFINITY, 0.0, false),
             Err(PlanError::Calculation(crate::Error::NumericalFailure))
         );
-        let summary = summarize(&clean, &[], 0, 2.0, 3.0).unwrap();
+        let summary = summarize(&clean, &[], 0, 2.0, 3.0, true).unwrap();
+        assert!(summary.started_above_ceiling);
         assert_eq!(summary.time_to_surface, Minutes::new(5.0));
         assert_eq!(summary.stop_time, Minutes::new(2.0));
     }
 
     #[test]
-    fn best_gas_reports_when_nothing_is_usable() {
+    fn usable_gas_reports_why_nothing_is_usable() {
         let config = AscentConfig::default();
         let env = Environment::default();
+        let at = |depth: f64, gases: &[Gas]| {
+            let depth = Meters::new(depth);
+            usable_gas(gases, depth, depth, &config, &env)
+        };
+        assert_eq!(at(30.0, &[Gas::OXYGEN]), Err(PlanError::NoGasWithinMod));
+        assert_eq!(at(5.0, &[Gas::AIR, Gas::OXYGEN]), Ok(Gas::OXYGEN));
+        // 10/50 delivers 0.1 bar at the surface and 0.16 bar from 6 m down.
+        let hypoxic = Gas::trimix(0.10, 0.50).unwrap();
+        assert_eq!(at(0.0, &[hypoxic]), Err(PlanError::NoBreathableGas));
+        assert_eq!(at(3.0, &[hypoxic]), Err(PlanError::NoBreathableGas));
+        assert_eq!(at(6.0, &[hypoxic]), Ok(hypoxic));
+        assert_eq!(at(3.0, &[hypoxic, Gas::AIR]), Ok(Gas::AIR));
+        // Within its limit at the deep end, breathable at the shallow end.
+        let (deep, shallow) = (Meters::new(9.0), Meters::new(3.0));
         assert_eq!(
-            best_gas(&[Gas::OXYGEN], Meters::new(30.0), &config, &env),
-            Err(PlanError::NoGasWithinMod)
+            usable_gas(&[hypoxic], deep, shallow, &config, &env),
+            Err(PlanError::NoBreathableGas)
         );
+        // With the check off, even a gas with no oxygen is selected.
+        let off = config.with_min_ppo2(Bar::ZERO);
+        let nitrogen = Gas::new(0.0, 0.0).unwrap();
         assert_eq!(
-            best_gas(&[Gas::AIR, Gas::OXYGEN], Meters::new(5.0), &config, &env),
-            Ok(Gas::OXYGEN)
+            usable_gas(&[nitrogen], deep, shallow, &off, &env),
+            Ok(nitrogen)
         );
+    }
+
+    #[test]
+    fn gas_change_depths_sit_on_the_stop_grid() {
+        let config = AscentConfig::default();
+        let env = Environment::default();
+        assert_eq!(switch_depth(Gas::OXYGEN, &config, &env), Meters::new(6.0));
+        assert_eq!(switch_depth(Gas::EAN50, &config, &env), Meters::new(21.0));
+        let nitrogen = Gas::new(0.0, 0.0).unwrap();
+        assert!(switch_depth(nitrogen, &config, &env).get().is_nan());
+        assert!(hypoxic_depth(nitrogen, &config, &env).get().is_nan());
+        // Air is breathable all the way up; 10/50 only from 6 m down.
+        assert_eq!(hypoxic_depth(Gas::AIR, &config, &env), Meters::ZERO);
+        let hypoxic = Gas::trimix(0.10, 0.50).unwrap();
+        assert_eq!(hypoxic_depth(hypoxic, &config, &env), Meters::new(6.0));
+    }
+
+    #[test]
+    fn legs_end_where_the_gas_or_the_rate_changes() {
+        let config = AscentConfig::default();
+        let env = Environment::default();
+        let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
+        let end = |from: f64, target: f64, config: &AscentConfig| {
+            let from = Meters::new(from);
+            let gas = travel_gas(&gases, from, config, &env).unwrap();
+            leg_end(&gases, gas, from, Meters::new(target), config, &env)
+        };
+        // Air from 40 m is dropped for EAN50 at 21 m, and that for oxygen at 6 m.
+        assert_eq!(end(40.0, 0.0, &config), Meters::new(21.0));
+        assert_eq!(end(21.0, 0.0, &config), Meters::new(6.0));
+        assert_eq!(end(6.0, 0.0, &config), Meters::ZERO);
+        // A target deeper than the next change is where the leg ends.
+        assert_eq!(end(40.0, 24.0, &config), Meters::new(24.0));
+        // One gas, one rate: straight to the target.
+        let air = [Gas::AIR];
+        let gas = travel_gas(&air, Meters::new(40.0), &config, &env).unwrap();
+        let straight = leg_end(&air, gas, Meters::new(40.0), Meters::ZERO, &config, &env);
+        assert_eq!(straight, Meters::ZERO);
+        // A slower surfacing rate takes over at the last stop.
+        let slow = config.with_surfacing_rate(3.0);
+        let split = leg_end(&air, gas, Meters::new(40.0), Meters::ZERO, &slow, &env);
+        assert_eq!(split, Meters::new(3.0));
     }
 }

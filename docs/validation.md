@@ -96,7 +96,7 @@ switch depths.
 |---|---|
 | Tissue tensions after the bottom phase, all 1000 profiles | agree to 2.3e-13 bar |
 | Schedules with policies aligned, single gas (750) | every stop within 1 min, runtime within 1 min, 741 identical |
-| Schedules with policies aligned, multi-gas (250) | every stop within 1 min, runtime 0–2 min longer here |
+| Schedules with policies aligned, multi-gas (250) | every stop within 1 min, runtime within 1 min, 248 identical |
 | Schedules as DecoTengu ships them | runtime within 5 min + 10% |
 
 Two policy differences account for everything beyond rounding:
@@ -111,11 +111,15 @@ Two policy differences account for everything beyond rounding:
 
 The aligned comparison removes both. DecoTengu is patched to allow
 zero-length stops, and this crate's anchor is pinned where DecoTengu put its
-own. The remaining multi-gas difference comes from the free ascent. DecoTengu
-pauses at a gas's switch depth on the way to the first stop, while this crate
-travels there on the gas it left the bottom with. This crate's schedule is
-always the longer one. Changing a single compartment half-time by 2% fails both
-the tissue test and the aligned schedule test.
+own. Both planners switch to a decompression gas at its switch depth on the way
+to the first stop. Before this crate did, it travelled there on the gas it left
+the bottom with, and only 196 of the 250 multi-gas runtimes were identical, the
+rest up to two minutes longer. Changing a single compartment half-time by 2%
+fails both the tissue test and the aligned schedule test.
+
+Both reference corpora include hypoxic bottom mixes planned to the surface,
+which neither tool checks. The comparisons run with this crate's minimum oxygen
+check turned off.
 
 ### Against the article
 

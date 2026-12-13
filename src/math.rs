@@ -29,6 +29,11 @@ pub(crate) fn ceil(x: f64) -> f64 {
     libm::ceil(x)
 }
 
+/// Largest integer not greater than `x`.
+pub(crate) fn floor(x: f64) -> f64 {
+    libm::floor(x)
+}
+
 /// `x >= floor`, where NaN on either side also passes.
 ///
 /// For assertions that must hold for every input, including states that a

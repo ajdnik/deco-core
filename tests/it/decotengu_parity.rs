@@ -44,17 +44,13 @@ const TISSUE_TOLERANCE_BAR: f64 = 1e-9;
 /// one minute between neighbouring stops.
 const STOP_TOLERANCE_MINUTES: f64 = 1.0;
 
-/// Single-gas aligned runtimes: one boundary minute.
+/// Aligned runtimes, single-gas and multi-gas alike: one boundary minute.
+/// Both planners switch to a decompression gas at its switch depth on the way
+/// to the first stop.
 const ALIGNED_RUNTIME_TOLERANCE_MINUTES: f64 = 1.0;
 
-/// Multi-gas aligned runtimes. DecoTengu pauses at a decompression gas's
-/// switch depth during the free ascent and switches there; this crate travels
-/// to the first stop on the gas it left the bottom with. The crate is the
-/// longer of the two, by up to two minutes.
-const ALIGNED_MULTIGAS_TOLERANCE_MINUTES: f64 = 2.0;
-
-/// Single-gas aligned runtimes that must agree to the minute. Observed: 741 of
-/// 750.
+/// Aligned runtimes that must agree to the minute. Observed: 741 of 750
+/// single-gas and 248 of 250 multi-gas.
 const ALIGNED_EXACT_FRACTION: f64 = 0.98;
 
 /// Native runtimes, where the policy differences are in play. Observed worst
@@ -215,6 +211,8 @@ fn plan(root: &Value, case: &Case<'_>, anchor: Option<f64>) -> Schedule {
     }
     let config = AscentConfig::default()
         .with_ascent_rate(number(&root["ascent_rate"]))
+        // DecoTengu plans hypoxic bottom mixes to the surface.
+        .with_min_ppo2(Bar::ZERO)
         .with_max_iterations(MAX_PLAN_ITERATIONS);
     let mut buffer = [Stop::default(); 64];
     let summary = model
@@ -288,7 +286,8 @@ fn bottom_tissue_loading_matches_decotengu() {
 #[test]
 fn schedules_match_decotengu_with_policies_aligned() {
     let root = fixture();
-    let (mut single_gas, mut exact) = (0u32, 0u32);
+    // Counted separately as [single-gas, multi-gas].
+    let (mut profiles, mut exact) = ([0u32; 2], [0u32; 2]);
     let mut failures = Vec::new();
 
     for case in Case::all(&root) {
@@ -296,15 +295,12 @@ fn schedules_match_decotengu_with_policies_aligned() {
         let ours = plan(&root, &case, case.gf_anchor());
         let difference = ours.runtime - theirs.runtime;
 
-        let runtime_ok = if case.is_multigas() {
-            (-1e-6..=ALIGNED_MULTIGAS_TOLERANCE_MINUTES + 1e-6).contains(&difference)
-        } else {
-            single_gas += 1;
-            if difference.abs() < 1e-6 {
-                exact += 1;
-            }
-            difference.abs() <= ALIGNED_RUNTIME_TOLERANCE_MINUTES + 1e-6
-        };
+        let kind = usize::from(case.is_multigas());
+        profiles[kind] += 1;
+        if difference.abs() < 1e-6 {
+            exact[kind] += 1;
+        }
+        let runtime_ok = difference.abs() <= ALIGNED_RUNTIME_TOLERANCE_MINUTES + 1e-6;
         let stops_ok = ours.worst_stop_difference(&theirs) <= STOP_TOLERANCE_MINUTES;
         if !(runtime_ok && stops_ok) {
             failures.push(describe(&case, &ours, &theirs));
@@ -317,11 +313,15 @@ fn schedules_match_decotengu_with_policies_aligned() {
         failures.len(),
         failures.join("\n")
     );
-    let fraction = f64::from(exact) / f64::from(single_gas);
-    assert!(
-        fraction >= ALIGNED_EXACT_FRACTION,
-        "only {exact} of {single_gas} single-gas runtimes match DecoTengu exactly"
-    );
+    for (kind, name) in ["single-gas", "multi-gas"].into_iter().enumerate() {
+        let fraction = f64::from(exact[kind]) / f64::from(profiles[kind]);
+        assert!(
+            fraction >= ALIGNED_EXACT_FRACTION,
+            "only {} of {} {name} runtimes match DecoTengu exactly",
+            exact[kind],
+            profiles[kind]
+        );
+    }
 }
 
 #[test]

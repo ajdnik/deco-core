@@ -302,6 +302,21 @@ impl DecoModel {
         Ok(later.ceiling())
     }
 
+    /// The ceiling on arriving at `to` from `from` over `duration` on `gas`,
+    /// leaving the model as it is. What the planner asks before committing to
+    /// a travel leg.
+    pub(crate) fn ceiling_after_transit(
+        &self,
+        from: Meters,
+        to: Meters,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<Meters, crate::Error> {
+        let mut later = *self;
+        later.record_transit(from, to, duration, gas)?;
+        Ok(later.ceiling())
+    }
+
     pub(crate) fn record_unchecked(&mut self, depth: Meters, duration: Minutes, gas: Gas) {
         let ambient = self.environment.ambient_at(depth);
         self.tissues

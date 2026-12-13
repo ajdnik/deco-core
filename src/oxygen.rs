@@ -26,6 +26,13 @@ pub const MAX_PPO2_WORKING: Bar = Bar::new(1.4);
 /// what puts pure oxygen at exactly 6 m.
 pub const MAX_PPO2_DECO: Bar = Bar::new(1.6);
 
+/// The lowest oxygen partial pressure the planner will breathe by default,
+/// 0.16 bar.
+///
+/// Below this a diver risks losing consciousness without warning. It is what
+/// keeps a hypoxic bottom mix from being planned to the surface.
+pub const MIN_PPO2: Bar = Bar::new(0.16);
+
 /// NOAA single-exposure CNS limits: `(ppO2 in bar, minutes)`.
 ///
 /// Below 0.5 bar no CNS exposure accumulates.

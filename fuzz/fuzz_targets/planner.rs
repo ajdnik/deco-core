@@ -30,6 +30,20 @@ fuzz_target!(|data: &[u8]| {
         gases.push(input.gas());
     }
     let capacity = usize::from(input.byte() % 33);
+    // Later settings are read last, and a zero byte keeps the default, so the
+    // checked-in seeds, which end before this point, mean what they did.
+    let mut config = config;
+    if !input.byte().is_multiple_of(4) {
+        config = config.with_surfacing_rate(input.setting(3.0, 30.0));
+    }
+    match input.byte() % 4 {
+        0 => {}
+        1 => config = config.with_min_ppo2(Bar::ZERO),
+        _ => config = config.with_min_ppo2(Bar::new(input.setting(0.16, 2.0))),
+    }
+    config = config
+        .with_gas_switch_minutes(u32::from(input.byte() % 8))
+        .with_require_below_ceiling(!input.byte().is_multiple_of(2));
     let mut sentinel = Stop::default();
     sentinel.depth = Meters::new(-1.0);
     sentinel.duration = Minutes::new(-1.0);
@@ -44,14 +58,22 @@ fuzz_target!(|data: &[u8]| {
     let mut written = None;
     if config.validate().is_err() || !from.is_finite() || from.get() < 0.0 || gases.is_empty() {
         assert!(result.is_err());
+    } else if from < model.ceiling() && config.require_below_ceiling() {
+        assert_eq!(result.as_ref().err(), Some(&PlanError::AboveCeiling));
     }
     if let Ok(summary) = result {
         assert!(summary.stops.len() <= capacity);
         assert!(summary.time_to_surface.is_finite() && summary.time_to_surface.get() >= 0.0);
         assert!(summary.stop_time.is_finite() && summary.stop_time.get() >= 0.0);
         assert!(summary.time_to_surface >= summary.stop_time);
+        assert_eq!(summary.started_above_ceiling, from < model.ceiling());
         let stops = summary.stops;
-        let mut previous = from;
+        // A diver who started above the ceiling is first taken back down.
+        let mut previous = if summary.started_above_ceiling {
+            Meters::new(f64::INFINITY)
+        } else {
+            from
+        };
         let mut minutes = 0.0;
         for stop in stops {
             assert!(stop.depth.is_finite() && stop.depth.get() > 0.0 && stop.depth <= previous);
@@ -67,12 +89,21 @@ fuzz_target!(|data: &[u8]| {
                 model.environment().meters_per_bar(),
                 config.gas_switch_tolerance()
             ));
+            let ambient = model.environment().ambient_at(stop.depth);
+            assert!(stop.gas.ppo2(ambient).get() + 1e-9 >= config.min_ppo2().get());
             previous = stop.depth;
             minutes += stop.duration.get();
         }
         assert_eq!(summary.stop_time.get(), minutes);
-        let expected = minutes + from.get() / config.ascent_rate();
-        assert!((summary.time_to_surface.get() - expected).abs() <= 1e-8 * expected.abs().max(1.0));
+        if !summary.started_above_ceiling {
+            // The last stop's worth of water is taken at the surfacing rate.
+            let slow = from.min(config.last_stop()).get();
+            let travel =
+                (from.get() - slow) / config.ascent_rate() + slow / config.surfacing_rate();
+            let expected = minutes + travel;
+            let error = (summary.time_to_surface.get() - expected).abs();
+            assert!(error <= 1e-8 * expected.abs().max(1.0));
+        }
         written = Some(summary.stops.len());
     }
     // Entries past the returned stops are untouched.

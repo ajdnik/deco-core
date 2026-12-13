@@ -65,7 +65,11 @@ No call can run unboundedly:
 - The ceiling search is a fixed 30-step bisection per compartment.
 - The no-decompression search tries a fixed 32 bottom times out to its
   horizon, then runs a fixed 30-step bisection.
-- The planner spends one unit of an iteration budget per ceiling evaluation.
+- A travel leg is shortened at most 8 times when the ceiling on arrival would
+  be deeper than the arrival depth, and its end is chosen from a pass over the
+  gas list for each gas in it.
+- The planner spends one unit of an iteration budget per travel leg and per
+  stop-length trial, each a bounded amount of work.
   A stop's length is found by doubling and then halving a whole-minute
   bracket, at most 32 trials per stop. The budget defaults to 10 000 and
   cannot exceed `MAX_PLAN_ITERATIONS` (100 000). A single stop is capped at
