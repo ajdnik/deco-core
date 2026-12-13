@@ -85,6 +85,14 @@ impl Rebreather {
         Ok(Rebreather { setpoint, diluent })
     }
 
+    /// The same loop at another setpoint, which the caller has validated.
+    pub(crate) const fn at_setpoint(&self, setpoint: Bar) -> Self {
+        Rebreather {
+            setpoint,
+            diluent: self.diluent,
+        }
+    }
+
     /// The oxygen partial pressure the controller is holding.
     #[inline]
     #[must_use]

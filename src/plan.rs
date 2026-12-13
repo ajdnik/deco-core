@@ -57,6 +57,29 @@ impl RateZone {
 
 const _: () = assert!(MAX_RATE_ZONES == 3, "the zone builder fills three slots");
 
+/// Most setpoint changes a configuration can hold.
+const MAX_SETPOINT_CHANGES: usize = 3;
+
+/// A loop setpoint that applies at and shallower than a depth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SetpointChange {
+    pub(crate) depth: Meters,
+    pub(crate) setpoint: Bar,
+}
+
+impl SetpointChange {
+    /// Filler for the slots of a configuration that hold no change.
+    const UNSET: SetpointChange = SetpointChange {
+        depth: Meters::ZERO,
+        setpoint: Bar::ZERO,
+    };
+}
+
+const _: () = assert!(
+    MAX_SETPOINT_CHANGES == 3,
+    "the setpoint builder fills three slots"
+);
+
 /// Times a travel leg is shortened because the ceiling on arrival would be
 /// deeper than the arrival depth. Each one moves the leg's end at least one
 /// stop deeper, so more than one or two is already unusual.
@@ -149,6 +172,7 @@ impl Default for Stop {
 /// | `min_ppo2` | 0.16 bar | Least oxygen a gas may deliver where it is breathed. |
 /// | `gas_switch_minutes` | 0 | Least time held at a depth where the gas changes. |
 /// | `require_below_ceiling` | `false` | Refuse a start above the ceiling instead of planning from it. |
+/// | `setpoint_from` | none | Up to three changes of loop setpoint on the way up. |
 /// | `oxygen_breaks` | none | Minutes on a rich stop gas, then minutes on a lean one, in turn. |
 /// | `break_above_ppo2` | 1.3 bar | Stop-gas oxygen pressure from which breaks are taken. |
 /// | `gas_switch_tolerance` | 0.3 m | How far past its MOD a gas may still be selected. |
@@ -212,6 +236,12 @@ pub struct AscentConfig {
     /// Fail with [`PlanError::AboveCeiling`] when the start is above the
     /// ceiling, instead of planning a return to the first stop.
     pub(crate) require_below_ceiling: bool,
+    /// Loop setpoints that take over at and shallower than a depth, in the
+    /// order given. Only the first `setpoint_change_count` are set.
+    pub(crate) setpoint_changes: [SetpointChange; MAX_SETPOINT_CHANGES],
+    /// How many changes were asked for. One more than fit is a validation
+    /// error.
+    pub(crate) setpoint_change_count: u8,
     /// Whole minutes on the stop gas before a break. Zero means no breaks.
     pub(crate) break_on_minutes: u32,
     /// Whole minutes of each break.
@@ -237,6 +267,8 @@ impl Default for AscentConfig {
             min_ppo2: MIN_PPO2,
             gas_switch_minutes: 0,
             require_below_ceiling: false,
+            setpoint_changes: [SetpointChange::UNSET; MAX_SETPOINT_CHANGES],
+            setpoint_change_count: 0,
             break_on_minutes: 0,
             break_off_minutes: 0,
             break_above_ppo2: Bar::new(1.3),
@@ -332,6 +364,50 @@ impl AscentConfig {
             Some(surfacing) if depth <= self.last_stop => surfacing,
             _ => rate,
         }
+    }
+
+    /// The loop setpoint for a leg or a stop that starts at `depth`, given the
+    /// setpoint the loop runs at deep: the setpoint of the shallowest change
+    /// the depth has reached, or `deep` if it has reached none.
+    ///
+    /// A change takes effect from the first stop depth at or above the depth
+    /// it was given, so that a leg only ever ends at a stop depth and the
+    /// richer setpoint is never run deeper than asked.
+    ///
+    /// ```
+    /// use deco_core::{AscentConfig, Bar, Meters};
+    ///
+    /// let config = AscentConfig::default().with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+    /// let deep = Bar::new(1.3);
+    /// assert_eq!(config.setpoint_at(Meters::new(30.0), deep), deep);
+    /// assert_eq!(config.setpoint_at(Meters::new(6.0), deep), Bar::new(1.6));
+    /// assert_eq!(config.setpoint_at(Meters::new(3.0), deep), Bar::new(1.6));
+    /// ```
+    #[must_use]
+    pub fn setpoint_at(&self, depth: Meters, deep: Bar) -> Bar {
+        let mut setpoint = deep;
+        let mut shallowest = f64::INFINITY;
+        for change in self.setpoints() {
+            let from = self.setpoint_change_depth(change).get();
+            if depth.get() <= from && from < shallowest {
+                shallowest = from;
+                setpoint = change.setpoint;
+            }
+        }
+        setpoint
+    }
+
+    /// The stop depth a setpoint change takes effect from: the first one at
+    /// or above the depth it was given.
+    fn setpoint_change_depth(&self, change: &SetpointChange) -> Meters {
+        let step = self.stop_interval.get();
+        Meters::new(floor((change.depth.get() + 1e-9) / step) * step)
+    }
+
+    /// The setpoint changes that were set, in the order given.
+    fn setpoints(&self) -> &[SetpointChange] {
+        let count = usize::from(self.setpoint_change_count).min(MAX_SETPOINT_CHANGES);
+        self.setpoint_changes.get(..count).unwrap_or_default()
     }
 
     /// The rate zones that were set, in the order given.
@@ -474,6 +550,30 @@ impl AscentConfig {
         self
     }
 
+    /// On a loop ascent, run the loop at `setpoint` at and shallower than
+    /// `depth`.
+    ///
+    /// Up to three changes, for a diver who raises the setpoint on the way
+    /// up: 1.3 bar at depth and 1.6 from 6 m, say. The rebreather passed to
+    /// [`DecoModel::plan_loop_ascent`](crate::DecoModel::plan_loop_ascent)
+    /// supplies the diluent and the setpoint at depth. Where changes overlap,
+    /// the shallowest one a depth has reached applies. A fourth is a
+    /// validation error. Open-circuit plans ignore them.
+    #[must_use]
+    pub const fn with_setpoint_from(mut self, depth: Meters, setpoint: Bar) -> Self {
+        let change = SetpointChange { depth, setpoint };
+        // Constant indices: the builder is `const`, where checked access is
+        // not available.
+        match self.setpoint_change_count {
+            0 => self.setpoint_changes[0] = change,
+            1 => self.setpoint_changes[1] = change,
+            2 => self.setpoint_changes[2] = change,
+            _ => {}
+        }
+        self.setpoint_change_count = self.setpoint_change_count.saturating_add(1);
+        self
+    }
+
     /// Take breaks from a rich stop gas: `on_minutes` on it, then
     /// `off_minutes` on the leanest gas usable at that depth, in turn.
     ///
@@ -537,7 +637,8 @@ impl AscentConfig {
     /// [`MAX_PLAN_ITERATIONS`], a stop cap of zero or above
     /// [`MAX_STOP_MINUTES`], a gas switch stop longer than the stop cap, or
     /// oxygen breaks with only one of the two periods set or a break
-    /// threshold that is not finite and positive.
+    /// threshold that is not finite and positive, or more than three setpoint
+    /// changes or one with a bad depth or setpoint.
     pub fn validate(&self) -> Result<(), crate::Error> {
         crate::error::positive(self.stop_interval.get(), Field::StopInterval)?;
         crate::error::positive(self.ascent_rate, Field::AscentRate)?;
@@ -560,6 +661,15 @@ impl AscentConfig {
             return Err(crate::Error::InvalidInput(Field::OxygenBreak));
         }
         crate::error::positive(self.break_above_ppo2.get(), Field::OxygenBreak)?;
+        if usize::from(self.setpoint_change_count) > MAX_SETPOINT_CHANGES {
+            return Err(crate::Error::InvalidInput(Field::SetpointChange));
+        }
+        for (index, change) in self.setpoint_changes.iter().enumerate() {
+            if index < usize::from(self.setpoint_change_count) {
+                crate::error::positive(change.depth.get(), Field::SetpointChange)?;
+                crate::error::positive(change.setpoint.get(), Field::SetpointChange)?;
+            }
+        }
         // Over the fixed slots, not a slice of the ones in use: a loop whose
         // length depends on the configuration cannot be bounded under Kani.
         for (index, zone) in self.rate_zones.iter().enumerate() {
@@ -709,10 +819,8 @@ impl AscentPlanner {
     /// Do one bounded piece of planning.
     ///
     /// Plans and takes one travel leg, or tries one stop length. Pass the
-    /// same gas list every time. A plan started with
-    /// [`DecoModel::loop_ascent_planner`] breathes from its loop and does not
-    /// use the list; pass an empty one. Once the diver has surfaced, further
-    /// steps return the same [`AscentStep::Surfaced`].
+    /// same gas list every time. Once the diver has surfaced, further steps
+    /// return the same [`AscentStep::Surfaced`].
     ///
     /// Each step is bounded, but the number of steps is the caller's to
     /// limit: a stop takes at most a few dozen, and a schedule one or two per
@@ -791,11 +899,20 @@ impl AscentPlanner {
     /// choose, so a leg runs to the ceiling's stop, ending early only where
     /// the surfacing rate takes over or the ceiling on arrival would be deeper
     /// than the arrival depth.
-    fn travel_loop(&mut self, ccr: Rebreather) -> Result<AscentStep, PlanError> {
-        let on_loop = Breath::Loop(ccr);
+    fn travel_loop(&mut self, deep: Rebreather) -> Result<AscentStep, PlanError> {
         let (from, config) = (self.depth, self.config);
+        // The loop as it runs on this leg, and where the leg has to end for
+        // the setpoint to change.
+        let ccr = deep.at_setpoint(config.setpoint_at(from, deep.setpoint()));
         let mut to = next_target(self.probe.ceiling(), from, &config)?;
         to = rate_change_between(from, to, &config);
+        for change in config.setpoints() {
+            let at = config.setpoint_change_depth(change);
+            let differs = config.setpoint_at(at, deep.setpoint()) != ccr.setpoint();
+            if at > to && at < from && differs {
+                to = at;
+            }
+        }
         let rate = config.ascent_rate_at(from);
         for _ in 0..LEG_REFINEMENTS {
             let duration = Minutes::new((from.get() - to.get()) / rate);
@@ -820,9 +937,11 @@ impl AscentPlanner {
             return Ok(AscentStep::Surfaced(totals));
         }
         let next_up = next_up(to, &config)?;
+        // A stop is held at the setpoint in force at its depth.
+        let held = deep.at_setpoint(config.setpoint_at(to, deep.setpoint()));
         let phase = if probe.ceiling().get() > next_up {
             Phase::Hold {
-                gas: on_loop,
+                gas: Breath::Loop(held),
                 next_up,
                 floor: 0,
                 search: HoldSearch::new(),
@@ -896,6 +1015,59 @@ impl<'a> AscentSummary<'a> {
             stop_time: totals.stop_time,
             started_above_ceiling: totals.started_above_ceiling,
         }
+    }
+}
+
+/// A loop ascent plan that is worked out a step at a time.
+///
+/// [`AscentPlanner`] for a diver on a rebreather, started with
+/// [`DecoModel::loop_ascent_planner`]. The diver breathes the loop all the way
+/// up, so its steps take no gas list.
+///
+/// ```
+/// use deco_core::prelude::*;
+/// use deco_core::{AscentStep, Rebreather};
+///
+/// let mut model = DecoModel::new(
+///     Environment::SEA_LEVEL_SALT,
+///     Variant::C,
+///     GradientFactors::MODERATE,
+/// );
+/// let ccr = Rebreather::new(Bar::new(1.3), Gas::trimix(0.18, 0.45)?)?;
+/// let depth = Meters::new(60.0);
+/// model.record_loop(depth, Minutes::new(25.0), &ccr)?;
+///
+/// let mut planner = model.loop_ascent_planner(depth, &ccr, &AscentConfig::default())?;
+/// let mut steps = 0;
+/// let totals = loop {
+///     steps += 1;
+///     assert!(steps < 1_000);
+///     if let AscentStep::Surfaced(totals) = planner.step()? {
+///         break totals;
+///     }
+/// };
+/// assert!(totals.stop_time > Minutes::ZERO);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct LoopAscentPlanner(AscentPlanner);
+
+impl LoopAscentPlanner {
+    /// Do one bounded piece of planning. See [`AscentPlanner::step`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlanError`] when a stop runs past
+    /// [`AscentConfig::max_stop_minutes`] or a calculation fails. The planner
+    /// is unchanged by a failed step.
+    pub fn step(&mut self) -> Result<AscentStep, PlanError> {
+        self.0.step(&[])
+    }
+
+    /// The depth the plan has reached.
+    #[must_use]
+    pub const fn depth(&self) -> Meters {
+        self.0.depth()
     }
 }
 
@@ -1275,7 +1447,7 @@ impl DecoModel {
         // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
         loop {
             spend_iteration(&mut budget)?;
-            match planner.step(&[])? {
+            match planner.step()? {
                 AscentStep::Working => {}
                 AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
                 AscentStep::Surfaced(totals) => {
@@ -1288,8 +1460,7 @@ impl DecoModel {
 
     /// Start a loop ascent plan to be worked out a step at a time.
     ///
-    /// [`DecoModel::plan_loop_ascent`] as an [`AscentPlanner`]. Its steps do
-    /// not use a gas list; pass an empty one.
+    /// [`DecoModel::plan_loop_ascent`] as a [`LoopAscentPlanner`].
     ///
     /// # Errors
     ///
@@ -1301,7 +1472,7 @@ impl DecoModel {
         from_depth: Meters,
         ccr: &Rebreather,
         config: &AscentConfig,
-    ) -> Result<AscentPlanner, PlanError> {
+    ) -> Result<LoopAscentPlanner, PlanError> {
         config.validate()?;
         crate::error::nonnegative(from_depth.get(), Field::StartingDepth)?;
         self.validate()?;
@@ -1309,10 +1480,6 @@ impl DecoModel {
         let started_above_ceiling = from_depth < ceiling;
         if started_above_ceiling && config.require_below_ceiling {
             return Err(PlanError::AboveCeiling);
-        }
-        // The 1e-9 covers limits that are exact in decimal but not in binary.
-        if ccr.setpoint().get() + 1e-9 < config.min_ppo2.get() {
-            return Err(PlanError::NoBreathableGas);
         }
         let mut probe = *self;
         let (mut depth, mut travel_time) = (from_depth, 0.0);
@@ -1322,14 +1489,9 @@ impl DecoModel {
             let down = Minutes::new(travel_time);
             probe.record_loop_transit(from_depth, depth, down, ccr)?;
         }
-        // Oxygen in the loop only falls on the way up, so the deepest point
-        // of the plan is where it has to be within the limit.
-        let deepest = self.environment().ambient_at(depth);
-        if ccr.loop_ppo2(deepest).get() > config.max_ppo2.get() + 1e-9 {
-            return Err(PlanError::NoGasWithinMod);
-        }
+        check_loop_oxygen(ccr, depth, config, self.environment())?;
         debug_assert!(depth >= from_depth, "a plan starts at or below the diver");
-        Ok(AscentPlanner {
+        Ok(LoopAscentPlanner(AscentPlanner {
             probe,
             config: *config,
             depth,
@@ -1338,8 +1500,42 @@ impl DecoModel {
             started_above_ceiling,
             ccr: Some(*ccr),
             phase: Phase::Travel,
-        })
+        }))
     }
+}
+
+/// Check that the loop may be breathed everywhere an ascent from `start`
+/// takes it, at each setpoint it will run.
+///
+/// At one setpoint the oxygen in the loop only falls on the way up, so each
+/// setpoint is checked at the deepest depth it is run at: the start for the
+/// one in force there, and its own change depth for each one after.
+fn check_loop_oxygen(
+    deep: &Rebreather,
+    start: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Result<(), PlanError> {
+    let check = |depth: Meters| {
+        let ccr = deep.at_setpoint(config.setpoint_at(depth, deep.setpoint()));
+        // The 1e-9 covers limits that are exact in decimal but not in binary.
+        if ccr.setpoint().get() + 1e-9 < config.min_ppo2.get() {
+            return Err(PlanError::NoBreathableGas);
+        }
+        if ccr.loop_ppo2(env.ambient_at(depth)).get() > config.max_ppo2.get() + 1e-9 {
+            return Err(PlanError::NoGasWithinMod);
+        }
+        Ok(())
+    };
+    check(start)?;
+    for change in config.setpoints() {
+        let at = config.setpoint_change_depth(change);
+        if at < start {
+            check(at)?;
+        }
+    }
+    debug_assert!(start.get() >= 0.0, "the start was validated");
+    Ok(())
 }
 
 /// One travel leg: the gas breathed, where it ends and how long it takes.

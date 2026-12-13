@@ -292,7 +292,7 @@
     },
     "verification::planner::planner_config_contract": {
       "source": "src/verification/planner.rs",
-      "domain": "Configuration accepts exactly its documented domains: finite positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a finite positive depth and rate, oxygen break periods both set or both zero, finite positive break threshold; All f64 bit patterns, u32 values and flags; actual validation",
+      "domain": "Configuration accepts exactly its documented domains: finite positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a finite positive depth and rate, oxygen break periods both set or both zero, finite positive break threshold, at most three setpoint changes each with a finite positive depth and setpoint; All f64 bit patterns, u32 values and flags; actual validation",
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 1
