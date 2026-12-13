@@ -55,3 +55,13 @@ slightly shorter; the others only affect cases that were wrong before.
   `AscentSummary::started_above_ceiling` set instead of
   `PlanError::AboveCeiling`. `AscentConfig::with_require_below_ceiling(true)`
   restores the error.
+
+### The gradient reference clears in the water
+
+The GF Low reference used to last from the first moment GF Low alone asked for
+a stop until `surface_interval` or `reset_gradient_reference`. It is now held
+only while the diver owes decompression, and cleared as soon as they could
+surface. Single-ascent schedules are unchanged. A dive with a second obligation
+after the first has cleared gets a shallower anchor for it, and so slightly
+longer stops. A snapshot taken before any stop is owed now has
+`gradient_reference: None` where it may have had a value.

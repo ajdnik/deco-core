@@ -413,6 +413,228 @@ pub struct AscentSummary<'a> {
     pub started_above_ceiling: bool,
 }
 
+/// How an ascent came out, without the stops.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub struct AscentTotals {
+    /// Total time from leaving the bottom to breaking the surface, stops and
+    /// travel together.
+    pub time_to_surface: Minutes,
+    /// Time spent stopped, excluding travel.
+    pub stop_time: Minutes,
+    /// The start was above the ceiling, and the schedule began by returning
+    /// to the first stop.
+    pub started_above_ceiling: bool,
+}
+
+/// What one [`AscentPlanner::step`] did.
+#[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
+pub enum AscentStep {
+    /// Work was done and there is nothing to report yet. Step again.
+    Working,
+    /// A stop was settled. Stops arrive in ascent order.
+    Stop(Stop),
+    /// The diver has surfaced and the plan is complete.
+    Surfaced(AscentTotals),
+}
+
+/// Where an [`AscentPlanner`] is in its work.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Phase {
+    /// About to plan and take the next travel leg.
+    Travel,
+    /// Sizing the stop at the current depth.
+    Hold {
+        gas: Gas,
+        next_up: f64,
+        floor: u32,
+        search: HoldSearch,
+    },
+    /// Finished.
+    Surfaced(AscentTotals),
+}
+
+/// An ascent plan that is worked out a step at a time.
+///
+/// [`DecoModel::plan_ascent`] plans a whole ascent in one call. On a small
+/// processor that call can take longer than there is to spare between depth
+/// samples. This does the same work in pieces: each [`AscentPlanner::step`]
+/// plans one travel leg or tries one stop length, so the cost of a step does
+/// not depend on how long the schedule is, and the caller decides how many to
+/// run now and how many later.
+///
+/// The planner is plain `Copy` data holding its own copy of the model. The
+/// diver's model is not borrowed and can go on being updated while a plan is
+/// in progress; the plan is for the state it was started from.
+///
+/// ```
+/// use deco_core::prelude::*;
+/// use deco_core::AscentStep;
+///
+/// let mut model = DecoModel::new(
+///     Environment::SEA_LEVEL_SALT,
+///     Variant::C,
+///     GradientFactors::MODERATE,
+/// );
+/// let depth = Meters::new(40.0);
+/// model.record(depth, Minutes::new(25.0), Gas::AIR)?;
+///
+/// let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
+/// let config = AscentConfig::default();
+/// let mut planner = model.ascent_planner(depth, &gases, &config)?;
+///
+/// let mut stops = 0;
+/// let mut steps = 0;
+/// let totals = loop {
+///     // The caller owns the total amount of work, so it counts.
+///     steps += 1;
+///     assert!(steps < 1_000, "this schedule takes a few dozen steps");
+///     match planner.step(&gases)? {
+///         AscentStep::Working => {}
+///         AscentStep::Stop(_) => stops += 1,
+///         AscentStep::Surfaced(totals) => break totals,
+///         _ => {}
+///     }
+/// };
+///
+/// // The same schedule the one-call planner gives.
+/// let mut buffer = [Stop::default(); 16];
+/// let plan = model.plan_ascent(depth, &gases, &config, &mut buffer)?;
+/// assert_eq!(stops, plan.stops.len());
+/// assert_eq!(totals.time_to_surface, plan.time_to_surface);
+/// # Ok::<(), PlanError>(())
+/// ```
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct AscentPlanner {
+    probe: DecoModel,
+    config: AscentConfig,
+    depth: Meters,
+    stop_time: f64,
+    travel_time: f64,
+    started_above_ceiling: bool,
+    phase: Phase,
+}
+
+impl AscentPlanner {
+    /// Do one bounded piece of planning.
+    ///
+    /// Plans and takes one travel leg, or tries one stop length. Pass the
+    /// same gas list every time. Once the diver has surfaced, further steps
+    /// return the same [`AscentStep::Surfaced`].
+    ///
+    /// Each step is bounded, but the number of steps is the caller's to
+    /// limit: a stop takes at most a few dozen, and a schedule one or two per
+    /// stop depth beyond that. [`DecoModel::plan_ascent`] gives up after
+    /// [`AscentConfig::max_iterations`] of them.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlanError`] when no gas is usable at some depth, a stop runs
+    /// past [`AscentConfig::max_stop_minutes`], or a calculation fails. The
+    /// planner is unchanged by a failed step, and stepping again fails the
+    /// same way.
+    pub fn step(&mut self, gases: &[Gas]) -> Result<AscentStep, PlanError> {
+        match self.phase {
+            Phase::Travel => self.travel(gases),
+            Phase::Hold {
+                gas,
+                next_up,
+                floor,
+                search,
+            } => self.try_hold(gas, next_up, floor, search),
+            Phase::Surfaced(totals) => Ok(AscentStep::Surfaced(totals)),
+        }
+    }
+
+    /// The depth the plan has reached.
+    #[must_use]
+    pub const fn depth(&self) -> Meters {
+        self.depth
+    }
+
+    /// Plan the next leg, take it, and decide what the arrival depth needs.
+    fn travel(&mut self, gases: &[Gas]) -> Result<AscentStep, PlanError> {
+        let env = *self.probe.environment();
+        let leg = plan_leg(&self.probe, gases, self.depth, &self.config, &env)?;
+        let mut probe = self.probe;
+        probe.record_transit(self.depth, leg.to, leg.duration, leg.gas)?;
+        let travel_time = self.travel_time + leg.duration.get();
+        if leg.to.get() <= 0.0 {
+            let above = self.started_above_ceiling;
+            let totals = totals(&probe, self.stop_time, travel_time, above)?;
+            self.arrive(probe, leg.to, travel_time, Phase::Surfaced(totals));
+            return Ok(AscentStep::Surfaced(totals));
+        }
+        // At the stop, switch to the richest gas this depth allows.
+        let gas = usable_gas(gases, leg.to, leg.to, &self.config, &env)?;
+        let next_up = next_up(leg.to, &self.config)?;
+        let floor = self.config.switch_hold(leg.gas, gas);
+        debug_assert!(leg.to <= self.depth, "legs only go up");
+        if probe.ceiling().get() > next_up {
+            let search = HoldSearch::new();
+            let hold = Phase::Hold {
+                gas,
+                next_up,
+                floor,
+                search,
+            };
+            self.arrive(probe, leg.to, travel_time, hold);
+            return Ok(AscentStep::Working);
+        }
+        self.arrive(probe, leg.to, travel_time, Phase::Travel);
+        if floor == 0 {
+            return Ok(AscentStep::Working);
+        }
+        self.settle(gas, floor)
+    }
+
+    /// Commit the end of a travel leg.
+    fn arrive(&mut self, probe: DecoModel, depth: Meters, travel_time: f64, phase: Phase) {
+        self.probe = probe;
+        self.depth = depth;
+        self.travel_time = travel_time;
+        self.phase = phase;
+    }
+
+    /// Try one stop length, and settle the stop if the search has closed.
+    fn try_hold(
+        &mut self,
+        gas: Gas,
+        next_up: f64,
+        floor: u32,
+        mut search: HoldSearch,
+    ) -> Result<AscentStep, PlanError> {
+        debug_assert!(search.trial > 0, "a trial holds for at least a minute");
+        let trial = Minutes::new(f64::from(search.trial));
+        let cleared = self.probe.ceiling_after(self.depth, trial, gas)?.get() <= next_up;
+        match search.advance(cleared, self.config.max_stop_minutes)? {
+            Some(minutes) => self.settle(gas, minutes.max(floor)),
+            None => {
+                self.phase = Phase::Hold {
+                    gas,
+                    next_up,
+                    floor,
+                    search,
+                };
+                Ok(AscentStep::Working)
+            }
+        }
+    }
+
+    /// Hold `minutes` at the current depth on `gas` and report the stop.
+    fn settle(&mut self, gas: Gas, minutes: u32) -> Result<AscentStep, PlanError> {
+        debug_assert!(minutes > 0, "a stop holds for at least a minute");
+        let duration = Minutes::new(f64::from(minutes));
+        let mut probe = self.probe;
+        probe.record(self.depth, duration, gas)?;
+        self.probe = probe;
+        self.stop_time += duration.get();
+        self.phase = Phase::Travel;
+        Ok(AscentStep::Stop(Stop::new(self.depth, duration, gas)))
+    }
+}
+
 /// Round a ceiling up to the next stop increment.
 ///
 /// ```
@@ -638,7 +860,10 @@ impl DecoModel {
             return_to_ceiling(&mut probe, from_depth, gases, config, &env)?;
         // State stays in locals, not a struct of references, and the budget is
         // spent here rather than in a helper, to keep the Kani planner proofs
-        // tractable.
+        // tractable. `AscentPlanner::step` drives the same helpers a piece at
+        // a time; driving this loop through it sends those proofs from
+        // seconds to timeouts. The integration tests and the planner fuzz
+        // target hold the two to identical schedules.
         // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
         loop {
             spend_iteration(&mut budget)?;
@@ -676,7 +901,55 @@ impl DecoModel {
             written = write_stop(out, written, Stop::new(depth, duration, stop_gas))?;
             stop_time += duration.get();
         }
-        summarize(&probe, out, written, stop_time, travel_time, above)
+        let totals = totals(&probe, stop_time, travel_time, above)?;
+        Ok(AscentSummary {
+            stops: written_prefix(out, written),
+            time_to_surface: totals.time_to_surface,
+            stop_time: totals.stop_time,
+            started_above_ceiling: totals.started_above_ceiling,
+        })
+    }
+
+    /// Start an ascent plan to be worked out a step at a time.
+    ///
+    /// Takes the same arguments as [`DecoModel::plan_ascent`], without the
+    /// output buffer, and makes the same checks in the same order. See
+    /// [`AscentPlanner`].
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlanError`] when the inputs are invalid, the start is above
+    /// the ceiling and the configuration refuses that, or the gas list is
+    /// empty.
+    pub fn ascent_planner(
+        &self,
+        from_depth: Meters,
+        gases: &[Gas],
+        config: &AscentConfig,
+    ) -> Result<AscentPlanner, PlanError> {
+        config.validate()?;
+        crate::error::nonnegative(from_depth.get(), Field::StartingDepth)?;
+        self.validate()?;
+        let started_above_ceiling = from_depth < self.ceiling();
+        if started_above_ceiling && config.require_below_ceiling {
+            return Err(PlanError::AboveCeiling);
+        }
+        if gases.is_empty() {
+            return Err(PlanError::NoGases);
+        }
+        debug_assert!(from_depth.get() >= 0.0, "the start was validated");
+        let env = *self.environment();
+        let mut probe = *self;
+        let (depth, travel_time) = return_to_ceiling(&mut probe, from_depth, gases, config, &env)?;
+        Ok(AscentPlanner {
+            probe,
+            config: *config,
+            depth,
+            stop_time: 0.0,
+            travel_time,
+            started_above_ceiling,
+            phase: Phase::Travel,
+        })
     }
 }
 
@@ -886,15 +1159,13 @@ fn write_stop(out: &mut [Stop], written: usize, stop: Stop) -> Result<usize, Pla
     Ok(written)
 }
 
-/// Confirm the diver surfaced clean and summarise the schedule.
-fn summarize<'o>(
+/// Confirm the diver surfaced clean and total up the ascent.
+fn totals(
     probe: &DecoModel,
-    out: &'o [Stop],
-    written: usize,
     stop_time: f64,
     travel_time: f64,
     started_above_ceiling: bool,
-) -> Result<AscentSummary<'o>, PlanError> {
+) -> Result<AscentTotals, PlanError> {
     if probe.in_decompression() {
         return Err(PlanError::NoProgress);
     }
@@ -903,8 +1174,7 @@ fn summarize<'o>(
         return Err(crate::Error::NumericalFailure.into());
     }
     debug_assert!(stop_time <= total, "travel time is never negative");
-    Ok(AscentSummary {
-        stops: written_prefix(out, written),
+    Ok(AscentTotals {
         time_to_surface: Minutes::new(total),
         stop_time: Minutes::new(stop_time),
         started_above_ceiling,
@@ -1100,7 +1370,7 @@ mod tests {
     }
 
     #[test]
-    fn summarize_rejects_a_dirty_surface_or_non_finite_times() {
+    fn totals_reject_a_dirty_surface_or_non_finite_times() {
         let clean = DecoModel::new(
             Environment::default(),
             crate::Variant::C,
@@ -1110,15 +1380,12 @@ mod tests {
         loaded
             .record(Meters::new(40.0), Minutes::new(30.0), Gas::AIR)
             .unwrap();
+        assert_eq!(totals(&loaded, 0.0, 0.0, false), Err(PlanError::NoProgress));
         assert_eq!(
-            summarize(&loaded, &[], 0, 0.0, 0.0, false),
-            Err(PlanError::NoProgress)
-        );
-        assert_eq!(
-            summarize(&clean, &[], 0, f64::INFINITY, 0.0, false),
+            totals(&clean, f64::INFINITY, 0.0, false),
             Err(PlanError::Calculation(crate::Error::NumericalFailure))
         );
-        let summary = summarize(&clean, &[], 0, 2.0, 3.0, true).unwrap();
+        let summary = totals(&clean, 2.0, 3.0, true).unwrap();
         assert!(summary.started_above_ceiling);
         assert_eq!(summary.time_to_surface, Minutes::new(5.0));
         assert_eq!(summary.stop_time, Minutes::new(2.0));

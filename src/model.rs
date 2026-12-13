@@ -318,12 +318,100 @@ impl DecoModel {
     }
 
     pub(crate) fn record_unchecked(&mut self, depth: Meters, duration: Minutes, gas: Gas) {
-        let ambient = self.environment.ambient_at(depth);
+        self.hold_unchecked(self.environment.ambient_at(depth), duration, gas);
+    }
+
+    /// Spend `duration` at a fixed absolute pressure breathing `gas`.
+    ///
+    /// [`DecoModel::record`] for a caller that has a pressure rather than a
+    /// depth, which is what a dive computer's sensor reports. Nothing is
+    /// converted through the water density, so the tissues are charged at
+    /// exactly the pressure measured. The pressure may be below the site's
+    /// surface pressure: a diver in an aircraft cabin or driving over a pass
+    /// is at one.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let mut by_depth = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let mut by_pressure = by_depth;
+    ///
+    /// let depth = Meters::new(30.0);
+    /// let ambient = by_depth.environment().ambient_at(depth);
+    /// by_depth.record(depth, Minutes::new(20.0), Gas::AIR)?;
+    /// by_pressure.record_pressure(ambient, Minutes::new(20.0), Gas::AIR)?;
+    /// assert_eq!(by_depth, by_pressure);
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a pressure that is not finite and positive, or a
+    /// negative or non-finite duration; [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the update
+    /// would produce an invalid state. On error the model is unchanged.
+    pub fn record_pressure(
+        &mut self,
+        ambient: Bar,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<(), crate::Error> {
+        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
+        if duration.get() == 0.0 {
+            return Ok(());
+        }
+        debug_assert!(duration.get() > 0.0, "zero-length records returned early");
+        let mut next = *self;
+        next.hold_unchecked(ambient, duration, gas);
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    fn hold_unchecked(&mut self, ambient: Bar, duration: Minutes, gas: Gas) {
         self.tissues
             .constant_depth_unchecked(ambient, gas, duration, self.variant);
         self.oxygen
             .accumulate_unchecked(gas.ppo2(ambient), duration);
         self.refresh_gradient_reference();
+    }
+
+    /// Move between two absolute pressures at a constant rate, breathing
+    /// `gas`. [`DecoModel::record_transit`] for a caller that has pressures.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a pressure that is not finite and positive, a
+    /// negative or non-finite duration, or a zero-duration move between
+    /// different pressures; [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the update would
+    /// produce an invalid state. On error the model is unchanged.
+    pub fn record_transit_pressure(
+        &mut self,
+        from: Bar,
+        to: Bar,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<(), crate::Error> {
+        crate::error::positive(from.get(), Field::StartingPressure)?;
+        crate::error::positive(to.get(), Field::EndingPressure)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
+        if duration.get() == 0.0 {
+            return if from == to {
+                Ok(())
+            } else {
+                Err(crate::Error::InvalidInput(Field::Duration))
+            };
+        }
+        debug_assert!(duration.get() > 0.0, "zero-length transits returned early");
+        let mut next = *self;
+        next.ramp_unchecked(from, to, duration, gas);
+        next.validate()?;
+        *self = next;
+        Ok(())
     }
 
     /// Move between two depths at a constant rate, breathing `gas`.
@@ -378,10 +466,14 @@ impl DecoModel {
     ) {
         let from_p = self.environment.ambient_at(from);
         let to_p = self.environment.ambient_at(to);
+        self.ramp_unchecked(from_p, to_p, duration, gas);
+    }
+
+    fn ramp_unchecked(&mut self, from: Bar, to: Bar, duration: Minutes, gas: Gas) {
         self.tissues
-            .transit_unchecked(from_p, to_p, gas, duration, self.variant);
+            .transit_unchecked(from, to, gas, duration, self.variant);
         // Charge oxygen at the mean pressure across the leg.
-        let mean = Bar::new(from_p.get() / 2.0 + to_p.get() / 2.0);
+        let mean = Bar::new(from.get() / 2.0 + to.get() / 2.0);
         self.oxygen.accumulate_unchecked(gas.ppo2(mean), duration);
         self.refresh_gradient_reference();
     }
@@ -617,6 +709,74 @@ impl DecoModel {
         atmospheric_pressure(altitude).get() >= self.ceiling_pressure().get()
     }
 
+    /// How far the leading compartment is into its M-value gradient at
+    /// `ambient`, as a fraction.
+    ///
+    /// Zero means no compartment holds more inert gas than the ambient
+    /// pressure; 1.0 means the leading compartment sits on its raw Bühlmann
+    /// M-value. This is the quantity gradient factors limit, so comparing it
+    /// with [`GradientFactors::high`] says how the diver stands against their
+    /// own setting. Dive computers display it as a percentage: `GF99` at the
+    /// current pressure, and `SurfGF` at the surface pressure, for which see
+    /// [`DecoModel::surface_supersaturation`].
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let mut model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let depth = Meters::new(30.0);
+    /// model.record(depth, Minutes::new(10.0), Gas::AIR)?;
+    ///
+    /// // Still on-gassing at depth, and just inside the no-stop limit.
+    /// let ambient = model.environment().ambient_at(depth);
+    /// assert_eq!(model.supersaturation(ambient), 0.0);
+    /// assert!(!model.in_decompression());
+    /// assert!(model.surface_supersaturation() < model.gradient_factors().high());
+    ///
+    /// // Fifteen minutes more and surfacing would exceed GF High.
+    /// model.record(depth, Minutes::new(15.0), Gas::AIR)?;
+    /// assert!(model.in_decompression());
+    /// assert!(model.surface_supersaturation() > model.gradient_factors().high());
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// Returns NaN for a pressure that is not positive.
+    #[must_use]
+    pub fn supersaturation(&self, ambient: Bar) -> f64 {
+        let pressure = ambient.get();
+        let mut worst = 0.0;
+        for i in 0..COMPARTMENTS {
+            let limit = self
+                .tissues
+                .m_value_internal(i, ambient, self.variant)
+                .get();
+            let gradient = limit - pressure;
+            let fraction = if pressure > 0.0 && gradient > 0.0 {
+                (self.tissues.tension_internal(i) - pressure) / gradient
+            } else {
+                f64::NAN
+            };
+            worst = math::max_or_nan(worst, fraction);
+        }
+        debug_assert!(
+            math::not_below(worst, 0.0),
+            "an undersaturated diver reads zero"
+        );
+        worst
+    }
+
+    /// [`DecoModel::supersaturation`] at this site's surface pressure: what
+    /// the reading would be if the diver surfaced now. `SurfGF` on a dive
+    /// computer.
+    #[must_use]
+    pub fn surface_supersaturation(&self) -> f64 {
+        self.supersaturation(self.environment.surface_pressure())
+    }
+
     /// The gradient factor currently in force at `pressure`.
     #[must_use]
     pub fn gradient_factor_at(&self, pressure: Bar) -> f64 {
@@ -663,12 +823,36 @@ impl DecoModel {
         Bar::new(hi)
     }
 
+    /// Whether some compartment holds more than GF High allows at the surface,
+    /// which is what owing decompression means.
+    ///
+    /// The surface is where the sliding factor reaches GF High whatever the
+    /// reference, so this does not depend on it.
+    fn owes_at_surface(&self) -> bool {
+        let surface = self.environment.surface_pressure();
+        let high = self.gradient_factors.high();
+        let mut owes = false;
+        for i in 0..COMPARTMENTS {
+            let limit = self
+                .tissues
+                .m_value_internal(i, surface, self.variant)
+                .get();
+            let allowed = surface.get() + high * (limit - surface.get());
+            // NaN compares false, and is caught by validation instead.
+            owes |= self.tissues.tension_internal(i) > allowed;
+        }
+        owes
+    }
+
     /// Deepen the gradient reference if the current loading calls for it.
     ///
     /// GF Low is defined against the first stop of the ascent, so the reference
-    /// is the deepest stop the loading has ever demanded. It only ever moves
-    /// deeper within one dive, and [`DecoModel::reset_gradient_reference`]
-    /// clears it between dives.
+    /// is the deepest stop the loading has demanded while the diver has owed
+    /// decompression. It only moves deeper while an obligation lasts. Once the
+    /// diver could surface it is cleared, so an obligation that appears later
+    /// in the same dive is anchored to its own first stop and not to one from
+    /// a deeper part of the dive that has since been paid off.
+    /// [`DecoModel::reset_gradient_reference`] clears it by hand.
     fn refresh_gradient_reference(&mut self) {
         let gf_low = self.gradient_factors.low();
         let surface = self.environment.surface_pressure().get();
@@ -706,12 +890,15 @@ impl DecoModel {
                 self.gradient_reference = Some(Bar::new(deepest));
             }
         }
+        if !self.owes_at_surface() {
+            self.gradient_reference = None;
+        }
         debug_assert!(
             previous.is_none_or(|old| {
                 self.gradient_reference
-                    .is_some_and(|new| math::not_below(new.get(), old.get()))
+                    .is_none_or(|new| math::not_below(new.get(), old.get()))
             }),
-            "the gradient reference only ever deepens"
+            "the gradient reference deepens or is cleared"
         );
     }
 }

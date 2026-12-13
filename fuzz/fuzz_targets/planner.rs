@@ -106,8 +106,56 @@ fuzz_target!(|data: &[u8]| {
         }
         written = Some(summary.stops.len());
     }
+    // The step-at-a-time planner must come to the same answer. It has no
+    // buffer and no budget, so those two failures have no counterpart.
+    let whole = result.map(|summary| {
+        (
+            summary.stops.to_vec(),
+            summary.time_to_surface,
+            summary.stop_time,
+            summary.started_above_ceiling,
+        )
+    });
+    if !matches!(
+        whole,
+        Err(PlanError::BufferTooSmall | PlanError::BudgetExceeded)
+    ) {
+        assert_eq!(whole, stepped(&model, from, &gases, &config));
+    }
+    assert_eq!(model, before);
     // Entries past the returned stops are untouched.
     if let Some(written) = written {
         assert!(out[written..capacity].iter().all(|stop| *stop == sentinel));
     }
 });
+
+type Outcome = Result<(Vec<Stop>, Minutes, Minutes, bool), PlanError>;
+
+/// Drive an `AscentPlanner` to the end, within the configured budget.
+fn stepped(model: &DecoModel, from: Meters, gases: &[Gas], config: &AscentConfig) -> Outcome {
+    let mut planner = model.ascent_planner(from, gases, config)?;
+    let mut stops = Vec::new();
+    for _ in 0..config.max_iterations() {
+        let before = planner;
+        match planner.step(gases) {
+            Ok(AscentStep::Working) => {}
+            Ok(AscentStep::Stop(stop)) => stops.push(stop),
+            Ok(AscentStep::Surfaced(totals)) => {
+                return Ok((
+                    stops,
+                    totals.time_to_surface,
+                    totals.stop_time,
+                    totals.started_above_ceiling,
+                ));
+            }
+            Ok(_) => unreachable!("no other step kinds exist"),
+            Err(error) => {
+                // A failed step changes nothing.
+                assert_eq!(planner, before);
+                return Err(error);
+            }
+        }
+    }
+    // `plan_ascent` succeeded or failed inside this many steps.
+    panic!("the stepped plan outlasted the budget");
+}
