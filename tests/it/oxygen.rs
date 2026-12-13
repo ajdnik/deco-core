@@ -233,3 +233,53 @@ fn repex_limits_are_hamiltons_table() {
         assert!(next / f64::from(day + 1) <= now / f64::from(day));
     }
 }
+
+#[test]
+fn daily_limits_are_the_noaa_table() {
+    // NOAA Diving Manual (1991) Table 15-1, from Hamilton's Table 2:
+    // (ppO2, single exposure, any 24 hours).
+    let table = [
+        (1.6, 45.0, 150.0),
+        (1.5, 120.0, 180.0),
+        (1.4, 150.0, 180.0),
+        (1.3, 180.0, 210.0),
+        (1.2, 210.0, 240.0),
+        (1.1, 240.0, 270.0),
+        (1.0, 300.0, 300.0),
+        (0.9, 360.0, 360.0),
+        (0.8, 450.0, 450.0),
+        (0.7, 570.0, 570.0),
+        (0.6, 720.0, 720.0),
+    ];
+    for (pressure, single, daily) in table {
+        let pressure = Bar::new(pressure);
+        assert_eq!(cns_limit_minutes(pressure), Some(Minutes::new(single)));
+        assert_eq!(cns_daily_limit_minutes(pressure), Some(Minutes::new(daily)));
+    }
+    // Between entries it interpolates, and it is never shorter than a single
+    // exposure or longer at a higher pressure.
+    close(
+        cns_daily_limit_minutes(Bar::new(1.55)).unwrap().get(),
+        165.0,
+        1e-9,
+    );
+    let mut previous = f64::INFINITY;
+    for hundredth in 50..=200 {
+        let pressure = Bar::new(f64::from(hundredth) / 100.0);
+        let daily = cns_daily_limit_minutes(pressure).unwrap();
+        assert!(daily >= cns_limit_minutes(pressure).unwrap());
+        assert!(daily.get() <= previous);
+        previous = daily.get();
+    }
+    // The same ends as the single-exposure lookup.
+    assert_eq!(cns_daily_limit_minutes(Bar::new(0.49)), None);
+    assert_eq!(
+        cns_daily_limit_minutes(Bar::new(0.5)),
+        Some(Minutes::new(720.0))
+    );
+    assert_eq!(
+        cns_daily_limit_minutes(Bar::new(2.0)),
+        Some(Minutes::new(150.0))
+    );
+    assert_eq!(cns_daily_limit_minutes(Bar::new(f64::NAN)), None);
+}

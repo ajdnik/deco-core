@@ -50,6 +50,22 @@ Time spent at a given ppO2 is charged as a fraction of its limit, and the
 fractions add up. Thirty minutes at 1.4 bar is 20% of the clock. Between table
 entries the limit is interpolated linearly.
 
+### The limit for a day
+
+The same NOAA table has a second column: the most exposure in total across any
+24 hours. From 1.0 bar down it is the single-exposure limit; above that it is
+longer, because a diver who has used up one exposure may dive again after a
+break.
+
+| ppO2 (bar) | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 | 1.6 |
+|---|---|---|---|---|---|---|---|
+| Single (min) | 300 | 240 | 210 | 180 | 150 | 120 | 45 |
+| Daily (min) | 300 | 270 | 240 | 210 | 180 | 180 | 150 |
+
+`cns_daily_limit_minutes` returns it. The CNS clock is charged against the
+single-exposure limit and decays; nothing in the model counts time against the
+daily one. It is there to plan a day's diving against.
+
 ### Above 1.6 bar
 
 The table stops at 1.6 bar. Past that point tolerance falls off steeply and

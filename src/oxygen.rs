@@ -111,6 +111,91 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     Some(Minutes::new(previous.1))
 }
 
+/// NOAA limits on total exposure in any 24 hours: `(ppO2 in bar, minutes)`.
+///
+/// The second column of the same NOAA table as [`CNS_LIMITS`]. From 1.0 bar
+/// down the two columns are the same.
+const DAILY_LIMITS: [(f64, f64); 11] = [
+    (0.6, 720.0),
+    (0.7, 570.0),
+    (0.8, 450.0),
+    (0.9, 360.0),
+    (1.0, 300.0),
+    (1.1, 270.0),
+    (1.2, 240.0),
+    (1.3, 210.0),
+    (1.4, 180.0),
+    (1.5, 180.0),
+    (1.6, 150.0),
+];
+
+/// Maximum total exposure in any 24 hours at a given ppO2, interpolated
+/// between the NOAA table entries.
+///
+/// The NOAA oxygen table gives two limits for each partial pressure: the
+/// longest single exposure, which is [`cns_limit_minutes`] and what the CNS
+/// clock is charged against, and the most in total across a day's dives, which
+/// is this. Above 1.0 bar the day's limit is longer than the single one; a
+/// diver who has used up a single exposure may dive again after a break, up to
+/// the day's total.
+///
+/// | ppO2 (bar) | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 | 1.6 |
+/// |---|---|---|---|---|---|---|---|---|---|---|---|
+/// | Single (min) | 720 | 570 | 450 | 360 | 300 | 240 | 210 | 180 | 150 | 120 | 45 |
+/// | Daily (min) | 720 | 570 | 450 | 360 | 300 | 270 | 240 | 210 | 180 | 180 | 150 |
+///
+/// The table is Table 15-1 of the NOAA Diving Manual (1991), as reproduced in
+/// R. W. Hamilton, "Tolerating oxygen exposure", *SPUMS Journal* 27(1), 1997.
+///
+/// Returns `None` below 0.5 bar, where no limit applies. Above 1.6 bar the
+/// table runs out and this returns the 1.6 figure, which understates the risk
+/// just as [`cns_limit_minutes`] does there. The model does not track time
+/// against this limit; it is here to plan a day against.
+///
+/// ```
+/// use deco_core::{Bar, Minutes, cns_daily_limit_minutes, cns_limit_minutes};
+///
+/// let oxygen_at_six_metres = Bar::new(1.6);
+/// assert_eq!(cns_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(45.0)));
+/// assert_eq!(cns_daily_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(150.0)));
+/// assert_eq!(cns_daily_limit_minutes(Bar::new(0.4)), None);
+/// ```
+#[must_use]
+pub fn cns_daily_limit_minutes(ppo2: Bar) -> Option<Minutes> {
+    // The same lookup as `cns_limit_minutes`, on the other column. The two are
+    // written out separately on purpose. `cns_limit_minutes` is what the Kani
+    // harnesses prove, and its slowest one has been close to its time limit;
+    // routing both through a shared function over a table reference left that
+    // code no longer the code proved, and measured about a third slower.
+    let p = ppo2.get();
+    if !p.is_finite() || p < CNS_FLOOR {
+        return None;
+    }
+
+    let &first = DAILY_LIMITS.first()?;
+    if p <= first.0 {
+        return Some(Minutes::new(first.1));
+    }
+
+    let mut previous = first;
+    for &(limit_p, limit_min) in DAILY_LIMITS.iter().skip(1) {
+        if p <= limit_p {
+            // Entries are a tenth of a bar apart, so the span is never zero,
+            // and the loop only reaches here with previous.0 < p <= limit_p.
+            let t = (p - previous.0) / (limit_p - previous.0);
+            debug_assert!(
+                (0.0..=1.0).contains(&t),
+                "interpolation stays in the bracket"
+            );
+            return Some(Minutes::new(previous.1 + (limit_min - previous.1) * t));
+        }
+        previous = (limit_p, limit_min);
+    }
+
+    // Beyond the end of the table.
+    Some(Minutes::new(previous.1))
+}
+
 /// REPEX limits on whole-body oxygen exposure: the most oxygen tolerance
 /// units a mission of one to fifteen days should total.
 const REPEX_TOTAL_OTU: [f64; 15] = [
