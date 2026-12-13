@@ -252,6 +252,7 @@ The defaults are the common technical ones. These settings change them:
 
 | Setting | What it does |
 |---|---|
+| `with_ascent_rate_above` | A different rate shallower than a depth, up to three times over: 9 m/min at depth, 6 from 21 m, 3 from 9 m. A zone takes effect from the first stop depth at or below the depth given. |
 | `with_surfacing_rate` | A different rate from the last stop to the surface. Many divers take the last few metres at 3 m/min or slower. |
 | `with_gas_switch_minutes` | Holds at least this long wherever the breathing gas changes, even where the ceiling asks for no stop. |
 | `with_min_ppo2` | The least oxygen a gas may deliver where it is breathed, 0.16 bar by default. |
