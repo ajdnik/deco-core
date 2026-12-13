@@ -17,6 +17,12 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = Path(__file__).with_name("inventory.json")
+# Per-harness limit. Three times the slowest harness on a CI runner:
+# cns_limit_domain_and_range is recorded at 286 s there (79 s on an Apple
+# Silicon laptop), and under the previous 5m limit it timed out whenever a
+# runner was a few percent slow. Keep this at least twice the largest
+# ci_seconds in inventory.json. The shard jobs allow 30 minutes in total.
+HARNESS_TIMEOUT = "15m"
 ANSI = re.compile(r"\x1b\[[0-9;]*m")
 START = re.compile(r"^Checking harness (\S+)\.\.\.$", re.M)
 CHECK = re.compile(r"^Check (\d+): (.+)\n\s+- Status: (\S+)", re.M)
@@ -162,7 +168,7 @@ def run_kani(log_path, report, names=None):
     """Run pinned Kani, streaming progress, and return its regular-format log."""
     before = source_digest()
     command = ["cargo", "kani", "-Z", "stubbing", "-Z", "function-contracts", "-Z", "unstable-options",
-               "--harness-timeout", "5m", "--output-format", "regular"]
+               "--harness-timeout", HARNESS_TIMEOUT, "--output-format", "regular"]
     if names is not None:
         command += ["--exact", *(arg for name in names for arg in ("--harness", name))]
     report.update(command=command, source_sha256=before)

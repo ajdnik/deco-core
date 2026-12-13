@@ -19,7 +19,9 @@ audits, so CI splits the inventory across four runners instead:
 recorded `ci_seconds`. The `kani` job then runs `run_kani.py --merge DIR`, which
 fails unless every shard passed against the current source digest and the
 shards jointly cover the inventory exactly once. Refresh `ci_seconds` when a
-harness's cost changes noticeably; it affects only balance, not soundness. The runner requires all harnesses in
+harness's cost changes noticeably; it affects only balance, not soundness.
+Each harness is allowed 15 minutes (`HARNESS_TIMEOUT` in `run_kani.py`), three
+times the slowest one on a CI runner; keep that margin at two or more. The runner requires all harnesses in
 [inventory.json](inventory.json), all emitted covers to be satisfied, each
 harness's minimum cover count, successful safety checks, and a complete successful
 summary. Missing or unfamiliar output fails the gate. The one deterministic
