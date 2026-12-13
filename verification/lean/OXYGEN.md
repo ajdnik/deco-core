@@ -7,9 +7,12 @@ not guarantees about physiological risk.
 For valid nonnegative durations, the specification leaves both clocks unchanged
 at pressure at or below 0.5 bar. Above that threshold, CNS adds `duration/limit`
 and OTU adds `duration * ((pressure - 0.5)/0.5)^(83/100)`. The CNS theorem requires
-a positive table limit. Separate unstubbed Kani verification of the actual
+a positive limit. Separate unstubbed Kani verification of the actual
 `cns_limit_minutes` establishes that finite pressures at or above 0.5 receive a
-finite limit between 45 and 720 minutes. The exact-threshold lookup returns a
+finite table limit between 45 and 720 minutes. The clock charges against
+`cns_clock_limit_minutes`, which is that table up to 1.6 bar and above it a
+log-linear continuation floored at one second, so positive; the continuation
+is covered by tests, not by Kani. The exact-threshold lookup returns a
 limit, while accumulation deliberately makes no charge at that threshold.
 
 The checked real properties are:

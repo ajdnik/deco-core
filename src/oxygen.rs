@@ -60,9 +60,10 @@ pub(crate) const CNS_FLOOR: f64 = 0.5;
 /// table entries.
 ///
 /// Returns `None` below 0.5 bar, where no limit applies. Above 1.6 bar the
-/// table runs out and the 1.6 figure is used, which understates the risk: past
-/// that point tolerance falls off steeply and unpredictably, and no published
-/// table is willing to name a number.
+/// table runs out and this returns the 1.6 figure, which understates the risk:
+/// past that point tolerance falls off steeply and unpredictably, and no
+/// published table is willing to name a number. The CNS clock does not use
+/// that figure there; see [`cns_clock_limit_minutes`].
 ///
 /// | ppO2 (bar) | 0.6 | 0.7 | 0.8 | 0.9 | 1.0 | 1.1 | 1.2 | 1.3 | 1.4 | 1.5 | 1.6 |
 /// |---|---|---|---|---|---|---|---|---|---|---|---|
@@ -108,6 +109,68 @@ pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
 
     // Beyond the end of the table.
     Some(Minutes::new(previous.1))
+}
+
+/// Shortest limit the CNS clock is run against, one second.
+///
+/// The extrapolation past the table reaches it at about 2.4 bar. Beyond that
+/// the clock fills in a second, which is as much as the number can say, and
+/// stays finite however absurd the pressure.
+const CNS_SHORTEST_LIMIT_MINUTES: f64 = 1.0 / 60.0;
+
+/// The single-exposure limit the CNS clock is run against at a given ppO2.
+///
+/// Up to 1.6 bar this is the NOAA table, as [`cns_limit_minutes`]. The table
+/// stops there, and running the clock at the 1.6 bar rate for any higher
+/// pressure understates the exposure badly, since tolerance falls off fast.
+/// Past the table this continues its last segment, 120 minutes at 1.5 bar and
+/// 45 at 1.6, in the way that segment is usually fitted: as a straight line
+/// in the logarithm of the limit. Each further 0.1 bar cuts the limit to
+/// 45/120 of what it was.
+///
+/// | ppO2 (bar) | 1.6 | 1.7 | 1.8 | 1.9 | 2.0 |
+/// |---|---|---|---|---|---|
+/// | Limit (min) | 45 | 16.9 | 6.3 | 2.4 | 0.9 |
+///
+/// This is an extrapolation, not data. No published table names limits above
+/// 1.6 bar, and nobody should plan to be there. Its purpose is that a clock
+/// which has been there says so.
+///
+/// ```
+/// use deco_core::{Bar, Minutes, cns_clock_limit_minutes, cns_limit_minutes};
+///
+/// // Inside the table the two agree.
+/// assert_eq!(cns_clock_limit_minutes(Bar::new(1.4)), cns_limit_minutes(Bar::new(1.4)));
+/// assert_eq!(cns_clock_limit_minutes(Bar::new(1.6)), Some(Minutes::new(45.0)));
+/// assert_eq!(cns_clock_limit_minutes(Bar::new(0.4)), None);
+///
+/// // Past it the clock's limit keeps falling; the table's does not.
+/// let at_1_7 = cns_clock_limit_minutes(Bar::new(1.7)).unwrap();
+/// assert!((at_1_7.get() - 45.0 * 45.0 / 120.0).abs() < 1e-9);
+/// assert_eq!(cns_limit_minutes(Bar::new(1.7)), Some(Minutes::new(45.0)));
+/// ```
+#[must_use]
+pub fn cns_clock_limit_minutes(ppo2: Bar) -> Option<Minutes> {
+    let table = cns_limit_minutes(ppo2)?;
+    let mut nodes = CNS_LIMITS.iter().rev();
+    let (&(last_p, last_limit), &(previous_p, previous_limit)) = (nodes.next()?, nodes.next()?);
+    let beyond = ppo2.get() - last_p;
+    if !crate::math::is_positive(beyond) {
+        return Some(table);
+    }
+    let steps = beyond / (last_p - previous_p);
+    let limit = last_limit * powf(last_limit / previous_limit, steps);
+    debug_assert!(
+        crate::math::not_above(limit, last_limit) && crate::math::not_below(limit, 0.0),
+        "past the table the limit only falls"
+    );
+    // NaN cannot arise from a finite pressure; if it did, take the shortest.
+    let floored = if limit > CNS_SHORTEST_LIMIT_MINUTES {
+        limit
+    } else {
+        CNS_SHORTEST_LIMIT_MINUTES
+    };
+    Some(Minutes::new(floored))
 }
 
 /// Running oxygen exposure, both clocks.
@@ -204,7 +267,7 @@ impl OxygenExposure {
             return;
         }
 
-        if let Some(limit) = cns_limit_minutes(ppo2) {
+        if let Some(limit) = cns_clock_limit_minutes(ppo2) {
             let l = limit.get();
             if l > 0.0 {
                 self.cns_fraction += t / l;
@@ -218,6 +281,28 @@ impl OxygenExposure {
             "oxygen exposure never reduces OTU"
         );
         self.otu += dose;
+    }
+
+    /// Charge or recover over `duration` at a given oxygen partial pressure,
+    /// whichever applies: above 0.5 bar both clocks are charged, and at or
+    /// below it the CNS clock recovers. What the model does for every stretch
+    /// of a dive and every surface interval.
+    pub(crate) fn expose_unchecked(&mut self, ppo2: Bar, duration: Minutes) {
+        self.accumulate_unchecked(ppo2, duration);
+        // The clock recovers only while it is not being charged.
+        if ppo2.get() <= CNS_FLOOR {
+            self.decay_cns_unchecked(duration);
+        }
+    }
+
+    /// Start the OTU count again from zero.
+    ///
+    /// OTU is a daily budget, and the count here only ever grows. Call this
+    /// at the start of a new day of diving, having noted the day's total if a
+    /// multi-day limit is being tracked. The CNS clock is not touched.
+    #[inline]
+    pub fn reset_otu(&mut self) {
+        self.otu = 0.0;
     }
 
     /// Decay the CNS clock over a surface interval.

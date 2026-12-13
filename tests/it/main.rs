@@ -23,6 +23,7 @@ mod closed_circuit;
 mod decotengu_parity;
 mod environment;
 mod long_exposures;
+mod oxygen;
 mod parity;
 mod planner;
 mod policy;
