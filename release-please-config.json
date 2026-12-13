@@ -23,7 +23,12 @@
         {
           "type": "toml",
           "path": "fuzz/Cargo.lock",
-          "jsonpath": "$.package[?(@.name=='deco-core')].version"
+          "jsonpath": "$.package[?(!@.source)].version"
+        },
+        {
+          "type": "toml",
+          "path": "fuzz/Cargo.toml",
+          "jsonpath": "$.package.version"
         }
       ]
     }
