@@ -133,7 +133,8 @@ pub use oxygen::{
     cns_limit_minutes,
 };
 pub use plan::{
-    AscentConfig, AscentSummary, MAX_PLAN_ITERATIONS, MAX_STOP_MINUTES, Stop, next_stop_depth,
+    AscentConfig, AscentPlanner, AscentStep, AscentSummary, AscentTotals, MAX_PLAN_ITERATIONS,
+    MAX_STOP_MINUTES, Stop, next_stop_depth,
 };
 pub use tables::{COMPARTMENTS, Variant};
 pub use tissue::Tissues;

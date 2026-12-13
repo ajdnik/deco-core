@@ -58,11 +58,16 @@ fn main() -> Result<(), deco_core::Error> {
 
 GF Low is defined against the first stop of the ascent. `DecoModel` therefore
 remembers a *gradient reference*: the deepest stop pressure the tissue loading
-has demanded so far on this dive.
+has demanded while the diver has owed decompression.
 
 - It is `None` until a decompression obligation appears. Until then GF High
   governs the whole ascent.
-- Within a dive it only ever moves deeper.
+- While the obligation lasts it only ever moves deeper.
+- It is cleared as soon as the diver could surface, which is when no
+  compartment exceeds what GF High allows at the surface. If the dive goes on
+  and a new obligation builds, that one is anchored to its own first stop. A
+  reference left over from a deeper, earlier part of the dive would open the
+  factor up sooner than the current loading justifies.
 - `surface_interval` clears it. So does `reset_gradient_reference`, which you
   should call between dives if you do not model the interval explicitly.
 

@@ -294,16 +294,24 @@ fn fixture_covers_the_intended_corpus() {
 fn gf_low_anchor_matches_subsurface() {
     let root = fixture();
     let floor = environment().surface_pressure().get() + SUBSURFACE_MIN_ANCHOR_BAR;
-    let mut compared = 0;
+    let (mut compared, mut without_obligation) = (0, 0);
     for case in Case::all(&root) {
         // Below Subsurface's floor its anchor is the floor, not the loading.
         if case.anchor() <= floor + 1e-6 {
             continue;
         }
-        let ours = at_bottom(&case)
+        let model = at_bottom(&case);
+        // This crate holds no anchor until the diver owes decompression.
+        // Subsurface anchors as soon as GF Low alone would ask for a stop.
+        if !model.in_decompression() {
+            assert_eq!(model.snapshot().gradient_reference, None, "{}", case.id());
+            without_obligation += 1;
+            continue;
+        }
+        let ours = model
             .snapshot()
             .gradient_reference
-            .expect("a dive past the anchor floor has a reference")
+            .expect("a diver who owes decompression has a reference")
             .get();
         assert!(
             (ours - case.anchor()).abs() <= ANCHOR_TOLERANCE_BAR,
@@ -314,6 +322,11 @@ fn gf_low_anchor_matches_subsurface() {
         compared += 1;
     }
     assert!(compared > 500, "only {compared} anchors compared");
+    // Observed: 603 compared, 1 without an obligation at the bottom.
+    assert!(
+        without_obligation < 10,
+        "{without_obligation} dives owed nothing"
+    );
 }
 
 #[test]

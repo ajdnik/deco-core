@@ -118,6 +118,58 @@ fn main() -> Result<(), Error> {
 }
 ```
 
+## Feeding pressure instead of depth
+
+The sensor measures pressure, and a depth is only that pressure put through an
+assumed water density. `record_pressure` and `record_transit_pressure` take the
+absolute pressure as measured, so the tissues are charged at what the diver was
+actually exposed to, whatever the water. Keep the depth for the display.
+
+```rust
+use deco_core::prelude::*;
+
+fn on_pressure_sample(
+    model: &mut DecoModel,
+    ambient: Bar,
+    elapsed: Minutes,
+    gas: Gas,
+) -> Result<Meters, Error> {
+    model.record_pressure(ambient, elapsed, gas)?;
+    // Depth is derived, for showing to the diver.
+    Ok(model.environment().depth_at(ambient).non_negative())
+}
+
+fn main() -> Result<(), Error> {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    let depth = on_pressure_sample(&mut model, Bar::new(4.01325), Minutes::from_secs(2.0), Gas::AIR)?;
+    assert!((depth.get() - 30.0).abs() < 1e-9);
+    Ok(())
+}
+```
+
+The pressure may be lower than the site's surface pressure. That is a diver in
+an aircraft cabin or on a mountain road after the dive, and the model
+off-gasses accordingly.
+
+## How close to the limit
+
+`supersaturation(ambient)` says how far the leading compartment is into its
+M-value gradient at a pressure, as a fraction: 0 with nothing supersaturated,
+1.0 on the raw Bühlmann limit. It is the quantity gradient factors cap, so it
+reads directly against the diver's own setting.
+
+| Readout | Call | Meaning |
+|---|---|---|
+| GF99 | `supersaturation(current_pressure)` | Where the diver is now. |
+| SurfGF | `surface_supersaturation()` | Where they would be if they surfaced now. |
+
+A diver owes decompression exactly when `surface_supersaturation()` is above
+`gradient_factors().high()`.
+
 ## Gas switches
 
 The model has no notion of a "current gas". Pass whichever gas the diver is
@@ -159,9 +211,69 @@ fn main() -> Result<(), PlanError> {
 }
 ```
 
-The cost of one plan is bounded by `AscentConfig::max_iterations`. On a slow
-processor, lower it and treat `PlanError::BudgetExceeded` as "no schedule this
-tick". See [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent).
+The cost of one plan is bounded by `AscentConfig::max_iterations`. See
+[`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent).
+
+### Spreading a plan across ticks
+
+A long schedule can take longer to plan than there is to spare between
+samples. [`AscentPlanner`](crate::AscentPlanner) does the same work a step at a
+time: each step plans one travel leg or tries one stop length, so its cost does
+not depend on the length of the schedule. Run a few steps each tick and show
+the schedule when it finishes.
+
+```rust
+use deco_core::prelude::*;
+use deco_core::{AscentPlanner, AscentStep};
+
+/// Run up to `steps` steps. Returns the time to surface once the plan is done.
+fn advance(
+    planner: &mut AscentPlanner,
+    gases: &[Gas],
+    steps: u32,
+) -> Result<Option<Minutes>, PlanError> {
+    for _ in 0..steps {
+        if let AscentStep::Surfaced(totals) = planner.step(gases)? {
+            return Ok(Some(totals.time_to_surface));
+        }
+    }
+    Ok(None)
+}
+
+fn main() -> Result<(), PlanError> {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    let depth = Meters::new(40.0);
+    model.record(depth, Minutes::new(25.0), Gas::AIR)?;
+
+    let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
+    let mut planner = model.ascent_planner(depth, &gases, &AscentConfig::default())?;
+
+    // Four steps a tick; the model goes on being updated in between.
+    let mut ticks = 0;
+    let time_to_surface = loop {
+        ticks += 1;
+        assert!(ticks < 100);
+        model.record(depth, Minutes::from_secs(2.0), Gas::AIR)?;
+        if let Some(done) = advance(&mut planner, &gases, 4)? {
+            break done;
+        }
+    };
+    assert!(time_to_surface > Minutes::new(10.0));
+    Ok(())
+}
+```
+
+The planner holds its own copy of the model, taken when it was started. The
+plan it finishes is for that moment, a few ticks old by the time it is shown,
+which is the trade for not blocking. Start a new one when it completes.
+
+The planner does not count its own steps. Each is bounded, and the caller
+decides how many to allow in total; `plan_ascent` allows
+`AscentConfig::max_iterations`.
 
 ## Cost per sample
 
@@ -172,6 +284,8 @@ tick". See [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent).
 | `no_decompression_limit` | Up to 32 sampled bottom times, stopping at the first that owes a stop, then a 30-step bisection; each is a trial `record` and ceiling on a copy. Deep, short limits are found in the first few samples. Worth running less often than every tick on a small processor. |
 | `no_decompression_limit_within` | The same over a shorter horizon. A computer that displays at most 99 minutes can pass 99 and skip the long samples. |
 | `plan_ascent` | Per stop, about `2 * log2(minutes)` trial holds, each one `record` and one ceiling on a copy. |
+| `AscentPlanner::step` | One travel leg (a ceiling, a pass over the gas list, and up to nine trial transits) or one trial hold. |
+| `supersaturation` | 16 M-value evaluations. |
 
 `cargo bench` measures these on the host.
 

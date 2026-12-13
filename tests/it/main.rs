@@ -24,6 +24,7 @@ mod long_exposures;
 mod parity;
 mod planner;
 mod policy;
+mod real_time;
 mod robustness;
 mod subsurface_corpus;
 mod subsurface_parity;
