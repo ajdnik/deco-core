@@ -36,6 +36,27 @@ const DEFAULT_MAX_STOP_MINUTES: u32 = 600;
 /// the bracket that leaves, which is narrower than the cap, takes fewer.
 const HOLD_SEARCH_TRIALS: u32 = (MAX_STOP_MINUTES.ilog2() + 2) * 2;
 
+/// Most ascent rate zones a configuration can hold besides the rate at depth
+/// and the surfacing rate.
+const MAX_RATE_ZONES: usize = 3;
+
+/// An ascent rate that applies shallower than a depth.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct RateZone {
+    pub(crate) depth: Meters,
+    pub(crate) rate: f64,
+}
+
+impl RateZone {
+    /// Filler for the slots of a configuration that hold no zone.
+    const UNSET: RateZone = RateZone {
+        depth: Meters::ZERO,
+        rate: 0.0,
+    };
+}
+
+const _: () = assert!(MAX_RATE_ZONES == 3, "the zone builder fills three slots");
+
 /// Times a travel leg is shortened because the ceiling on arrival would be
 /// deeper than the arrival depth. Each one moves the leg's end at least one
 /// stop deeper, so more than one or two is already unusual.
@@ -106,7 +127,8 @@ impl Default for Stop {
 /// | `stop_interval` | 3 m | Spacing between stops. |
 /// | `last_stop` | 3 m | Shallowest stop scheduled. Some divers prefer 6 m. |
 /// | `ascent_rate` | 10 | Metres per minute. |
-/// | `surfacing_rate` | as `ascent_rate` | Metres per minute from the last stop to the surface. |
+/// | `ascent_rate_above` | none | Up to three zones: a different rate shallower than a depth. |
+/// | `surfacing_rate` | as the zone there | Metres per minute from the last stop to the surface. |
 /// | `max_ppo2` | 1.6 bar | Oxygen limit used when choosing decompression gases. |
 /// | `min_ppo2` | 0.16 bar | Least oxygen a gas may deliver where it is breathed. |
 /// | `gas_switch_minutes` | 0 | Least time held at a depth where the gas changes. |
@@ -159,6 +181,11 @@ pub struct AscentConfig {
     /// Ascent rate from the last stop to the surface, in metres per minute.
     /// `None` uses `ascent_rate`.
     pub(crate) surfacing_rate: Option<f64>,
+    /// Rates that take over shallower than a depth, in the order given. Only
+    /// the first `rate_zone_count` are set.
+    pub(crate) rate_zones: [RateZone; MAX_RATE_ZONES],
+    /// How many zones were asked for. One more than fit is a validation error.
+    pub(crate) rate_zone_count: u8,
     /// Least oxygen partial pressure a gas may deliver where it is breathed.
     /// Defaults to [`MIN_PPO2`]. Zero disables the check.
     pub(crate) min_ppo2: Bar,
@@ -170,6 +197,7 @@ pub struct AscentConfig {
 }
 
 impl Default for AscentConfig {
+    // p10-exempt(rule5): a list of default settings, with nothing to check.
     fn default() -> Self {
         AscentConfig {
             max_iterations: DEFAULT_MAX_ITERATIONS,
@@ -180,6 +208,8 @@ impl Default for AscentConfig {
             last_stop: Meters::new(3.0),
             gas_switch_tolerance: Meters::new(0.3),
             surfacing_rate: None,
+            rate_zones: [RateZone::UNSET; MAX_RATE_ZONES],
+            rate_zone_count: 0,
             min_ppo2: MIN_PPO2,
             gas_switch_minutes: 0,
             require_below_ceiling: false,
@@ -231,13 +261,56 @@ impl AscentConfig {
     }
 
     /// Ascent rate from the last stop to the surface, in metres per minute.
-    /// The same as [`AscentConfig::ascent_rate`] unless set.
+    /// Unless set, the rate any zone gives there, or
+    /// [`AscentConfig::ascent_rate`].
     #[must_use]
-    pub const fn surfacing_rate(&self) -> f64 {
-        match self.surfacing_rate {
-            Some(rate) => rate,
-            None => self.ascent_rate,
+    pub fn surfacing_rate(&self) -> f64 {
+        self.ascent_rate_at(self.last_stop)
+    }
+
+    /// The ascent rate for a leg that starts at `depth`, in metres per
+    /// minute.
+    ///
+    /// [`AscentConfig::ascent_rate`] at depth; the rate of the shallowest zone
+    /// the depth falls in, if any; and the surfacing rate, if one is set, at
+    /// and above the last stop. A zone takes effect from the first stop depth
+    /// at or below the depth it was given, so that a leg only ever ends at a
+    /// stop depth.
+    ///
+    /// ```
+    /// use deco_core::{AscentConfig, Meters};
+    ///
+    /// let config = AscentConfig::default()
+    ///     .with_ascent_rate(10.0)
+    ///     .with_ascent_rate_above(Meters::new(21.0), 6.0)
+    ///     .with_surfacing_rate(1.0);
+    ///
+    /// assert_eq!(config.ascent_rate_at(Meters::new(40.0)), 10.0);
+    /// assert_eq!(config.ascent_rate_at(Meters::new(21.0)), 6.0);
+    /// assert_eq!(config.ascent_rate_at(Meters::new(9.0)), 6.0);
+    /// assert_eq!(config.ascent_rate_at(Meters::new(3.0)), 1.0);
+    /// ```
+    #[must_use]
+    pub fn ascent_rate_at(&self, depth: Meters) -> f64 {
+        let mut rate = self.ascent_rate;
+        let mut shallowest = f64::INFINITY;
+        for zone in self.zones() {
+            let from = next_stop_depth(zone.depth, self.stop_interval).get();
+            if depth.get() <= from && from < shallowest {
+                shallowest = from;
+                rate = zone.rate;
+            }
         }
+        match self.surfacing_rate {
+            Some(surfacing) if depth <= self.last_stop => surfacing,
+            _ => rate,
+        }
+    }
+
+    /// The rate zones that were set, in the order given.
+    fn zones(&self) -> &[RateZone] {
+        let count = usize::from(self.rate_zone_count).min(MAX_RATE_ZONES);
+        self.rate_zones.get(..count).unwrap_or_default()
     }
 
     /// Least oxygen partial pressure a gas may deliver where it is breathed.
@@ -310,6 +383,27 @@ impl AscentConfig {
         self
     }
 
+    /// Use `rate`, in metres per minute, shallower than `depth`.
+    ///
+    /// Up to three zones, for an ascent that slows as it nears the surface:
+    /// 9 m/min at depth, 6 from 21 m, 3 from 9 m. Where zones overlap the
+    /// shallowest one a depth falls in applies. A fourth is a validation
+    /// error.
+    #[must_use]
+    pub const fn with_ascent_rate_above(mut self, depth: Meters, rate: f64) -> Self {
+        let zone = RateZone { depth, rate };
+        // Constant indices: the builder is `const`, where checked access is
+        // not available.
+        match self.rate_zone_count {
+            0 => self.rate_zones[0] = zone,
+            1 => self.rate_zones[1] = zone,
+            2 => self.rate_zones[2] = zone,
+            _ => {}
+        }
+        self.rate_zone_count = self.rate_zone_count.saturating_add(1);
+        self
+    }
+
     /// Set the ascent rate from the last stop to the surface, in metres per
     /// minute. Many divers take the last few metres far slower than the rest
     /// of the ascent.
@@ -364,7 +458,8 @@ impl AscentConfig {
     /// # Errors
     ///
     /// [`Error::InvalidInput`](crate::Error::InvalidInput) naming the first setting that is out of range:
-    /// non-positive or non-finite distances, rates or pressure limit, a
+    /// non-positive or non-finite distances, rates or pressure limit, more
+    /// than three ascent rate zones or one with a bad depth or rate, a
     /// negative gas switch tolerance, a minimum oxygen pressure that is
     /// negative or above the maximum, an iteration budget of zero or above
     /// [`MAX_PLAN_ITERATIONS`], a stop cap of zero or above
@@ -381,7 +476,20 @@ impl AscentConfig {
         if self.max_stop_minutes == 0 || self.max_stop_minutes > MAX_STOP_MINUTES {
             return Err(crate::Error::InvalidInput(Field::MaxStop));
         }
-        crate::error::positive(self.surfacing_rate(), Field::SurfacingRate)?;
+        if let Some(surfacing) = self.surfacing_rate {
+            crate::error::positive(surfacing, Field::SurfacingRate)?;
+        }
+        if usize::from(self.rate_zone_count) > MAX_RATE_ZONES {
+            return Err(crate::Error::InvalidInput(Field::AscentRateZone));
+        }
+        // Over the fixed slots, not a slice of the ones in use: a loop whose
+        // length depends on the configuration cannot be bounded under Kani.
+        for (index, zone) in self.rate_zones.iter().enumerate() {
+            if index < usize::from(self.rate_zone_count) {
+                crate::error::positive(zone.depth.get(), Field::AscentRateZone)?;
+                crate::error::positive(zone.rate, Field::AscentRateZone)?;
+            }
+        }
         crate::error::nonnegative(self.min_ppo2.get(), Field::MinPpo2)?;
         if self.min_ppo2 > self.max_ppo2 {
             return Err(crate::Error::InvalidInput(Field::MinPpo2));
@@ -605,15 +713,8 @@ impl AscentPlanner {
         let on_loop = Breath::Loop(ccr);
         let (from, config) = (self.depth, self.config);
         let mut to = next_target(self.probe.ceiling(), from, &config)?;
-        let last = config.last_stop;
-        if config.surfacing_rate() != config.ascent_rate && last > to && last < from {
-            to = last;
-        }
-        let rate = if from <= last {
-            config.surfacing_rate()
-        } else {
-            config.ascent_rate
-        };
+        to = rate_change_between(from, to, &config);
+        let rate = config.ascent_rate_at(from);
         for _ in 0..LEG_REFINEMENTS {
             let duration = Minutes::new((from.get() - to.get()) / rate);
             let arrival = self
@@ -1207,11 +1308,7 @@ fn plan_leg(
     }
     let gas = travel_gas(gases, depth, config, env)?;
     let mut to = leg_end(gases, gas, depth, target, config, env);
-    let rate = if depth <= config.last_stop {
-        config.surfacing_rate()
-    } else {
-        config.ascent_rate
-    };
+    let rate = config.ascent_rate_at(depth);
     for _ in 0..LEG_REFINEMENTS {
         let duration = Minutes::new((depth.get() - to.get()) / rate);
         let arrival = probe.ceiling_after_transit(depth, to, duration, gas)?;
@@ -1259,15 +1356,36 @@ fn leg_end(
         }
     }
     let last = config.last_stop;
-    let rate_changes = config.surfacing_rate() != config.ascent_rate;
-    let between = last > end && last < depth;
-    if between && (rate_changes || travel_gas(gases, last, config, env) != Ok(gas)) {
+    if last > end && last < depth && travel_gas(gases, last, config, env) != Ok(gas) {
         end = last;
     }
+    end = rate_change_between(depth, end, config);
     debug_assert!(
         end >= target && end <= depth,
         "a leg ends between its target and the diver"
     );
+    end
+}
+
+/// Where a leg up from `depth` towards `end` has to stop for a change of
+/// ascent rate: the deepest stop depth strictly between them from which a
+/// different rate applies, or `end` if the rate holds all the way.
+///
+/// The rate can change where a zone takes effect and at the last stop.
+fn rate_change_between(depth: Meters, end: Meters, config: &AscentConfig) -> Meters {
+    let rate = config.ascent_rate_at(depth);
+    let mut end = end;
+    let mut consider = |boundary: Meters| {
+        let between = boundary > end && boundary < depth;
+        if between && config.ascent_rate_at(boundary) != rate {
+            end = boundary;
+        }
+    };
+    for zone in config.zones() {
+        consider(next_stop_depth(zone.depth, config.stop_interval));
+    }
+    consider(config.last_stop);
+    debug_assert!(end <= depth, "a leg does not end below the diver");
     end
 }
 
@@ -1657,6 +1775,16 @@ mod tests {
         let gas = travel_gas(&air, Meters::new(40.0), &config, &env).unwrap();
         let straight = leg_end(&air, gas, Meters::new(40.0), Meters::ZERO, &config, &env);
         assert_eq!(straight, Meters::ZERO);
+        // A last stop that is no gas's switch depth still ends the leg when
+        // the gas has to change there: 14% oxygen is breathable down to 3 m,
+        // but from a 6 m last stop the next move is the surface.
+        let lean = Gas::nitrox(0.14).unwrap();
+        let alone = [lean];
+        let deep_last = config.with_last_stop(Meters::new(6.0));
+        let nine = Meters::new(9.0);
+        assert_eq!(travel_gas(&alone, nine, &deep_last, &env), Ok(lean));
+        let held = leg_end(&alone, lean, nine, Meters::ZERO, &deep_last, &env);
+        assert_eq!(held, Meters::new(6.0));
         // A slower surfacing rate takes over at the last stop.
         let slow = config.with_surfacing_rate(3.0);
         let split = leg_end(&air, gas, Meters::new(40.0), Meters::ZERO, &slow, &env);

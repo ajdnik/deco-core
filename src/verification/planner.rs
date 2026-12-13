@@ -3,6 +3,7 @@
 use super::*;
 
 #[kani::proof]
+#[kani::unwind(5)]
 fn planner_config_contract() {
     let config = AscentConfig {
         max_iterations: kani::any(),
@@ -13,6 +14,21 @@ fn planner_config_contract() {
         last_stop: Meters::new(float()),
         gas_switch_tolerance: Meters::new(float()),
         surfacing_rate: kani::any(),
+        rate_zones: [
+            crate::plan::RateZone {
+                depth: Meters::new(float()),
+                rate: float(),
+            },
+            crate::plan::RateZone {
+                depth: Meters::new(float()),
+                rate: float(),
+            },
+            crate::plan::RateZone {
+                depth: Meters::new(float()),
+                rate: float(),
+            },
+        ],
+        rate_zone_count: kani::any(),
         min_ppo2: Bar::new(float()),
         gas_switch_minutes: kani::any(),
         require_below_ceiling: kani::any(),
@@ -31,6 +47,11 @@ fn planner_config_contract() {
         && tolerance.is_finite()
         && tolerance >= 0.0
         && config.surfacing_rate.is_none_or(positive)
+        && config.rate_zone_count <= 3
+        && config.rate_zones.iter().enumerate().all(|(index, zone)| {
+            index >= usize::from(config.rate_zone_count)
+                || (positive(zone.depth.get()) && positive(zone.rate))
+        })
         && least.is_finite()
         && least >= 0.0
         && least <= config.max_ppo2.get()

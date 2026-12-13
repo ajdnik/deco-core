@@ -44,6 +44,13 @@ fuzz_target!(|data: &[u8]| {
     config = config
         .with_gas_switch_minutes(u32::from(input.byte() % 8))
         .with_require_below_ceiling(!input.byte().is_multiple_of(2));
+    // Ascent rate zones: a zero byte asks for none. Four is one too many.
+    let mut zones = Vec::new();
+    for _ in 0..input.byte() % 5 {
+        let zone = (input.setting(21.0, 60.0), input.setting(6.0, 30.0));
+        config = config.with_ascent_rate_above(Meters::new(zone.0), zone.1);
+        zones.push(zone.0);
+    }
     let mut sentinel = Stop::default();
     sentinel.depth = Meters::new(-1.0);
     sentinel.duration = Minutes::new(-1.0);
@@ -96,10 +103,20 @@ fuzz_target!(|data: &[u8]| {
         }
         assert_eq!(summary.stop_time.get(), minutes);
         if !summary.started_above_ceiling {
-            // The last stop's worth of water is taken at the surfacing rate.
-            let slow = from.min(config.last_stop()).get();
-            let travel =
-                (from.get() - slow) / config.ascent_rate() + slow / config.surfacing_rate();
+            // Each stretch of water is taken at the rate in force where it
+            // starts. The rate can only change at these depths.
+            let mut cuts: Vec<f64> = zones
+                .iter()
+                .map(|depth| next_stop_depth(Meters::new(*depth), config.stop_interval()).get())
+                .chain([config.last_stop().get(), 0.0])
+                .filter(|cut| *cut < from.get())
+                .collect();
+            cuts.sort_by(|a, b| b.total_cmp(a));
+            let (mut at, mut travel) = (from.get(), 0.0);
+            for cut in cuts {
+                travel += (at - cut) / config.ascent_rate_at(Meters::new(at));
+                at = cut;
+            }
             let expected = minutes + travel;
             let error = (summary.time_to_surface.get() - expected).abs();
             assert!(error <= 1e-8 * expected.abs().max(1.0));

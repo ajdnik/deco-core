@@ -13,6 +13,9 @@ pub enum Field {
     AmbientPressure,
     /// [`AscentConfig`](crate::AscentConfig) ascent rate.
     AscentRate,
+    /// An [`AscentConfig`](crate::AscentConfig) ascent rate zone, or one zone
+    /// too many.
+    AscentRateZone,
     /// CNS oxygen clock.
     CnsExposure,
     /// A depth.
@@ -78,6 +81,7 @@ impl Field {
         match self {
             Self::AmbientPressure => "ambient pressure",
             Self::AscentRate => "ascent rate",
+            Self::AscentRateZone => "ascent rate zone",
             Self::CnsExposure => "CNS exposure",
             Self::Depth => "depth",
             Self::Duration => "duration",
@@ -332,6 +336,7 @@ mod tests {
         let fields = [
             Field::AmbientPressure,
             Field::AscentRate,
+            Field::AscentRateZone,
             Field::CnsExposure,
             Field::Depth,
             Field::Duration,

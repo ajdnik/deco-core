@@ -377,3 +377,181 @@ fn minimum_oxygen_setting_is_validated() {
         );
     }
 }
+
+#[test]
+fn ascent_rate_zones_slow_the_ascent_as_it_nears_the_surface() {
+    let model = surface_model();
+    let zoned = AscentConfig::default()
+        .with_ascent_rate(9.0)
+        .with_ascent_rate_above(Meters::new(21.0), 6.0)
+        .with_ascent_rate_above(Meters::new(9.0), 3.0);
+    assert_eq!(zoned.validate(), Ok(()));
+    for (depth, rate) in [
+        (60.0, 9.0),
+        (21.1, 9.0),
+        (21.0, 6.0),
+        (9.1, 6.0),
+        (9.0, 3.0),
+        (0.0, 3.0),
+    ] {
+        assert_eq!(
+            zoned.ascent_rate_at(Meters::new(depth)),
+            rate,
+            "at {depth} m"
+        );
+    }
+    // With no surfacing rate set, the zone at the last stop supplies it.
+    assert_eq!(zoned.surfacing_rate(), 3.0);
+
+    // No stops from 30 m: 9 m at 9 m/min, 12 m at 6 m/min, 9 m at 3 m/min.
+    let from = Meters::new(30.0);
+    let plan = model
+        .plan_ascent(from, &[Gas::AIR], &zoned, &mut [])
+        .unwrap();
+    close(plan.time_to_surface.get(), 1.0 + 2.0 + 3.0, 1e-9);
+
+    // A surfacing rate overrides the zones from the last stop up.
+    let crawl = zoned.with_surfacing_rate(1.0);
+    assert_eq!(crawl.ascent_rate_at(Meters::new(3.0)), 1.0);
+    assert_eq!(crawl.ascent_rate_at(Meters::new(6.0)), 3.0);
+    let plan = model
+        .plan_ascent(from, &[Gas::AIR], &crawl, &mut [])
+        .unwrap();
+    close(plan.time_to_surface.get(), 1.0 + 2.0 + 2.0 + 3.0, 1e-9);
+
+    // A zone given off the stop grid takes effect from the stop below it.
+    let off_grid = AscentConfig::default().with_ascent_rate_above(Meters::new(10.0), 5.0);
+    assert_eq!(off_grid.ascent_rate_at(Meters::new(12.0)), 5.0);
+    assert_eq!(off_grid.ascent_rate_at(Meters::new(12.1)), 10.0);
+    let plan = model
+        .plan_ascent(from, &[Gas::AIR], &off_grid, &mut [])
+        .unwrap();
+    close(plan.time_to_surface.get(), 1.8 + 2.4, 1e-9);
+
+    // Overlapping zones: the shallowest one a depth falls in applies,
+    // whatever order they were given in.
+    let reversed = AscentConfig::default()
+        .with_ascent_rate(9.0)
+        .with_ascent_rate_above(Meters::new(9.0), 3.0)
+        .with_ascent_rate_above(Meters::new(21.0), 6.0);
+    for depth in [60.0, 21.0, 15.0, 9.0, 3.0] {
+        let depth = Meters::new(depth);
+        assert_eq!(reversed.ascent_rate_at(depth), zoned.ascent_rate_at(depth));
+    }
+}
+
+#[test]
+fn a_zoned_ascent_with_stops_holds_up_under_replay() {
+    let bottom = Gas::trimix(TX_18_45.0, TX_18_45.1).unwrap();
+    let gases = [bottom, Gas::EAN50, Gas::OXYGEN];
+    let model = after_dive(60.0, 20.0, bottom, GradientFactors::new(0.5, 0.8).unwrap());
+    let from = Meters::new(60.0);
+    let config = AscentConfig::default()
+        .with_ascent_rate(9.0)
+        .with_ascent_rate_above(Meters::new(21.0), 6.0)
+        .with_ascent_rate_above(Meters::new(9.0), 3.0);
+    let mut out = [Stop::default(); 32];
+    let plan = model.plan_ascent(from, &gases, &config, &mut out).unwrap();
+    let before = model;
+
+    // Replay leg by leg at the rate in force where each leg starts, cutting
+    // at the gas switches and the zone boundaries.
+    let by_depth = |depth: f64| {
+        if depth <= 6.0 {
+            Gas::OXYGEN
+        } else if depth <= 21.0 {
+            Gas::EAN50
+        } else {
+            bottom
+        }
+    };
+    let mut diver = model;
+    let mut depth = 60.0;
+    let mut travel = 0.0;
+    let mut waypoints: Vec<f64> = plan.stops.iter().map(|s| s.depth.get()).collect();
+    waypoints.extend([21.0, 9.0, 6.0, 0.0]);
+    waypoints.sort_by(|a, b| b.total_cmp(a));
+    waypoints.dedup();
+    for next in waypoints {
+        let rate = config.ascent_rate_at(Meters::new(depth));
+        let leg = Minutes::new((depth - next) / rate);
+        diver
+            .record_transit(Meters::new(depth), Meters::new(next), leg, by_depth(depth))
+            .unwrap();
+        travel += leg.get();
+        depth = next;
+        assert!(diver.ceiling().get() <= next + 1e-6);
+        if let Some(stop) = plan.stops.iter().find(|s| s.depth.get() == next) {
+            diver.record(stop.depth, stop.duration, stop.gas).unwrap();
+        }
+    }
+    assert!(!diver.in_decompression());
+    close(
+        plan.time_to_surface.get(),
+        plan.stop_time.get() + travel,
+        1e-9,
+    );
+    assert_eq!(model, before);
+
+    // The stepped planner agrees.
+    let mut planner = model.ascent_planner(from, &gases, &config).unwrap();
+    let mut stops = Vec::new();
+    let totals = loop {
+        assert!(stops.len() < 64);
+        match planner.step(&gases).unwrap() {
+            AscentStep::Stop(stop) => stops.push(stop),
+            AscentStep::Surfaced(totals) => break totals,
+            _ => {}
+        }
+    };
+    assert_eq!(plan.stops, &stops[..]);
+    assert_eq!(plan.time_to_surface, totals.time_to_surface);
+}
+
+#[test]
+fn ascent_rate_zones_are_validated() {
+    let config = AscentConfig::default();
+    let zone = |depth: f64, rate: f64| config.with_ascent_rate_above(Meters::new(depth), rate);
+    for (depth, rate) in [
+        (0.0, 5.0),
+        (-3.0, 5.0),
+        (f64::NAN, 5.0),
+        (9.0, 0.0),
+        (9.0, -1.0),
+        (9.0, f64::INFINITY),
+    ] {
+        assert_eq!(
+            zone(depth, rate).validate(),
+            Err(Error::InvalidInput(Field::AscentRateZone))
+        );
+    }
+    // Three zones fit; a fourth does not, however sound.
+    let three = zone(30.0, 8.0)
+        .with_ascent_rate_above(Meters::new(21.0), 6.0)
+        .with_ascent_rate_above(Meters::new(9.0), 3.0);
+    assert_eq!(three.validate(), Ok(()));
+    let four = three.with_ascent_rate_above(Meters::new(6.0), 2.0);
+    assert_eq!(
+        four.validate(),
+        Err(Error::InvalidInput(Field::AscentRateZone))
+    );
+    assert_eq!(
+        surface_model().plan_ascent(Meters::new(10.0), &[Gas::AIR], &four, &mut []),
+        Err(PlanError::Calculation(Error::InvalidInput(
+            Field::AscentRateZone
+        )))
+    );
+}
+
+#[test]
+fn a_loop_ascent_follows_the_rate_zones() {
+    let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR).unwrap();
+    let config = AscentConfig::default()
+        .with_ascent_rate(9.0)
+        .with_ascent_rate_above(Meters::new(21.0), 6.0)
+        .with_ascent_rate_above(Meters::new(9.0), 3.0);
+    let plan = surface_model()
+        .plan_loop_ascent(Meters::new(30.0), &ccr, &config, &mut [])
+        .unwrap();
+    close(plan.time_to_surface.get(), 1.0 + 2.0 + 3.0, 1e-9);
+}
