@@ -1,5 +1,6 @@
 //! The model a dive computer or planner drives.
 
+use crate::ccr::Rebreather;
 use crate::environment::{Environment, atmospheric_pressure};
 use crate::error::Field;
 use crate::gas::Gas;
@@ -33,6 +34,16 @@ const NDL_SATURATION_MINUTES: f64 = 6350.0;
 /// They are spaced geometrically from one minute to the horizon, so across the
 /// default horizon each is about a third longer than the one before.
 const NDL_SAMPLES: u32 = 32;
+
+/// What a diver is breathing from, for the planner: a cylinder, or a loop.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) enum Breath {
+    Open(Gas),
+    Loop(Rebreather),
+}
+
+/// Slices a piece of a loop depth change is cut into for the oxygen clocks.
+const LOOP_OXYGEN_SLICES: u32 = 8;
 
 /// Outcome of a bounded no-decompression search.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -507,6 +518,248 @@ impl DecoModel {
         self.record_unchecked(Meters::ZERO, duration, Gas::AIR);
         self.oxygen.decay_cns_unchecked(duration);
         self.reset_gradient_reference();
+    }
+
+    /// Spend `duration` at a fixed depth on a rebreather loop.
+    ///
+    /// The loop holds its setpoint, so the inert gas reaching the tissues is
+    /// what is left of the ambient pressure after water vapour and the
+    /// setpoint's worth of oxygen, in the diluent's nitrogen to helium ratio.
+    /// Near the surface, where the setpoint cannot be reached, the loop is
+    /// oxygen; past the depth where the diluent alone delivers the setpoint it
+    /// is plain diluent. The oxygen clocks are charged at the partial pressure
+    /// actually in the loop.
+    ///
+    /// A computer reading oxygen cells can pass a [`Rebreather`] built from the
+    /// measured partial pressure each sample in place of the setpoint.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    /// use deco_core::Rebreather;
+    ///
+    /// let mut on_loop = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let mut on_air = on_loop;
+    /// let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR)?;
+    /// let depth = Meters::new(30.0);
+    ///
+    /// on_loop.record_loop(depth, Minutes::new(30.0), &ccr)?;
+    /// on_air.record(depth, Minutes::new(30.0), Gas::AIR)?;
+    ///
+    /// // 1.3 bar of oxygen against air's 0.84 leaves less room for nitrogen.
+    /// assert!(on_loop.tissues().nitrogen()[0] < on_air.tissues().nitrogen()[0]);
+    /// assert!(on_loop.ceiling() < on_air.ceiling());
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::record`]. On error the model is unchanged.
+    pub fn record_loop(
+        &mut self,
+        depth: Meters,
+        duration: Minutes,
+        ccr: &Rebreather,
+    ) -> Result<(), crate::Error> {
+        crate::error::nonnegative(depth.get(), Field::Depth)?;
+        self.record_loop_pressure(self.environment.ambient_at(depth), duration, ccr)
+    }
+
+    /// [`DecoModel::record_loop`] for a caller that has an absolute pressure.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::record_pressure`]. On error the model is unchanged.
+    pub fn record_loop_pressure(
+        &mut self,
+        ambient: Bar,
+        duration: Minutes,
+        ccr: &Rebreather,
+    ) -> Result<(), crate::Error> {
+        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
+        if duration.get() == 0.0 {
+            return Ok(());
+        }
+        debug_assert!(duration.get() > 0.0, "zero-length records returned early");
+        let mut next = *self;
+        next.hold_loop_unchecked(ambient, duration, ccr);
+        next.refresh_gradient_reference();
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    /// Move between two depths at a constant rate on a rebreather loop.
+    ///
+    /// On a loop the oxygen fraction changes all the way along a depth change,
+    /// so [`DecoModel::record_transit`] with one fixed gas is wrong for it.
+    /// This is exact: while the setpoint is held the inspired inert gas
+    /// pressure is linear in ambient pressure, which Schreiner's equation
+    /// integrates, and the leg is split where the loop becomes pure oxygen or
+    /// plain diluent.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::record_transit`]. On error the model is unchanged.
+    pub fn record_loop_transit(
+        &mut self,
+        from: Meters,
+        to: Meters,
+        duration: Minutes,
+        ccr: &Rebreather,
+    ) -> Result<(), crate::Error> {
+        crate::error::nonnegative(from.get(), Field::FromDepth)?;
+        crate::error::nonnegative(to.get(), Field::ToDepth)?;
+        let from = self.environment.ambient_at(from);
+        let to = self.environment.ambient_at(to);
+        self.record_loop_transit_pressure(from, to, duration, ccr)
+    }
+
+    /// [`DecoModel::record_loop_transit`] for a caller that has absolute
+    /// pressures.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::record_transit_pressure`]. On error the model is
+    /// unchanged.
+    pub fn record_loop_transit_pressure(
+        &mut self,
+        from: Bar,
+        to: Bar,
+        duration: Minutes,
+        ccr: &Rebreather,
+    ) -> Result<(), crate::Error> {
+        crate::error::positive(from.get(), Field::StartingPressure)?;
+        crate::error::positive(to.get(), Field::EndingPressure)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
+        if duration.get() == 0.0 {
+            return if from == to {
+                Ok(())
+            } else {
+                Err(crate::Error::InvalidInput(Field::Duration))
+            };
+        }
+        debug_assert!(duration.get() > 0.0, "zero-length transits returned early");
+        let mut next = *self;
+        next.ramp_loop_unchecked(from, to, duration, ccr);
+        next.refresh_gradient_reference();
+        next.validate()?;
+        *self = next;
+        Ok(())
+    }
+
+    /// Load the tissues and oxygen clocks for a hold on the loop.
+    fn hold_loop_unchecked(&mut self, ambient: Bar, duration: Minutes, ccr: &Rebreather) {
+        let (shift, gas) = ccr.drive_at(ambient.get());
+        let driving = Bar::new(ambient.get() - shift);
+        self.tissues
+            .constant_depth_unchecked(driving, gas, duration, self.variant);
+        self.oxygen
+            .accumulate_unchecked(ccr.loop_ppo2(ambient), duration);
+    }
+
+    /// Load the tissues and oxygen clocks for a depth change on the loop.
+    ///
+    /// The leg is cut where the loop changes character, at most twice, and
+    /// each piece is one exact Schreiner step.
+    fn ramp_loop_unchecked(&mut self, from: Bar, to: Bar, duration: Minutes, ccr: &Rebreather) {
+        let (start, end) = (from.get(), to.get());
+        let span = math::abs(end - start);
+        if !math::is_positive(span) {
+            self.hold_loop_unchecked(from, duration, ccr);
+            return;
+        }
+        // The cuts, in the order the diver meets them.
+        let (shallow, deep) = (ccr.oxygen_only_below(), ccr.diluent_only_above());
+        let cuts = if end > start {
+            [shallow, deep]
+        } else {
+            [deep, shallow]
+        };
+        let mut at = start;
+        for cut in cuts {
+            let ahead = (cut > at && cut < end) || (cut < at && cut > end);
+            if ahead {
+                self.loop_piece_unchecked(at, cut, duration.get() / span, ccr);
+                at = cut;
+            }
+        }
+        debug_assert!(
+            math::not_below(at, start.min(end)) && math::not_above(at, start.max(end)),
+            "the cuts taken lie on the leg"
+        );
+        self.loop_piece_unchecked(at, end, duration.get() / span, ccr);
+    }
+
+    /// One piece of a loop depth change, over which the loop keeps one
+    /// character. `pace` is minutes per bar.
+    fn loop_piece_unchecked(&mut self, from: f64, to: f64, pace: f64, ccr: &Rebreather) {
+        let minutes = Minutes::new(math::abs(to - from) * pace);
+        let (shift, gas) = ccr.drive_at(from / 2.0 + to / 2.0);
+        debug_assert!(
+            math::not_below(minutes.get(), 0.0),
+            "a piece of a leg takes time"
+        );
+        self.tissues.transit_unchecked(
+            Bar::new(from - shift),
+            Bar::new(to - shift),
+            gas,
+            minutes,
+            self.variant,
+        );
+        // The CNS clock is far from linear in oxygen pressure near its upper
+        // limit, and a leg can cover a lot of it, so charge the leg in slices
+        // at the pressure in the middle of each.
+        let slice = Minutes::new(minutes.get() / f64::from(LOOP_OXYGEN_SLICES));
+        for i in 0..LOOP_OXYGEN_SLICES {
+            let along = (f64::from(i) + 0.5) / f64::from(LOOP_OXYGEN_SLICES);
+            let ambient = Bar::new(from + (to - from) * along);
+            self.oxygen
+                .accumulate_unchecked(ccr.loop_ppo2(ambient), slice);
+        }
+    }
+
+    /// [`DecoModel::record`] on either kind of breathing source.
+    pub(crate) fn record_on(
+        &mut self,
+        depth: Meters,
+        duration: Minutes,
+        breath: Breath,
+    ) -> Result<(), crate::Error> {
+        match breath {
+            Breath::Open(gas) => self.record(depth, duration, gas),
+            Breath::Loop(ccr) => self.record_loop(depth, duration, &ccr),
+        }
+    }
+
+    /// The ceiling after a further `duration` at `depth`, on either kind of
+    /// breathing source, leaving the model as it is.
+    pub(crate) fn ceiling_after_on(
+        &self,
+        depth: Meters,
+        duration: Minutes,
+        breath: Breath,
+    ) -> Result<Meters, crate::Error> {
+        let mut later = *self;
+        later.record_on(depth, duration, breath)?;
+        Ok(later.ceiling())
+    }
+
+    /// The ceiling on arriving at `to` on a loop, leaving the model as it is.
+    pub(crate) fn ceiling_after_loop_transit(
+        &self,
+        from: Meters,
+        to: Meters,
+        duration: Minutes,
+        ccr: &Rebreather,
+    ) -> Result<Meters, crate::Error> {
+        let mut later = *self;
+        later.record_loop_transit(from, to, duration, ccr)?;
+        Ok(later.ceiling())
     }
 
     /// The raw Bühlmann ceiling, ignoring gradient factors entirely.

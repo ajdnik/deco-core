@@ -10,12 +10,13 @@
 //! reference and works on a copy, so a planner running on a dive computer
 //! cannot corrupt the tissue state the diver is actually relying on.
 
+use crate::ccr::Rebreather;
 use crate::environment::Environment;
 use crate::error::Field;
 use crate::error::PlanError;
 use crate::gas::Gas;
 use crate::math::{ceil, floor};
-use crate::model::DecoModel;
+use crate::model::{Breath, DecoModel};
 use crate::oxygen::{MAX_PPO2_DECO, MIN_PPO2};
 use crate::units::{Bar, Meters, Minutes};
 
@@ -446,7 +447,7 @@ enum Phase {
     Travel,
     /// Sizing the stop at the current depth.
     Hold {
-        gas: Gas,
+        gas: Breath,
         next_up: f64,
         floor: u32,
         search: HoldSearch,
@@ -513,6 +514,8 @@ pub struct AscentPlanner {
     stop_time: f64,
     travel_time: f64,
     started_above_ceiling: bool,
+    /// The loop the ascent is made on, or `None` for open circuit.
+    ccr: Option<Rebreather>,
     phase: Phase,
 }
 
@@ -520,8 +523,10 @@ impl AscentPlanner {
     /// Do one bounded piece of planning.
     ///
     /// Plans and takes one travel leg, or tries one stop length. Pass the
-    /// same gas list every time. Once the diver has surfaced, further steps
-    /// return the same [`AscentStep::Surfaced`].
+    /// same gas list every time. A plan started with
+    /// [`DecoModel::loop_ascent_planner`] breathes from its loop and does not
+    /// use the list; pass an empty one. Once the diver has surfaced, further
+    /// steps return the same [`AscentStep::Surfaced`].
     ///
     /// Each step is bounded, but the number of steps is the caller's to
     /// limit: a stop takes at most a few dozen, and a schedule one or two per
@@ -536,7 +541,10 @@ impl AscentPlanner {
     /// same way.
     pub fn step(&mut self, gases: &[Gas]) -> Result<AscentStep, PlanError> {
         match self.phase {
-            Phase::Travel => self.travel(gases),
+            Phase::Travel => match self.ccr {
+                Some(ccr) => self.travel_loop(ccr),
+                None => self.travel(gases),
+            },
             Phase::Hold {
                 gas,
                 next_up,
@@ -574,7 +582,7 @@ impl AscentPlanner {
         if probe.ceiling().get() > next_up {
             let search = HoldSearch::new();
             let hold = Phase::Hold {
-                gas,
+                gas: Breath::Open(gas),
                 next_up,
                 floor,
                 search,
@@ -586,7 +594,61 @@ impl AscentPlanner {
         if floor == 0 {
             return Ok(AscentStep::Working);
         }
-        self.settle(gas, floor)
+        self.settle(Breath::Open(gas), floor)
+    }
+
+    /// [`AscentPlanner::travel`] for a diver on a loop. There is no gas to
+    /// choose, so a leg runs to the ceiling's stop, ending early only where
+    /// the surfacing rate takes over or the ceiling on arrival would be deeper
+    /// than the arrival depth.
+    fn travel_loop(&mut self, ccr: Rebreather) -> Result<AscentStep, PlanError> {
+        let on_loop = Breath::Loop(ccr);
+        let (from, config) = (self.depth, self.config);
+        let mut to = next_target(self.probe.ceiling(), from, &config)?;
+        let last = config.last_stop;
+        if config.surfacing_rate() != config.ascent_rate && last > to && last < from {
+            to = last;
+        }
+        let rate = if from <= last {
+            config.surfacing_rate()
+        } else {
+            config.ascent_rate
+        };
+        for _ in 0..LEG_REFINEMENTS {
+            let duration = Minutes::new((from.get() - to.get()) / rate);
+            let arrival = self
+                .probe
+                .ceiling_after_loop_transit(from, to, duration, &ccr)?;
+            let deeper = next_target(arrival, from, &config)?;
+            if deeper <= to {
+                break;
+            }
+            to = deeper;
+        }
+        debug_assert!(to <= from, "legs only go up");
+        let duration = Minutes::new((from.get() - to.get()) / rate);
+        let mut probe = self.probe;
+        probe.record_loop_transit(from, to, duration, &ccr)?;
+        let travel_time = self.travel_time + duration.get();
+        if to.get() <= 0.0 {
+            let above = self.started_above_ceiling;
+            let totals = totals(&probe, self.stop_time, travel_time, above)?;
+            self.arrive(probe, to, travel_time, Phase::Surfaced(totals));
+            return Ok(AscentStep::Surfaced(totals));
+        }
+        let next_up = next_up(to, &config)?;
+        let phase = if probe.ceiling().get() > next_up {
+            Phase::Hold {
+                gas: on_loop,
+                next_up,
+                floor: 0,
+                search: HoldSearch::new(),
+            }
+        } else {
+            Phase::Travel
+        };
+        self.arrive(probe, to, travel_time, phase);
+        Ok(AscentStep::Working)
     }
 
     /// Commit the end of a travel leg.
@@ -600,14 +662,15 @@ impl AscentPlanner {
     /// Try one stop length, and settle the stop if the search has closed.
     fn try_hold(
         &mut self,
-        gas: Gas,
+        gas: Breath,
         next_up: f64,
         floor: u32,
         mut search: HoldSearch,
     ) -> Result<AscentStep, PlanError> {
         debug_assert!(search.trial > 0, "a trial holds for at least a minute");
         let trial = Minutes::new(f64::from(search.trial));
-        let cleared = self.probe.ceiling_after(self.depth, trial, gas)?.get() <= next_up;
+        let after = self.probe.ceiling_after_on(self.depth, trial, gas)?;
+        let cleared = after.get() <= next_up;
         match search.advance(cleared, self.config.max_stop_minutes)? {
             Some(minutes) => self.settle(gas, minutes.max(floor)),
             None => {
@@ -623,15 +686,20 @@ impl AscentPlanner {
     }
 
     /// Hold `minutes` at the current depth on `gas` and report the stop.
-    fn settle(&mut self, gas: Gas, minutes: u32) -> Result<AscentStep, PlanError> {
+    fn settle(&mut self, gas: Breath, minutes: u32) -> Result<AscentStep, PlanError> {
         debug_assert!(minutes > 0, "a stop holds for at least a minute");
         let duration = Minutes::new(f64::from(minutes));
         let mut probe = self.probe;
-        probe.record(self.depth, duration, gas)?;
+        probe.record_on(self.depth, duration, gas)?;
+        // A loop stop reports what the loop holds at that depth.
+        let breathed = match gas {
+            Breath::Open(gas) => gas,
+            Breath::Loop(ccr) => ccr.loop_gas(probe.environment().ambient_at(self.depth))?,
+        };
         self.probe = probe;
         self.stop_time += duration.get();
         self.phase = Phase::Travel;
-        Ok(AscentStep::Stop(Stop::new(self.depth, duration, gas)))
+        Ok(AscentStep::Stop(Stop::new(self.depth, duration, breathed)))
     }
 }
 
@@ -948,6 +1016,137 @@ impl DecoModel {
             stop_time: 0.0,
             travel_time,
             started_above_ceiling,
+            ccr: None,
+            phase: Phase::Travel,
+        })
+    }
+
+    /// Compute the decompression schedule for surfacing from `from_depth` on
+    /// a rebreather loop.
+    ///
+    /// [`DecoModel::plan_ascent`] for a diver who stays on the loop all the
+    /// way up, at the loop's setpoint. There are no gases to choose between,
+    /// so `min_ppo2`, `max_ppo2` and the gas switch settings only decide
+    /// whether the loop may be breathed at the start: the plan fails if the
+    /// setpoint is below `min_ppo2`, or if the loop holds more than `max_ppo2`
+    /// at `from_depth`, which means either the setpoint or the diluent is too
+    /// rich for that depth. Each stop reports the gas the loop holds there.
+    ///
+    /// To plan a bailout, call [`DecoModel::plan_ascent`] on the same model
+    /// with the open-circuit gases carried: the tissues do not care how they
+    /// were loaded.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    /// use deco_core::Rebreather;
+    ///
+    /// let mut model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let diluent = Gas::trimix(0.18, 0.45)?;
+    /// let ccr = Rebreather::new(Bar::new(1.3), diluent)?;
+    /// let depth = Meters::new(60.0);
+    /// model.record_loop_transit(Meters::ZERO, depth, Minutes::new(3.0), &ccr)?;
+    /// model.record_loop(depth, Minutes::new(25.0), &ccr)?;
+    ///
+    /// let config = AscentConfig::default();
+    /// let mut stops = [Stop::default(); 24];
+    /// let on_loop = model.plan_loop_ascent(depth, &ccr, &config, &mut stops)?.time_to_surface;
+    ///
+    /// // Bailing out onto the diluent and two decompression gases.
+    /// let bailout = [diluent, Gas::EAN50, Gas::OXYGEN];
+    /// let open = model.plan_ascent(depth, &bailout, &config, &mut stops)?.time_to_surface;
+    /// assert!(on_loop.is_finite() && open.is_finite());
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlanError`] as [`DecoModel::plan_ascent`] does, with
+    /// [`PlanError::NoBreathableGas`] and [`PlanError::NoGasWithinMod`]
+    /// describing the loop instead of a gas list.
+    pub fn plan_loop_ascent<'o>(
+        &self,
+        from_depth: Meters,
+        ccr: &Rebreather,
+        config: &AscentConfig,
+        out: &'o mut [Stop],
+    ) -> Result<AscentSummary<'o>, PlanError> {
+        let mut planner = self.loop_ascent_planner(from_depth, ccr, config)?;
+        let mut budget = config.max_iterations;
+        let mut written = 0usize;
+        // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
+        loop {
+            spend_iteration(&mut budget)?;
+            match planner.step(&[])? {
+                AscentStep::Working => {}
+                AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
+                AscentStep::Surfaced(totals) => {
+                    debug_assert!(written <= out.len(), "never write past the buffer");
+                    return Ok(AscentSummary {
+                        stops: written_prefix(out, written),
+                        time_to_surface: totals.time_to_surface,
+                        stop_time: totals.stop_time,
+                        started_above_ceiling: totals.started_above_ceiling,
+                    });
+                }
+            }
+        }
+    }
+
+    /// Start a loop ascent plan to be worked out a step at a time.
+    ///
+    /// [`DecoModel::plan_loop_ascent`] as an [`AscentPlanner`]. Its steps do
+    /// not use a gas list; pass an empty one.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`PlanError`] when the inputs are invalid, the start is above
+    /// the ceiling and the configuration refuses that, or the loop may not be
+    /// breathed at `from_depth`.
+    pub fn loop_ascent_planner(
+        &self,
+        from_depth: Meters,
+        ccr: &Rebreather,
+        config: &AscentConfig,
+    ) -> Result<AscentPlanner, PlanError> {
+        config.validate()?;
+        crate::error::nonnegative(from_depth.get(), Field::StartingDepth)?;
+        self.validate()?;
+        let ceiling = self.ceiling();
+        let started_above_ceiling = from_depth < ceiling;
+        if started_above_ceiling && config.require_below_ceiling {
+            return Err(PlanError::AboveCeiling);
+        }
+        // The 1e-9 covers limits that are exact in decimal but not in binary.
+        if ccr.setpoint().get() + 1e-9 < config.min_ppo2.get() {
+            return Err(PlanError::NoBreathableGas);
+        }
+        let mut probe = *self;
+        let (mut depth, mut travel_time) = (from_depth, 0.0);
+        if started_above_ceiling {
+            depth = stop_at_or_below(ceiling, config)?;
+            travel_time = (depth.get() - from_depth.get()) / config.ascent_rate;
+            let down = Minutes::new(travel_time);
+            probe.record_loop_transit(from_depth, depth, down, ccr)?;
+        }
+        // Oxygen in the loop only falls on the way up, so the deepest point
+        // of the plan is where it has to be within the limit.
+        let deepest = self.environment().ambient_at(depth);
+        if ccr.loop_ppo2(deepest).get() > config.max_ppo2.get() + 1e-9 {
+            return Err(PlanError::NoGasWithinMod);
+        }
+        debug_assert!(depth >= from_depth, "a plan starts at or below the diver");
+        Ok(AscentPlanner {
+            probe,
+            config: *config,
+            depth,
+            stop_time: 0.0,
+            travel_time,
+            started_above_ceiling,
+            ccr: Some(*ccr),
             phase: Phase::Travel,
         })
     }

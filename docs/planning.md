@@ -311,6 +311,59 @@ decompression are outside the model. Use `with_require_below_ceiling(true)` to
 get `PlanError::AboveCeiling` instead, which suits a planner where a start
 above the ceiling means a wrong input.
 
+## Closed circuit
+
+A dive on a rebreather is recorded with `record_loop` and `record_loop_transit`
+and its ascent planned with `plan_loop_ascent`. There is no gas list: the diver
+breathes the loop at its setpoint all the way up, and each stop reports the mix
+the loop holds at that depth.
+
+```rust
+use deco_core::prelude::*;
+use deco_core::Rebreather;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    let diluent = Gas::trimix(0.18, 0.45)?;
+    let ccr = Rebreather::new(Bar::new(1.3), diluent)?;
+    let bottom = Meters::new(60.0);
+    model.record_loop_transit(Meters::ZERO, bottom, Minutes::new(3.0), &ccr)?;
+    model.record_loop(bottom, Minutes::new(25.0), &ccr)?;
+
+    let config = AscentConfig::default();
+    let mut stops = [Stop::default(); 24];
+    let on_loop = model.plan_loop_ascent(bottom, &ccr, &config, &mut stops)?;
+    let loop_time = on_loop.time_to_surface;
+
+    // The bailout: the same tissues, surfaced on open circuit.
+    let carried = [diluent, Gas::EAN50, Gas::OXYGEN];
+    let bailout = model.plan_ascent(bottom, &carried, &config, &mut stops)?;
+    assert!(loop_time.is_finite() && bailout.time_to_surface.is_finite());
+    Ok(())
+}
+```
+
+**Bailout.** The tissues do not care how they were loaded, so a bailout plan is
+`plan_ascent` on the same model with the open-circuit gases carried. Run both
+and the diver knows what each way up costs.
+
+**Depth changes.** On a loop the oxygen fraction changes all the way along a
+descent or ascent, so `record_transit` with one gas is wrong for it.
+`record_loop_transit` is exact: while the setpoint is held the inert gas
+pressure in the lungs is ambient less water vapour less the setpoint, which is
+linear in ambient pressure and so has a closed-form solution. The leg is split
+where the loop turns to pure oxygen near the surface, and where it turns to
+plain diluent at depth.
+
+**Limits.** The plan fails with `NoBreathableGas` if the setpoint is below
+`min_ppo2`, and with `NoGasWithinMod` if the loop holds more than `max_ppo2`
+at the starting depth, which means the setpoint or the diluent is too rich
+there.
+
 ## Long exposures
 
 A stop is capped at 600 minutes by default, and a plan that needs a longer one
@@ -354,7 +407,8 @@ schedules for exposures beyond a few hours as extrapolation.
 - It does not check narcotic depth or gas density. A mix is chosen on oxygen
   alone.
 - It does not schedule air breaks during long oxygen stops.
-- It plans open-circuit ascents only. See [`Rebreather`](crate::Rebreather).
+- It does not change a rebreather's setpoint on the way up. A loop ascent is
+  planned at one setpoint.
 
 ## Related
 

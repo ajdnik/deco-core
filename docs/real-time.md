@@ -176,8 +176,10 @@ The model has no notion of a "current gas". Pass whichever gas the diver is
 breathing on each call. A switch is simply a different argument on the next
 sample.
 
-For a rebreather, compute the loop gas at the current depth each sample. See
-[`Rebreather`](crate::Rebreather).
+For a rebreather, call `record_loop` (or `record_loop_pressure`) each sample
+with the [`Rebreather`](crate::Rebreather) in use. A computer that reads the
+oxygen cells can build one from the measured partial pressure each sample in
+place of the setpoint.
 
 ## Showing a schedule
 
