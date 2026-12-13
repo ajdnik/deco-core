@@ -49,6 +49,17 @@ seed("dive_sequence", "trimix-altitude", model(0, 30, 70, 2400) + b"".join([
     command(3, 48, 153, 0), command(1, 21, 5.8, 3),
     command(0, 21, 10, 1), command(0, 6, 20, 2),
 ]))
+# Operations 7 to 15: pressure samples, a rebreather loop, time out of the
+# water on oxygen and in a cabin, a move to another site, a new day's OTU
+# count, and the supersaturation readouts.
+seed("dive_sequence", "loop-and-pressure", model(1, 50, 80) + b"".join([
+    command(10, 60, 3, 3), command(9, 60, 25, 3),
+    command(15, 30, 0, 0), command(10, 21, 4, 3),
+    command(8, 9, 1.2, 1), command(7, 6, 10, 2),
+    command(11, 0, 30, 2), command(14, 0, 0, 0),
+    command(12, 50, 120, 0), command(13, 40, 0, 0),
+    command(6, 18, 0, 0), command(0, 18, 30, 0),
+]))
 seed("dive_sequence", "rejected-update", model() + command(5, 0, 0, 0) + struct.pack("<dd", float("nan"), 1.0))
 
 

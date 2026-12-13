@@ -71,7 +71,7 @@ const OXYGEN_SLICE_BAR: f64 = 0.05;
 /// 0.05 bar keeps a leg from 0.5 to 2 bar within a few percent of the same
 /// leg taken in thousands of steps. A leg at one oxygen pressure, which is
 /// most of a rebreather dive, is a single slice.
-fn oxygen_slices(from: Bar, to: Bar) -> u32 {
+pub(crate) fn oxygen_slices(from: Bar, to: Bar) -> u32 {
     let range = math::abs(to.get() - from.get());
     let wanted = math::ceil(range / OXYGEN_SLICE_BAR);
     let mut slices = 1;
