@@ -6,7 +6,7 @@ use crate::error::Field;
 use crate::gas::Gas;
 use crate::gradient::GradientFactors;
 use crate::math;
-use crate::oxygen::OxygenExposure;
+use crate::oxygen::{CNS_FLOOR, OxygenExposure};
 use crate::tables::{COMPARTMENTS, Variant};
 use crate::tissue::Tissues;
 use crate::units::{Bar, Meters, Minutes};
@@ -150,6 +150,95 @@ impl DecoModel {
             gradient_factors,
             gradient_reference: None,
         }
+    }
+
+    /// A diver who arrived at this site `elapsed` ago from somewhere with a
+    /// different surface pressure, and has not dived since.
+    ///
+    /// [`DecoModel::new`] starts the diver equilibrated with the site. Someone
+    /// who drove up to a mountain lake this morning is not: their tissues
+    /// still hold most of the nitrogen they had at sea level, and their
+    /// no-stop times are shorter for it. This starts them equilibrated on air
+    /// at `from` and lets `elapsed` pass at the site.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let lake = Environment::fresh_at_altitude(Meters::new(2000.0))?;
+    /// let (variant, gf) = (Variant::C, GradientFactors::MODERATE);
+    /// let sea_level = Bar::STANDARD_ATMOSPHERE;
+    ///
+    /// let just_arrived = DecoModel::arrived_from(lake, variant, gf, sea_level, Minutes::ZERO)?;
+    /// let acclimatised = DecoModel::new(lake, variant, gf);
+    ///
+    /// let limit = |model: &DecoModel| match model.no_decompression_limit(Meters::new(20.0), Gas::AIR) {
+    ///     Ok(Ndl::Limit(time)) => time,
+    ///     other => panic!("20 m on air has a no-stop limit, got {other:?}"),
+    /// };
+    /// assert!(limit(&just_arrived) < limit(&acclimatised));
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `from` does not exceed water vapour pressure or
+    /// `elapsed` is negative or not finite; [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the
+    /// result is not a valid state.
+    pub fn arrived_from(
+        environment: Environment,
+        variant: Variant,
+        gradient_factors: GradientFactors,
+        from: Bar,
+        elapsed: Minutes,
+    ) -> Result<Self, crate::Error> {
+        let mut model = DecoModel {
+            tissues: Tissues::equilibrated(from, Gas::AIR)?,
+            oxygen: OxygenExposure::new(),
+            environment,
+            variant,
+            gradient_factors,
+            gradient_reference: None,
+        };
+        model.surface_interval(elapsed)?;
+        model.validate()?;
+        debug_assert!(
+            model.gradient_reference.is_none(),
+            "an arrival has no dive behind it"
+        );
+        Ok(model)
+    }
+
+    /// Move the diver to a different site, keeping their tissue loading and
+    /// oxygen exposure.
+    ///
+    /// For the time between dives: driving up to a mountain lake after a
+    /// morning in the sea, or coming down from one. The surface pressure and
+    /// water density change, and with them every depth and ceiling the model
+    /// reports. The gradient reference is worked out afresh against the new
+    /// surface.
+    ///
+    /// A diver loaded at sea level and taken to altitude can owe decompression
+    /// on arrival; check [`DecoModel::in_decompression`]. This reports what the
+    /// model permits, which is not the same as what is wise: see
+    /// [`DecoModel::permits_altitude`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the loading is not a valid state at the
+    /// new site. On error the model is unchanged.
+    pub fn set_environment(&mut self, environment: Environment) -> Result<(), crate::Error> {
+        let mut next = *self;
+        next.environment = environment;
+        next.gradient_reference = None;
+        next.refresh_gradient_reference();
+        next.validate()?;
+        debug_assert!(
+            next.gradient_reference
+                .is_none_or(|p| math::not_below(p.get(), environment.surface_pressure().get())),
+            "a reference is never shallower than the surface"
+        );
+        *self = next;
+        Ok(())
     }
 
     /// Capture all state required to resume exactly.
@@ -518,6 +607,77 @@ impl DecoModel {
         self.record_unchecked(Meters::ZERO, duration, Gas::AIR);
         self.oxygen.decay_cns_unchecked(duration);
         self.reset_gradient_reference();
+    }
+
+    /// A surface interval breathing `gas`.
+    ///
+    /// [`DecoModel::surface_interval`] with a gas other than air: oxygen on
+    /// the boat, or nitrox between dives. A gas delivering more than 0.5 bar
+    /// of oxygen charges the oxygen clocks for the interval; below that the
+    /// CNS clock decays as it does on air.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::surface_interval`]. On error the model is unchanged.
+    pub fn surface_interval_on(&mut self, duration: Minutes, gas: Gas) -> Result<(), crate::Error> {
+        self.surface_interval_at(self.environment.surface_pressure(), duration, gas)
+    }
+
+    /// Time out of the water at an absolute pressure other than the site's
+    /// surface pressure, breathing `gas`.
+    ///
+    /// A flight, at cabin pressure, or a drive over a pass. The tissues
+    /// off-gas towards that pressure, the CNS clock decays unless the gas
+    /// delivers more than 0.5 bar of oxygen there, and the gradient reference
+    /// is cleared, as for any surface interval.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    /// use deco_core::atmospheric_pressure;
+    ///
+    /// let mut model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// model.record(Meters::new(18.0), Minutes::new(40.0), Gas::AIR)?;
+    /// model.surface_interval(Minutes::new(24.0 * 60.0))?;
+    ///
+    /// // A two hour flight the next day, then another dive day.
+    /// let cabin = atmospheric_pressure(Meters::new(2400.0));
+    /// let before = model.tissues().nitrogen()[15];
+    /// model.surface_interval_at(cabin, Minutes::new(120.0), Gas::AIR)?;
+    /// assert!(model.tissues().nitrogen()[15] < before);
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a pressure that is not finite and positive, or a
+    /// negative or non-finite duration; [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the update
+    /// would produce an invalid state. On error the model is unchanged.
+    pub fn surface_interval_at(
+        &mut self,
+        ambient: Bar,
+        duration: Minutes,
+        gas: Gas,
+    ) -> Result<(), crate::Error> {
+        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
+        crate::error::nonnegative(duration.get(), Field::Duration)?;
+        if duration.get() == 0.0 {
+            return Ok(());
+        }
+        debug_assert!(duration.get() > 0.0, "zero-length intervals returned early");
+        let mut next = *self;
+        next.hold_unchecked(ambient, duration, gas);
+        // The clock recovers only while it is not being charged.
+        if gas.ppo2(ambient).get() <= CNS_FLOOR {
+            next.oxygen.decay_cns_unchecked(duration);
+        }
+        next.reset_gradient_reference();
+        next.validate()?;
+        *self = next;
+        Ok(())
     }
 
     /// Spend `duration` at a fixed depth on a rebreather loop.

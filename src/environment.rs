@@ -69,10 +69,12 @@ pub fn atmospheric_pressure(altitude: Meters) -> Bar {
 /// # Ok::<(), deco_core::Error>(())
 /// ```
 ///
-/// The environment is fixed for the life of a [`DecoModel`](crate::DecoModel).
-/// A model built at altitude starts equilibrated with that site's surface
-/// pressure; a diver who has just arrived from sea level still carries extra
-/// nitrogen, which that starting state does not represent.
+/// A model built with [`DecoModel::new`](crate::DecoModel::new) starts
+/// equilibrated with the site's surface pressure. For a diver who has just
+/// arrived from somewhere else, use
+/// [`DecoModel::arrived_from`](crate::DecoModel::arrived_from), and to move a
+/// loaded diver between sites,
+/// [`DecoModel::set_environment`](crate::DecoModel::set_environment).
 #[derive(Debug, Clone, Copy, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawEnvironment"))]

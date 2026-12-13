@@ -73,10 +73,41 @@ while a long, shallow one is limited by slower compartments that remember.
 
 ### Breathing something other than air at the surface
 
-`surface_interval` assumes air. To model surface oxygen or another gas, use
-`record(Meters::ZERO, duration, gas)` instead, then call
-`reset_gradient_reference()` yourself. Note that `record` does not decay the
-CNS clock.
+`surface_interval` assumes air. `surface_interval_on(duration, gas)` takes the
+gas: oxygen on the boat, or nitrox between dives. A gas that delivers more than
+0.5 bar of oxygen at the surface charges the oxygen clocks for the interval,
+which pure oxygen does; below that the CNS clock decays as it does on air.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Error> {
+    let mut on_air = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    on_air.record(Meters::new(30.0), Minutes::new(20.0), Gas::AIR)?;
+    let mut on_oxygen = on_air;
+
+    let half_hour = Minutes::new(30.0);
+    on_air.surface_interval(half_hour)?;
+    on_oxygen.surface_interval_on(half_hour, Gas::OXYGEN)?;
+
+    // Less nitrogen left, more oxygen exposure taken on.
+    assert!(on_oxygen.tissues().nitrogen()[8] < on_air.tissues().nitrogen()[8]);
+    assert!(on_oxygen.oxygen().cns_percent() > on_air.oxygen().cns_percent());
+    Ok(())
+}
+```
+
+### Time at another pressure
+
+`surface_interval_at(ambient, duration, gas)` is an interval at an absolute
+pressure other than the site's: a flight, at cabin pressure, or a drive over a
+pass. The tissues off-gas towards that pressure. It records what happened; it
+does not say the trip was permitted, for which see
+[Altitude after diving](#altitude-after-diving).
 
 ## Between dives without an interval
 
@@ -147,14 +178,65 @@ fn main() -> Result<(), Error> {
 ```
 
 `DecoModel::new` starts the diver equilibrated with the site's surface pressure.
-A diver who has just arrived from sea level still carries extra nitrogen; this
-starting state does not represent that.
+A diver who has just arrived from sea level still carries most of the nitrogen
+they had there, and their no-stop times are shorter for it.
+`DecoModel::arrived_from` starts them with that loading:
 
-The environment is fixed for the life of a model. There is no call to move a
-loaded diver to a different site.
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Error> {
+    let lake = Environment::fresh_at_altitude(Meters::new(2000.0))?;
+    let (variant, gf) = (Variant::C, GradientFactors::MODERATE);
+
+    // Drove up from the coast three hours ago.
+    let arrived = DecoModel::arrived_from(
+        lake,
+        variant,
+        gf,
+        Bar::STANDARD_ATMOSPHERE,
+        Minutes::new(180.0),
+    )?;
+    let local = DecoModel::new(lake, variant, gf);
+    assert!(arrived.tissues().nitrogen()[15] > local.tissues().nitrogen()[15]);
+    Ok(())
+}
+```
+
+### Moving a loaded diver
+
+`set_environment` moves the diver to another site and keeps their tissue
+loading and oxygen exposure: a morning in the sea, then a mountain lake in the
+afternoon. Depths and ceilings are reported against the new surface pressure
+and water density from then on.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Error> {
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    model.record(Meters::new(25.0), Minutes::new(20.0), Gas::AIR)?;
+    model.surface_interval(Minutes::new(90.0))?;
+    let at_sea = model.surface_supersaturation();
+
+    model.set_environment(Environment::fresh_at_altitude(Meters::new(1800.0))?)?;
+    // The same loading is closer to its limits under less atmosphere.
+    assert!(model.surface_supersaturation() > at_sea);
+    Ok(())
+}
+```
+
+A diver taken up too soon can owe decompression on arrival, with nowhere to
+do it. `in_decompression` reports that, and `permits_altitude` asks the
+question before the trip. Neither is advice on when to travel.
 
 ## Related
 
-- [`DecoModel`](crate::DecoModel) — `surface_interval`, `permits_altitude`
+- [`DecoModel`](crate::DecoModel) — `surface_interval`, `surface_interval_on`,
+  `surface_interval_at`, `set_environment`, `arrived_from`, `permits_altitude`
 - [`Environment`](crate::Environment) — altitude and water density
 - [Persistence](crate::guide::persistence) — keeping state between dives

@@ -54,7 +54,7 @@ pub(crate) const CNS_LIMITS: [(f64, f64); 11] = [
 ];
 
 /// Threshold below which neither clock accumulates.
-const CNS_FLOOR: f64 = 0.5;
+pub(crate) const CNS_FLOOR: f64 = 0.5;
 
 /// Maximum single exposure time at a given ppO2, interpolated between the NOAA
 /// table entries.

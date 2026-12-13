@@ -21,6 +21,7 @@ mod baker;
 mod boundaries;
 mod closed_circuit;
 mod decotengu_parity;
+mod environment;
 mod long_exposures;
 mod parity;
 mod planner;
