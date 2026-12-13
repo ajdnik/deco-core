@@ -282,6 +282,10 @@ fn errors_explain_the_failure_to_callers() {
             "no gas meets upper MOD limit at some ascent depth",
         ),
         (
+            PlanError::NoBreathableGas,
+            "no gas meets minimum oxygen pressure at some ascent depth",
+        ),
+        (
             PlanError::StopTooLong,
             "stop exceeded the maximum permitted length",
         ),

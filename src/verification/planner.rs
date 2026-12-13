@@ -12,9 +12,14 @@ fn planner_config_contract() {
         max_ppo2: Bar::new(float()),
         last_stop: Meters::new(float()),
         gas_switch_tolerance: Meters::new(float()),
+        surfacing_rate: kani::any(),
+        min_ppo2: Bar::new(float()),
+        gas_switch_minutes: kani::any(),
+        require_below_ceiling: kani::any(),
     };
     let positive = |v: f64| v.is_finite() && v > 0.0;
     let tolerance = config.gas_switch_tolerance.get();
+    let least = config.min_ppo2.get();
     let valid = config.max_iterations > 0
         && config.max_iterations <= MAX_PLAN_ITERATIONS
         && config.max_stop_minutes > 0
@@ -24,7 +29,12 @@ fn planner_config_contract() {
         && positive(config.max_ppo2.get())
         && positive(config.last_stop.get())
         && tolerance.is_finite()
-        && tolerance >= 0.0;
+        && tolerance >= 0.0
+        && config.surfacing_rate.is_none_or(positive)
+        && least.is_finite()
+        && least >= 0.0
+        && least <= config.max_ppo2.get()
+        && config.gas_switch_minutes <= config.max_stop_minutes;
     let result = config.validate();
     assert_eq!(result.is_ok(), valid);
     kani::cover!(result.is_ok());
@@ -87,6 +97,19 @@ fn clears_after_any_hold(
     assert!(duration.get() >= 1.0);
     Ok(Meters::ZERO)
 }
+// The ceiling on arriving at the end of a travel leg: never deeper than the
+// arrival depth, so the leg is taken as planned.
+fn arrives_below_ceiling(
+    _: &DecoModel,
+    from: Meters,
+    to: Meters,
+    duration: Minutes,
+    _: Gas,
+) -> Result<Meters, Error> {
+    assert!(from >= to);
+    assert!(duration.get() >= 0.0);
+    Ok(Meters::ZERO)
+}
 fn never_clears(_: &DecoModel, _: Meters, duration: Minutes, _: Gas) -> Result<Meters, Error> {
     assert!(duration.get() >= 1.0);
     Ok(Meters::new(3.0))
@@ -143,6 +166,7 @@ fn hold_search_step_narrows_or_settles() {
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
 #[kani::stub(DecoModel::ceiling_after, clears_after_any_hold)]
 #[kani::stub(DecoModel::record, clearing_hold)]
 fn planner_last_stop_buffer_and_summary() {
@@ -216,6 +240,7 @@ fn planner_last_stop_buffer_and_summary() {
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
 #[kani::stub(DecoModel::ceiling_after, never_clears)]
 fn planner_persistent_ceiling_exhausts_budget() {
     let model = surface_model();
@@ -318,6 +343,7 @@ fn planner_transit_failure_is_propagated() {
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
 #[kani::stub(DecoModel::record, failed_hold)]
 fn planner_hold_failure_is_propagated() {
     let model = surface_model();
@@ -351,6 +377,7 @@ fn planner_hold_failure_is_propagated() {
 #[kani::stub(DecoModel::ceiling, abstract_ceiling)]
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
 #[kani::stub(DecoModel::ceiling_after, never_clears)]
 fn planner_stop_cap_and_budget_precedence() {
     let model = surface_model();

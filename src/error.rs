@@ -37,12 +37,16 @@ pub enum Field {
     LastStop,
     /// [`AscentConfig`](crate::AscentConfig) iteration budget.
     MaxIterations,
+    /// [`AscentConfig`](crate::AscentConfig) gas switch stop length.
+    GasSwitchStop,
     /// [`AscentConfig`](crate::AscentConfig) oxygen partial pressure limit.
     MaxPpo2,
     /// [`AscentConfig`](crate::AscentConfig) per-stop cap.
     MaxStop,
     /// Water density, as metres per bar.
     MetersPerBar,
+    /// [`AscentConfig`](crate::AscentConfig) minimum oxygen partial pressure.
+    MinPpo2,
     /// A nitrogen tissue tension.
     NitrogenTension,
     /// Oxygen toxicity units.
@@ -59,6 +63,8 @@ pub enum Field {
     StopInterval,
     /// Surface pressure of a dive site.
     SurfacePressure,
+    /// [`AscentConfig`](crate::AscentConfig) ascent rate from the last stop.
+    SurfacingRate,
     /// Destination depth of a transit.
     ToDepth,
     /// Combined tissue tension of one compartment.
@@ -84,9 +90,11 @@ impl Field {
             Self::HeliumTension => "helium tension",
             Self::LastStop => "last stop",
             Self::MaxIterations => "iteration budget",
+            Self::GasSwitchStop => "gas switch stop",
             Self::MaxPpo2 => "maximum oxygen pressure",
             Self::MaxStop => "maximum stop length",
             Self::MetersPerBar => "metres per bar",
+            Self::MinPpo2 => "minimum oxygen pressure",
             Self::NitrogenTension => "nitrogen tension",
             Self::Otu => "OTU",
             Self::Ppo2 => "oxygen pressure",
@@ -95,6 +103,7 @@ impl Field {
             Self::StartingPressure => "starting pressure",
             Self::StopInterval => "stop interval",
             Self::SurfacePressure => "surface pressure",
+            Self::SurfacingRate => "surfacing rate",
             Self::ToDepth => "to depth",
             Self::TotalTension => "total tension",
         }
@@ -211,7 +220,9 @@ impl core::error::Error for GasError {}
 pub enum PlanError {
     /// Invalid input or numerical failure.
     Calculation(Error),
-    /// Starting position is above the model ceiling.
+    /// Starting position is above the model ceiling, and the configuration
+    /// asked for that to be refused. See
+    /// [`AscentConfig::with_require_below_ceiling`](crate::AscentConfig::with_require_below_ceiling).
     AboveCeiling,
     /// The total iteration budget was exhausted.
     BudgetExceeded,
@@ -222,6 +233,10 @@ pub enum PlanError {
     BufferTooSmall,
     /// No gas in the set met the upper MOD limit at some ascent depth.
     NoGasWithinMod,
+    /// Gases were within their MOD at some ascent depth, but every one of
+    /// them was below the minimum oxygen partial pressure there or on the way
+    /// to the next depth.
+    NoBreathableGas,
     /// A stop ran past [`AscentConfig::max_stop_minutes`](crate::AscentConfig::max_stop_minutes)
     /// without the ceiling lifting, a computational limit, not a physiological
     /// conclusion.
@@ -240,6 +255,9 @@ impl fmt::Display for PlanError {
             Self::BufferTooSmall => f.write_str("output buffer too small for this schedule"),
             Self::NoGasWithinMod => {
                 f.write_str("no gas meets upper MOD limit at some ascent depth")
+            }
+            Self::NoBreathableGas => {
+                f.write_str("no gas meets minimum oxygen pressure at some ascent depth")
             }
             Self::StopTooLong => f.write_str("stop exceeded the maximum permitted length"),
             Self::NoGases => f.write_str("no gases supplied"),
@@ -319,6 +337,7 @@ mod tests {
             Field::Duration,
             Field::EndingPressure,
             Field::FromDepth,
+            Field::GasSwitchStop,
             Field::GasSwitchTolerance,
             Field::GfHigh,
             Field::GfLow,
@@ -329,6 +348,7 @@ mod tests {
             Field::MaxPpo2,
             Field::MaxStop,
             Field::MetersPerBar,
+            Field::MinPpo2,
             Field::NitrogenTension,
             Field::Otu,
             Field::Ppo2,
@@ -337,6 +357,7 @@ mod tests {
             Field::StartingPressure,
             Field::StopInterval,
             Field::SurfacePressure,
+            Field::SurfacingRate,
             Field::ToDepth,
             Field::TotalTension,
         ];

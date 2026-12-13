@@ -150,7 +150,9 @@ Two things to read off the schedule:
   and 18 m the ceiling has already lifted, so those stops come out at zero
   minutes and are not written.
 - **Gas switches happen by themselves.** EAN50 is picked from 21 m and oxygen
-  from 6 m, because they are the richest gases within their MOD there.
+  from 6 m, because they are the richest gases within their MOD there. A
+  switch does not wait for a stop: the diver passes 21 m on the way to the
+  first stop at 15 m and is on EAN50 from there.
 
 ## Step 4: See what conservatism costs
 
@@ -201,7 +203,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 | Gradient factors | Stops | Stop time | Time to surface |
 |---|---|---|---|
-| 100/100 | 3 | 10 min | 14 min |
+| 100/100 | 3 | 9 min | 14 min |
 | 40/85 | 5 | 14 min | 18 min |
 | 30/70 | 6 | 19 min | 24 min |
 
@@ -244,6 +246,71 @@ fn main() {
 To see the schedule without a gas, leave it out of the list. Planning on the
 bottom mix alone shows the contingency.
 
+## Ascent policy
+
+The defaults are the common technical ones. These settings change them:
+
+| Setting | What it does |
+|---|---|
+| `with_surfacing_rate` | A different rate from the last stop to the surface. Many divers take the last few metres at 3 m/min or slower. |
+| `with_gas_switch_minutes` | Holds at least this long wherever the breathing gas changes, even where the ceiling asks for no stop. |
+| `with_min_ppo2` | The least oxygen a gas may deliver where it is breathed, 0.16 bar by default. |
+| `with_require_below_ceiling` | Refuses a start above the ceiling instead of planning from it. |
+
+### Hypoxic mixes
+
+A gas is only chosen where it delivers at least `min_ppo2` at the true ambient
+pressure, and a travel gas has to stay breathable to the end of its leg. A
+10/50 bottom mix delivers 0.16 bar at 6 m and 0.10 bar at the surface, so the
+planner drops it for something richer by 6 m. If the list holds nothing
+breathable at some depth the plan fails with `PlanError::NoBreathableGas`
+rather than taking the diver somewhere they would pass out.
+
+```rust
+use deco_core::prelude::*;
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let bottom = Meters::new(60.0);
+    let hypoxic = Gas::trimix(0.10, 0.50)?;
+    let mut model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    model.record(bottom, Minutes::new(15.0), hypoxic)?;
+
+    let config = AscentConfig::default();
+    let mut stops = [Stop::default(); 32];
+    let alone = model.plan_ascent(bottom, &[hypoxic], &config, &mut stops);
+    assert_eq!(alone.unwrap_err(), PlanError::NoBreathableGas);
+
+    let gases = [hypoxic, Gas::EAN50, Gas::OXYGEN];
+    let plan = model.plan_ascent(bottom, &gases, &config, &mut stops)?;
+    assert!(plan.stops.iter().all(|stop| stop.depth > Meters::new(6.0) || stop.gas != hypoxic));
+    Ok(())
+}
+```
+
+### A ceiling that deepens on the way up
+
+The first stop is chosen from the ceiling at the moment the diver leaves, and
+that is usually safe because the diver off-gasses on the way. On a slow ascent
+from a short deep dive it is not: slower compartments are still loading, and
+the ceiling on arrival can be deeper than the one the diver set off with. The
+planner checks the ceiling at the end of every leg before committing to it,
+and ends the leg at a deeper stop if it has to.
+
+### Starting above the ceiling
+
+A diver who has gone above their ceiling still needs a schedule, so by default
+the planner provides one. It returns the diver to the first stop at
+`ascent_rate`, carries on from there, and sets
+`AscentSummary::started_above_ceiling`. The stops are what the model asks for
+from that state. Nothing is added for the excursion, and procedures for omitted
+decompression are outside the model. Use `with_require_below_ceiling(true)` to
+get `PlanError::AboveCeiling` instead, which suits a planner where a start
+above the ceiling means a wrong input.
+
 ## Long exposures
 
 A stop is capped at 600 minutes by default, and a plan that needs a longer one
@@ -284,8 +351,9 @@ schedules for exposures beyond a few hours as extrapolation.
 
 - It does not plan gas *volumes*. It tells you which gas and for how long;
   consumption is up to you.
-- It does not check minimum oxygen pressure. A hypoxic mix in the list will be
-  selected wherever it is the richest within MOD.
+- It does not check narcotic depth or gas density. A mix is chosen on oxygen
+  alone.
+- It does not schedule air breaks during long oxygen stops.
 - It plans open-circuit ascents only. See [`Rebreather`](crate::Rebreather).
 
 ## Related

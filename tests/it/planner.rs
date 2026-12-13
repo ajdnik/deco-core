@@ -141,21 +141,18 @@ fn pathological_schedules_terminate_without_changing_live_state() {
     let model = DecoModel::restore(snapshot).unwrap();
     let nitrogen = Gas::new(0.0, 0.0).unwrap();
     let mut out = [Stop::default(); 32];
+    // Pure nitrogen keeps the arithmetic simple; turn the breathability check off.
+    let anoxic = AscentConfig::default().with_min_ppo2(Bar::ZERO);
 
     // At zero GF the next step requires a tension below the inspired nitrogen
     // at this stop. Waiting cannot clear it; the per-stop cap must terminate it.
     assert_eq!(
-        model.plan_ascent(
-            Meters::new(40.0),
-            &[nitrogen],
-            &AscentConfig::default(),
-            &mut out
-        ),
+        model.plan_ascent(Meters::new(40.0), &[nitrogen], &anoxic, &mut out),
         Err(PlanError::StopTooLong)
     );
 
     // A positive but sub-ULP step cannot move the next depth in floating point.
-    let tiny_steps = AscentConfig::default()
+    let tiny_steps = anoxic
         .with_stop_interval(Meters::new(1e-20))
         .with_last_stop(Meters::new(1e-20));
     assert_eq!(
@@ -163,8 +160,7 @@ fn pathological_schedules_terminate_without_changing_live_state() {
         Err(PlanError::NoProgress)
     );
 
-    let overflowing_grid =
-        AscentConfig::default().with_stop_interval(Meters::new(f64::MIN_POSITIVE));
+    let overflowing_grid = anoxic.with_stop_interval(Meters::new(f64::MIN_POSITIVE));
     assert_eq!(
         model.plan_ascent(Meters::new(40.0), &[nitrogen], &overflowing_grid, &mut out),
         Err(PlanError::Calculation(Error::NumericalFailure))

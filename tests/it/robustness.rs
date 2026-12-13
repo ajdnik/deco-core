@@ -95,7 +95,7 @@ fn planner_checks_start_and_budget() {
         m.plan_ascent(
             Meters::ZERO,
             &[Gas::AIR],
-            &AscentConfig::default(),
+            &AscentConfig::default().with_require_below_ceiling(true),
             &mut out
         ),
         Err(PlanError::AboveCeiling)

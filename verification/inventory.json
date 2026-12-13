@@ -292,7 +292,7 @@
     },
     "verification::planner::planner_config_contract": {
       "source": "src/verification/planner.rs",
-      "domain": "Configuration accepts exactly its documented finite positive/nonnegative domains and a nonzero budget; All f64 bit patterns and u32 budgets; actual validation",
+      "domain": "Configuration accepts exactly its documented domains: finite positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap; All f64 bit patterns, u32 values and flags; actual validation",
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 1
@@ -319,6 +319,7 @@
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
         "DecoModel::record, failed_hold"
       ],
       "minimum_covers": 2,
@@ -339,6 +340,7 @@
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
         "DecoModel::ceiling_after, clears_after_any_hold",
         "DecoModel::record, clearing_hold"
       ],
@@ -353,6 +355,7 @@
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
         "DecoModel::ceiling_after, never_clears"
       ],
       "minimum_covers": 1,
@@ -366,6 +369,7 @@
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
         "DecoModel::ceiling_after, never_clears"
       ],
       "minimum_covers": 2,

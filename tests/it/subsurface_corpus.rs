@@ -393,6 +393,8 @@ fn planner_runtimes_stay_within_the_interpolation_difference() {
     let root = fixture();
     let config = AscentConfig::default()
         .with_ascent_rate(ASCENT_RATE)
+        // Subsurface plans hypoxic bottom mixes to the surface.
+        .with_min_ppo2(Bar::ZERO)
         .with_max_iterations(MAX_PLAN_ITERATIONS);
     let mut failures = Vec::new();
 

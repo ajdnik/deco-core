@@ -37,3 +37,21 @@ default. `AscentConfig::with_max_stop_minutes` raises the cap, up to
 stop's length is found in about `2 * log2(minutes)` trials, so a budget that
 was sized to a schedule's total stop time is far larger than it needs to be.
 Schedules are unchanged.
+
+### Planner policy
+
+The planner makes four decisions differently. Schedules for multi-gas dives get
+slightly shorter; the others only affect cases that were wrong before.
+
+- **Gas switches on the way up.** A decompression gas is picked up at its switch
+  depth on the way to the first stop, not at the first stop.
+- **Minimum oxygen.** A gas delivering less than 0.16 bar of oxygen is no longer
+  chosen. A plan that surfaced on a hypoxic mix now fails with
+  `PlanError::NoBreathableGas`. `AscentConfig::with_min_ppo2(Bar::ZERO)`
+  restores the old selection.
+- **Ceiling on arrival.** A leg ends deeper when the ceiling would otherwise be
+  deeper than the arrival depth.
+- **Starting above the ceiling.** `plan_ascent` returns a schedule with
+  `AscentSummary::started_above_ceiling` set instead of
+  `PlanError::AboveCeiling`. `AscentConfig::with_require_below_ceiling(true)`
+  restores the error.

@@ -129,7 +129,8 @@ pub use gas::{Gas, richest_gas_within_mod};
 pub use gradient::GradientFactors;
 pub use model::{DecoModel, ModelSnapshot, Ndl};
 pub use oxygen::{
-    CNS_HALF_TIME_MINUTES, MAX_PPO2_DECO, MAX_PPO2_WORKING, OxygenExposure, cns_limit_minutes,
+    CNS_HALF_TIME_MINUTES, MAX_PPO2_DECO, MAX_PPO2_WORKING, MIN_PPO2, OxygenExposure,
+    cns_limit_minutes,
 };
 pub use plan::{
     AscentConfig, AscentSummary, MAX_PLAN_ITERATIONS, MAX_STOP_MINUTES, Stop, next_stop_depth,
