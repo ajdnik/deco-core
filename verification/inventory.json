@@ -614,7 +614,7 @@
     {
       "id": "physiological-refinement",
       "status": "open",
-      "acceptance": "Floating-point refinement of blending, sliding-GF ceiling bisection, CNS/OTU accumulation (powf) and CNS recovery (exp2) against the real specifications."
+      "acceptance": "Floating-point refinement of blending, CNS/OTU accumulation (powf) and CNS recovery (exp2) against the real specifications. The sliding-GF ceiling bisection is refined in verification/lean/DecoSpec/CeilingRounding.lean (rounding admits at most 2^-31 bar of extra supersaturation)."
     },
     {
       "id": "planner",

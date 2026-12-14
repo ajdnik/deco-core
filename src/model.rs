@@ -1353,6 +1353,8 @@ impl DecoModel {
     /// GF Low ceiling. So the answer is safe, everything deeper is safe, and
     /// it is within `tension / 2^30` of the true ceiling: see
     /// `compartmentCeiling_spec` in `verification/lean/DecoSpec/CeilingSearch.lean`.
+    /// Rounding in f64 admits at most `2^-31` bar of extra supersaturation
+    /// (`fpCompartmentCeiling_spec` in `CeilingRounding.lean`).
     fn compartment_ceiling(&self, i: usize, reference: Bar) -> Bar {
         let tension = self.tissues.tension_internal(i);
         // A compartment never needs more pressure than the gas it is holding.

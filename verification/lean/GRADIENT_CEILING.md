@@ -4,9 +4,10 @@
 the implemented GF interpolation policy, tension-weighted coefficients, and the
 algebra of a constant-GF ceiling. `DecoSpec/CeilingSearch.lean` (15 theorems)
 covers the sliding-GF ceiling and the bisection that computes it, and
-`DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it. None
-of these covers floating-point rounding or assigns physiological meaning to a
-numerical bound.
+`DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it.
+`DecoSpec/Reference.lean` (5) covers the GF reference, and
+`DecoSpec/CeilingRounding.lean` (19) the ceiling under binary64 rounding. None
+of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -150,8 +151,40 @@ proof. `tests/it/stop_ceiling.rs` keeps a smaller version of that sweep, on air,
 nitrox and trimix, as a regression test: it fails if the ceiling ever rises
 during a hold by more than the bisection resolution the proof allows.
 
+## The ceiling under binary64 rounding
+
+`DecoSpec/CeilingRounding.lean` (19 theorems) models `compartment_ceiling` as it
+runs in f64: every subtraction, division, multiplication and addition in
+`GradientFactors::at`, `math::lerp`, `m_value_internal` and `allowed_tension`,
+and the bisection's `(lo + hi) / 2.0`, each rounded to nearest
+(`RoundsNearestOn`, as in [BINARY64.md](BINARY64.md)). On the model's domain
+(pressures and tensions up to 16 bar, a surface of at least half a bar,
+`0 <= a <= 2`, `2/5 <= b <= 1`, `0 <= GF Low <= GF High <= 1`):
+
+- The computed gradient factor is within `2^-37` of the real one
+  (`fpGradientFactor_error`). Near the surface the span from reference to
+  surface can be tiny, but there the subtractions are exact
+  (`binary64_sterbenz`), so the division alone rounds; further down the span
+  is over half a bar. Outside the sliding stretch the computed fraction clamps
+  to exactly 0 or 1, as the real one does (`rnd_monotone`).
+- The computed allowance is within `2^-31` bar of the real one at every
+  pressure the bisection can evaluate (`fpAllowed_error`).
+- Rounded midpoints stay inside the bracket, which narrows to
+  `tension / 2^n + 2^-45` (`fpMidpoint_spec`, `fpBisect_invariant`).
+- So rounding admits at most `2^-31` bar (under half a nanobar) of extra
+  supersaturation: at the computed ceiling, and at every deeper pressure, the
+  compartment's real allowance falls short of its tension by at most that
+  (`fpCompartmentCeiling_spec`). If the reference covers the compartment with
+  that much to spare, every pressure the real model allows with the same
+  margin is within `tension / 2^30 + 2^-45` of the computed ceiling.
+
+The blended `a` and `b` are taken as the values the blend computed; rounding in
+the blend is not covered. Neither is a formal link between Rust's f64
+operations and the rounding model; the binary64 work elsewhere in the
+specification has the same boundary.
+
 ## Remaining work
 
-Floating-point refinement of the ceiling bisection and of the blend, covering
-tiny and extreme gas tensions. Oxygen accumulation/recovery and whole-model
-preservation remain separate obligations.
+Floating-point refinement of the coefficient blend, covering tiny and extreme
+gas tensions. Oxygen accumulation/recovery and whole-model preservation remain
+separate obligations.
