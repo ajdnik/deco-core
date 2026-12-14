@@ -206,51 +206,20 @@ nightly workspace; the library's Rust 1.85 and `no_std` builds remain unchanged.
 
 ## Formal verification
 
-Kani checks constructor contracts, scalar validation, compartment access bounds,
-checked stop-buffer prefixes, arbitrary-state rejection and rollback contracts,
-accepted tissue invariants, snapshot field preservation, and bounded planner
-control flow under an explicit ceiling abstraction. A separate numerical harness
-proves Haldane interval containment at one, two, and four half-times for finite
-input tensions in 0–16 bar through the actual scalar calculation, without
-numerical stubs. Additional proofs cover table normalization, equilibrium, and
-a tiny-duration cancellation regression. Stationary transits reuse the stable
-constant-depth calculation. Equilibrium and interval containment are proved for
-arbitrary finite decay factors in \[0,1\]. Exponential range proofs connect this
-to every finite nonnegative duration and all published half-times. These are
-scalar range guarantees, not numerical accuracy or whole-model correctness proofs.
-Representative moving Schreiner ramps also have range proofs and independent
-high-precision regression tests. Planner proofs cover first-update error
-propagation, the actual budget guard and the stop-length trial sequence.
-The separate **Formal verification** workflow runs
-these proofs on pushes and pull requests. See [the verification guide, proof inventory and roadmap](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
-for the pinned verifier, required proof flags, exact bounds, trusted dependencies, and remaining work. These
-proofs do not establish numerical or physiological correctness of the full model.
+Two kinds of proof sit alongside the tests. [Kani](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
+checks contracts on the compiled Rust code: constructors and validators accept
+exactly their documented domains, rejected updates leave the model unchanged,
+snapshots round-trip, the numerical kernels stay finite and between their
+endpoint tensions for every finite input, and the planner's guards and stop
+search behave as specified. A [Lean specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/README.md)
+proves the model's mathematics over the reals: tissue kinetics, gradient
+factors and the sliding-GF ceiling, the planner's stop search, oxygen clocks
+and rebreather loops. It also models the library's binary64 rounding operation
+by operation, and bounds how far rounding can move the reported ceiling after a
+dive of constant-depth segments, from depth and gas through to the ceiling.
 
-## Mathematical specification
-
-A separate [Lean specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/README.md) proves 16
-real-number properties of Haldane and Schreiner kinetics: initial conditions,
-the uptake differential equation, equilibrium, half-time behavior, segment
-composition, and general pressure bounds for rising and falling ramps. Lean
-and mathlib are pinned, and CI checks the proofs and their axiom dependencies.
-Nine additional theorems derive a [conditional Haldane error bound](https://github.com/ajdnik/deco-core/blob/main/verification/lean/ROUNDING.md).
-Eleven [binary64 rounding theorems](https://github.com/ajdnik/deco-core/blob/main/verification/lean/BINARY64.md) derive the
-interpolation residual bounds and division budget, including subnormals, from
-nearest-rounding semantics. Six additional [exp2 accuracy theorems](https://github.com/ajdnik/deco-core/blob/main/verification/lean/EXP2.md)
-cover the near-zero and underflow regions. Seven polynomial certificates bound
-the real approximation using libm's exact coefficients. Further theorems
-certify all 256 table entries and their real-arithmetic composition with that
-polynomial; the table checks run as exact rational kernel computation. The rounded
-table/polynomial core, argument reduction and subnormal scaling are proved under
-the nearest-rounding contracts, giving `|exp2(x) - 2^x| <= 2^x/10^12 + 2^-1075` on
-the central region and a Haldane bound with no exp2 error premise. The connection
-to Rust execution is tested bit for bit (`tests/exp2_model`) but not proved, so
-the total accuracy guarantee is still conditional.
-
-The [gradient/ceiling specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/GRADIENT_CEILING.md) adds
-17 theorems for interpolation, blending, and constant-GF ceiling algebra. The
-[oxygen specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/OXYGEN.md) adds eight theorems for
-accumulation and CNS recovery and ten for the CNS limit past its table. The
-[loop specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/LOOP.md) adds six for the inert gas a rebreather loop
-delivers, and the [stop search specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/HOLD_SEARCH.md) six for the planner's search. These real-number results do not yet establish
-whole-model floating-point correctness or planner safety.
+Both run in CI on every pull request and are required to merge. The
+[verification overview](https://github.com/ajdnik/deco-core/blob/main/verification/OVERVIEW.md)
+summarises what is guaranteed, what each guarantee rests on (the rounding
+model, facts imported from Kani, and the working domain), and what is still
+open. None of it is a claim that the model is physiologically safe.

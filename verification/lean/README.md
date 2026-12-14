@@ -1,5 +1,8 @@
 # Mathematical and binary64 specifications
 
+For a one-page summary of what is verified and on what it rests, see
+[../OVERVIEW.md](../OVERVIEW.md).
+
 This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
 gradient factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
