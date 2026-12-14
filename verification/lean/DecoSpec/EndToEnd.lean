@@ -1,0 +1,321 @@
+import DecoSpec.BlendRounding
+import DecoSpec.OxygenRounding
+
+/-! From a tissue update to the reported ceiling, under binary64 rounding.
+
+The model updates each compartment's nitrogen and helium tensions with the
+rounded Haldane kernel, then computes the ceiling from those tensions: it
+rounds their sum, blends the coefficients in f64, and bisects in f64. This
+file bounds the whole chain against the real model, run on the real tensions
+with the real blend:
+
+* `fpCeiling_safe_of_close`: if the computed tensions are within `δ` of the
+  real ones, then at the computed ceiling, and at every deeper pressure up to
+  16 bar, the real allowance falls short of the real tension by at most
+  `2^-30 + 4900 δ`.
+* `fpCeiling_after_update`: for one update at constant depth of up to 10,000
+  minutes, the Haldane rounding bound gives `δ = 10^-10`, so the real model
+  is short by at most `5 · 10^-7` bar at and below the reported ceiling.
+
+Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
+quarter bar (true of any compartment that has breathed air), the published
+coefficients (`a` in `[1/5, 9/5]`, `b` in `[21/50, 49/50]`), and a reference
+that covers the computed state, which `refreshReference_covers` gives for the
+reference refreshed from it. Two facts are taken from Kani, as elsewhere in
+the specification: the computed tensions are nonnegative (the
+`containment_*` harnesses) and the computed decay is at most one
+(`exp2_nonpositive_polynomial_range`). The inspired pressures are taken as
+given. -/
+namespace DecoSpec
+
+/-- How far the allowance moves when the coefficients do, at pressures up to
+16 bar and `b` of at least two fifths. -/
+theorem slidingAllowed_coeff_close (low high first surface a b a' b' p : ℝ)
+    (hl0 : 0 ≤ low) (hl1 : low ≤ 1) (hh0 : 0 ≤ high) (hh1 : high ≤ 1)
+    (hp0 : 0 ≤ p) (hp1 : p ≤ 16) (hb : 2 / 5 ≤ b) (hb' : 2 / 5 ≤ b') :
+    |slidingAllowed low high first surface a b p - slidingAllowed low high first surface a' b' p| ≤
+      |a - a'| + 100 * |b - b'| := by
+  have hgr := gradientFactor_bounds low high p first surface
+  set g := gradientFactor low high p first surface
+  have hg0 : 0 ≤ g := le_trans (le_min hl0 hh0) hgr.1
+  have hg1 : g ≤ 1 := le_trans hgr.2 (max_le hl1 hh1)
+  have hbp : 0 < b := by linarith
+  have hbp' : 0 < b' := by linarith
+  unfold slidingAllowed allowedTension
+  rw [show p + g * (a + p / b - p) - (p + g * (a' + p / b' - p)) =
+      g * ((a - a') + p * ((b' - b) / (b * b'))) by field_simp; ring, abs_mul,
+    abs_of_nonneg hg0]
+  have hinv : |p * ((b' - b) / (b * b'))| ≤ 100 * |b - b'| := by
+    rw [abs_mul, abs_of_nonneg hp0, abs_div, abs_of_pos (mul_pos hbp hbp'), abs_sub_comm]
+    have hbb : 4 / 25 ≤ b * b' := by nlinarith
+    rw [mul_div_assoc', div_le_iff₀ (mul_pos hbp hbp')]
+    nlinarith [abs_nonneg (b - b')]
+  calc g * |(a - a') + p * ((b' - b) / (b * b'))|
+      ≤ 1 * (|a - a'| + 100 * |b - b'|) :=
+        mul_le_mul hg1 ((abs_add_le _ _).trans (add_le_add le_rfl hinv)) (abs_nonneg _)
+          zero_le_one
+    _ = _ := one_mul _
+
+/-- The rounded bisection's endpoints are representable and stay in
+`[0, tension]`, whatever the allowance. -/
+theorem fpBisect_bounds (rnd : ℝ → ℝ) (allowed : ℝ → ℝ) (tension : ℝ)
+    (hr : RoundsNearestOn rnd (2 ^ 60)) (ht : Binary64Value tension) (ht0 : 0 ≤ tension)
+    (ht1 : tension ≤ 16) (n : ℕ) :
+    let s := fpBisect rnd allowed tension n
+    Binary64Value s.1 ∧ Binary64Value s.2 ∧ 0 ≤ s.1 ∧ s.1 ≤ s.2 ∧ s.2 ≤ tension := by
+  induction n with
+  | zero => exact ⟨binary64Value_zero, ht, le_rfl, ht0, le_rfl⟩
+  | succ n ih =>
+    obtain ⟨hlo, hhi, h0, hle, h1⟩ := ih
+    obtain ⟨hmv, hm0, hm1, -⟩ := fpMidpoint_spec rnd _ _ hr hlo hhi h0 hle (h1.trans ht1)
+    simp only [fpBisect]
+    split_ifs
+    · exact ⟨hmv, hhi, by linarith, hm1, h1⟩
+    · exact ⟨hlo, hmv, h0, hm0, hm1.trans h1⟩
+
+/-- The real blend of coefficients from a range stays in that range. -/
+private theorem blend_in_range (n he x y lo hi : ℝ) (hn : 0 ≤ n) (hh : 0 ≤ he)
+    (hx0 : lo ≤ x) (hx1 : x ≤ hi) (hy0 : lo ≤ y) (hy1 : y ≤ hi) :
+    lo ≤ blendedCoefficient n he x y ∧ blendedCoefficient n he x y ≤ hi := by
+  have h := blendedCoefficient_bounds n he x y hn hh
+  exact ⟨le_trans (le_min hx0 hy0) h.1, le_trans h.2 (max_le hx1 hy1)⟩
+
+/-- If the computed tensions are within `δ` of the real ones, the ceiling the
+model computes from them is safe for the real model up to `2^-30 + 4900 δ` bar
+of supersaturation, at the ceiling and at every deeper pressure up to 16 bar. -/
+theorem fpCeiling_safe_of_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (low high first surface aN aHe bN bHe nR hR nC hC δ : ℝ)
+    (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
+    (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
+    (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hf : Binary64Value first) (hs : Binary64Value surface)
+    (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16) (hf0 : 0 ≤ first) (hf1 : first ≤ 16)
+    (hnR : 0 ≤ nR) (hhR : 0 ≤ hR) (hτ : 1 / 4 ≤ nR + hR)
+    (hnC : Binary64Value nC) (hhC : Binary64Value hC)
+    (hnC0 : 0 ≤ nC) (hnC1 : nC ≤ 8) (hhC0 : 0 ≤ hC) (hhC1 : hC ≤ 8)
+    (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2 ^ 20) (hn : |nC - nR| ≤ δ) (hh : |hC - hR| ≤ δ)
+    (href : surface < first → rnd (nC + hC) ≤
+      allowedTension (fpBlend rnd nC hC aN aHe) (fpBlend rnd nC hC bN bHe) low first) :
+    let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
+      (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
+    ∀ p, c ≤ p → p ≤ 16 →
+      nR + hR - (1 / 2 ^ 30 + 4900 * δ) ≤
+        slidingAllowed low high first surface (blendedCoefficient nR hR aN aHe)
+          (blendedCoefficient nR hR bN bHe) p := by
+  intro c p hcp hp16
+  have h64 : (64 : ℝ) ≤ 2 ^ 60 := by norm_num
+  -- The computed total and its rounding.
+  have hsum := rnd_error_64 rnd (2 ^ 60) (nC + hC) hr h64 (by rw [abs_le]; constructor <;> linarith)
+  have hTdom : |nC + hC| ≤ 2 ^ 60 := by rw [abs_le]; constructor <;> linarith
+  have hTv := (hr _ hTdom).1
+  have hT0 : 0 ≤ rnd (nC + hC) :=
+    nearest_ge_of_representable _ _ _ binary64Value_zero (by linarith) (hr _ hTdom)
+  have hT16 : rnd (nC + hC) ≤ 16 := nearest_le_of_representable _ _ _
+    ⟨16, 0, by norm_num, by norm_num, by norm_num, by norm_num⟩ (by linarith) (hr _ hTdom)
+  -- Computed coefficients: within `2^-43` of the real blend of the computed
+  -- tensions, which lies in the published range.
+  have haC := fpBlend_error rnd nC hC aN aHe hr hnC hhC hnC0 (by linarith) hhC0 (by linarith)
+    (by linarith) (by linarith) (by linarith) (by linarith)
+  have hbC := fpBlend_error rnd nC hC bN bHe hr hnC hhC hnC0 (by linarith) hhC0 (by linarith)
+    (by linarith) (by linarith) (by linarith) (by linarith)
+  have haCr := blend_in_range nC hC aN aHe (1 / 5) (9 / 5) hnC0 hhC0 haN.1 haN.2 haHe.1 haHe.2
+  have hbCr := blend_in_range nC hC bN bHe (21 / 50) (49 / 50) hnC0 hhC0 hbN.1 hbN.2 hbHe.1 hbHe.2
+  have hbRr := blend_in_range nR hR bN bHe (21 / 50) (49 / 50) hnR hhR hbN.1 hbN.2 hbHe.1 hbHe.2
+  set aC := fpBlend rnd nC hC aN aHe
+  set bC := fpBlend rnd nC hC bN bHe
+  have hε : (1 : ℝ) / 2 ^ 43 ≤ 1 / 100 := by norm_num
+  have haC0 : 0 ≤ aC := by linarith [(abs_le.mp haC).1]
+  have haC1 : aC ≤ 2 := by linarith [(abs_le.mp haC).2]
+  have hbC0 : 2 / 5 ≤ bC := by linarith [(abs_le.mp hbC).1]
+  have hbC1 : bC ≤ 1 := by linarith [(abs_le.mp hbC).2]
+  -- The rounded ceiling is safe for the computed state.
+  have hspec := (fpCompartmentCeiling_spec rnd low high first surface aC bC (rnd (nC + hC)) hr
+    hl0 hlh hh1 haC0 haC1 hbC0 hbC1 hf hs hs0 hs1 hf0 hf1 hTv hT0 hT16 href).2.1 p hcp
+  -- The real blends of the computed and real tensions are close.
+  have hτC : 1 / 8 ≤ nC + hC := by
+    have := (abs_le.mp hn).1; have := (abs_le.mp hh).1
+    have : δ ≤ 1 / 16 := hδ1.trans (by norm_num)
+    linarith
+  have hclose_a := blendedCoefficient_close nC hC nR hR aN aHe δ (1 / 8) hnR hhR (by norm_num)
+    hτC (by linarith) hn hh
+  have hclose_b := blendedCoefficient_close nC hC nR hR bN bHe δ (1 / 8) hnR hhR (by norm_num)
+    hτC (by linarith) hn hh
+  have hda : |aHe - aN| ≤ 2 := by rw [abs_le]; constructor <;> linarith
+  have hdb : |bHe - bN| ≤ 2 := by rw [abs_le]; constructor <;> linarith
+  have hea : |aC - blendedCoefficient nR hR aN aHe| ≤ 1 / 2 ^ 43 + 48 * δ := by
+    have := abs_sub_le aC (blendedCoefficient nC hC aN aHe) (blendedCoefficient nR hR aN aHe)
+    have : |aHe - aN| * (3 * δ / (1 / 8)) ≤ 2 * (24 * δ) := by
+      rw [show 3 * δ / (1 / 8) = 24 * δ by ring]
+      exact mul_le_mul hda le_rfl (by positivity) (by norm_num)
+    linarith
+  have heb : |bC - blendedCoefficient nR hR bN bHe| ≤ 1 / 2 ^ 43 + 48 * δ := by
+    have := abs_sub_le bC (blendedCoefficient nC hC bN bHe) (blendedCoefficient nR hR bN bHe)
+    have : |bHe - bN| * (3 * δ / (1 / 8)) ≤ 2 * (24 * δ) := by
+      rw [show 3 * δ / (1 / 8) = 24 * δ by ring]
+      exact mul_le_mul hdb le_rfl (by positivity) (by norm_num)
+    linarith
+  have hp0 : 0 ≤ p := by
+    obtain ⟨-, -, h0, hle, -⟩ := fpBisect_bounds rnd (fpAllowed rnd low high first surface aC bC)
+      (rnd (nC + hC)) hr hTv hT0 hT16 30
+    exact h0.trans (hle.trans hcp)
+  have hmove := slidingAllowed_coeff_close low high first surface aC bC
+    (blendedCoefficient nR hR aN aHe) (blendedCoefficient nR hR bN bHe) p hl0 (hlh.trans hh1)
+    (hl0.trans hlh) hh1 hp0 hp16 hbC0 (by linarith [hbRr.1])
+  -- The computed total is within `2^-47 + 2δ` of the real one.
+  have hT : |rnd (nC + hC) - (nR + hR)| ≤ 1 / 2 ^ 47 + 2 * δ := by
+    have := abs_sub_le (rnd (nC + hC)) (nC + hC) (nR + hR)
+    have : |nC + hC - (nR + hR)| ≤ 2 * δ := by
+      rw [show nC + hC - (nR + hR) = (nC - nR) + (hC - hR) by ring]
+      exact (abs_add_le _ _).trans (by linarith)
+    linarith
+  have hmv := (abs_le.mp hmove).2
+  have hTv' := (abs_le.mp hT).1
+  have hc : (1 : ℝ) / 2 ^ 31 + 1 / 2 ^ 47 + 101 * (1 / 2 ^ 43) ≤ 1 / 2 ^ 30 := by norm_num
+  linarith
+
+/-- A computed tension is a binary64 value. -/
+theorem binary64Interpolation_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (initial inspired decay : ℝ) (hi : |initial| ≤ 8) (hp : |inspired| ≤ 8)
+    (hd : |decay| ≤ 101 / 100) (hd' : |1 - decay| ≤ 101 / 100) :
+    Binary64Value (binary64Interpolation rnd initial inspired decay) := by
+  -- Each rounding moves a value by at most one, so everything stays under 64.
+  have hb : ∀ x : ℝ, |x| ≤ 64 → |rnd x| ≤ |x| + 1 := fun x hx => by
+    have := rnd_error_64 rnd (2 ^ 60) x hr (by norm_num) hx
+    have : (1 : ℝ) / 2 ^ 47 ≤ 1 := by norm_num
+    linarith [abs_sub_abs_le_abs_sub (rnd x) x]
+  have hdom : ∀ x : ℝ, |x| ≤ 64 → |x| ≤ 2 ^ 60 := fun x hx => hx.trans (by norm_num)
+  unfold binary64Interpolation
+  split_ifs
+  · have hs : |inspired - initial| ≤ 16 := (abs_sub _ _).trans (by linarith)
+    have h1 := hb _ (hs.trans (by norm_num))
+    have h2 := hb _ (hd'.trans (by norm_num))
+    have hprod : |rnd (inspired - initial) * rnd (1 - decay)| ≤ 17 * (201 / 100) := by
+      rw [abs_mul]; exact mul_le_mul (by linarith) (by linarith) (abs_nonneg _) (by norm_num)
+    have h3 := hb _ (hprod.trans (by norm_num))
+    refine (hr _ (hdom _ ?_)).1
+    exact (abs_add_le _ _).trans (by linarith)
+  · have hs : |initial - inspired| ≤ 16 := (abs_sub _ _).trans (by linarith)
+    have h1 := hb _ (hs.trans (by norm_num))
+    have hprod : |rnd (initial - inspired) * decay| ≤ 17 * (101 / 100) := by
+      rw [abs_mul]; exact mul_le_mul (by linarith) hd (abs_nonneg _) (by norm_num)
+    have h3 := hb _ (hprod.trans (by norm_num))
+    refine (hr _ (hdom _ ?_)).1
+    exact (abs_add_le _ _).trans (by linarith)
+
+-- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
+set_option exponentiation.threshold 1100 in
+set_option maxRecDepth 20000 in
+/-- One rounded Haldane update of up to 10,000 minutes is within `10^-10` bar
+of the real one. -/
+theorem binary64_haldane_update_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (initial inspired t halfTime argument decay : ℝ)
+    (hi0 : 0 ≤ initial) (hi1 : initial ≤ 15 / 2) (hp0 : 0 ≤ inspired) (hp1 : inspired ≤ 15 / 2)
+    (ht0 : 0 ≤ t) (ht1 : t ≤ 10 ^ 4) (hh : 1 ≤ halfTime)
+    (hdiv : Binary64Nearest (-t / halfTime) argument) (hexp : Exp2Output rnd argument decay)
+    (hd1 : decay ≤ 1) :
+    |binary64Interpolation rnd initial inspired decay -
+      haldane initial inspired (decayRate halfTime) t| ≤ 1 / 10 ^ 10 := by
+  have hr31 : RoundsNearestOn rnd 31 := fun x hx => hr x (hx.trans (by norm_num))
+  have htmax : t ≤ binary64Max := by
+    unfold binary64Max
+    have : (1 : ℝ) ≤ 2 ^ (971 : ℤ) := one_le_zpow₀ (by norm_num) (by norm_num)
+    nlinarith
+  have h := binary64_haldane_error rnd hr31 initial inspired t halfTime argument decay
+    hi0 (by linarith) hp0 (by linarith) ht0 htmax hh hdiv hexp hd1
+  have hq : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 / 10 ^ 12 := by
+    calc (2 : ℝ) ^ (-1074 : ℤ) ≤ 2 ^ (-40 : ℤ) := zpow_le_zpow_right₀ (by norm_num) (by norm_num)
+      _ ≤ 1 / 10 ^ 12 := by norm_num
+  have hq0 : (0 : ℝ) ≤ 2 ^ (-1074 : ℤ) := (zpow_pos (by norm_num) _).le
+  have ht' : |(-t / halfTime)| ≤ 10 ^ 4 := by
+    rw [abs_div, abs_neg, abs_of_nonneg ht0, abs_of_pos (by linarith)]
+    exact (div_le_self ht0 hh).trans ht1
+  have hl0 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
+  have hl1 : Real.log 2 ≤ 7 / 10 := by linarith [log_two_certified_bounds.2]
+  have hinner : |(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2 ≤
+      10 ^ 4 / 2 ^ 53 + 1 / 10 ^ 12 := by
+    have := div_le_div_of_nonneg_right ht' (by norm_num : (0 : ℝ) ≤ 2 ^ 53)
+    linarith
+  have hlog : Real.log 2 * (|(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2) ≤
+      7 / 10 * (10 ^ 4 / 2 ^ 53 + 1 / 10 ^ 12) :=
+    mul_le_mul hl1 hinner (by positivity) (by norm_num)
+  have : 16 * ((1 / 10 ^ 12 + 1 / 10 ^ 12 / 2) + 7 / 10 * (10 ^ 4 / 2 ^ 53 + 1 / 10 ^ 12)) +
+      1 / 10 ^ 13 ≤ (1 : ℝ) / 10 ^ 10 := by norm_num
+  linarith
+
+/-- One update at constant depth, then the ceiling, all under binary64 rounding:
+at the ceiling the model reports, and at every deeper pressure up to 16 bar,
+the real model on the real tensions is short of its allowance by at most
+`5 · 10^-7` bar. -/
+theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (low high first surface aN aHe bN bHe : ℝ)
+    (nI nA hI hA t hN hHe argN argHe dN dHe : ℝ)
+    (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
+    (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
+    (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hf : Binary64Value first) (hs : Binary64Value surface)
+    (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16) (hf0 : 0 ≤ first) (hf1 : first ≤ 16)
+    (hnI : 0 ≤ nI ∧ nI ≤ 15 / 2) (hnA : 0 ≤ nA ∧ nA ≤ 15 / 2)
+    (hhI : 0 ≤ hI ∧ hI ≤ 15 / 2) (hhA : 0 ≤ hA ∧ hA ≤ 15 / 2)
+    (ht0 : 0 ≤ t) (ht1 : t ≤ 10 ^ 4) (hhN : 1 ≤ hN) (hhHe : 1 ≤ hHe)
+    (hdivN : Binary64Nearest (-t / hN) argN) (hexpN : Exp2Output rnd argN dN) (hdN : dN ≤ 1)
+    (hdivHe : Binary64Nearest (-t / hHe) argHe) (hexpHe : Exp2Output rnd argHe dHe) (hdHe : dHe ≤ 1)
+    (hnC0 : 0 ≤ binary64Interpolation rnd nI nA dN)
+    (hhC0 : 0 ≤ binary64Interpolation rnd hI hA dHe)
+    (hτ : 1 / 4 ≤ haldane nI nA (decayRate hN) t + haldane hI hA (decayRate hHe) t)
+    (href : surface < first →
+      rnd (binary64Interpolation rnd nI nA dN + binary64Interpolation rnd hI hA dHe) ≤
+        allowedTension (fpBlend rnd (binary64Interpolation rnd nI nA dN)
+          (binary64Interpolation rnd hI hA dHe) aN aHe)
+          (fpBlend rnd (binary64Interpolation rnd nI nA dN)
+          (binary64Interpolation rnd hI hA dHe) bN bHe) low first) :
+    let nC := binary64Interpolation rnd nI nA dN
+    let hC := binary64Interpolation rnd hI hA dHe
+    let nR := haldane nI nA (decayRate hN) t
+    let hR := haldane hI hA (decayRate hHe) t
+    let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
+      (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
+    ∀ p, c ≤ p → p ≤ 16 →
+      nR + hR - 5 / 10 ^ 7 ≤
+        slidingAllowed low high first surface (blendedCoefficient nR hR aN aHe)
+          (blendedCoefficient nR hR bN bHe) p := by
+  intro nC hC nR hR c p hcp hp16
+  have hr31 : RoundsNearestOn rnd 31 := fun x hx => hr x (hx.trans (by norm_num))
+  have hcloseN := binary64_haldane_update_close rnd hr nI nA t hN argN dN hnI.1 hnI.2 hnA.1 hnA.2
+    ht0 ht1 hhN hdivN hexpN hdN
+  have hcloseH := binary64_haldane_update_close rnd hr hI hA t hHe argHe dHe hhI.1 hhI.2 hhA.1 hhA.2
+    ht0 ht1 hhHe hdivHe hexpHe hdHe
+  -- Real tensions stay between their endpoints.
+  have hnR := haldane_containment nI nA (decayRate hN) t (decayRate_positive hN (by linarith)).le ht0
+  have hhR := haldane_containment hI hA (decayRate hHe) t (decayRate_positive hHe (by linarith)).le ht0
+  have hnR0 : 0 ≤ nR := le_trans (le_min hnI.1 hnA.1) hnR.1
+  have hhR0 : 0 ≤ hR := le_trans (le_min hhI.1 hhA.1) hhR.1
+  have hnR1 : nR ≤ 15 / 2 := le_trans hnR.2 (max_le hnI.2 hnA.2)
+  have hhR1 : hR ≤ 15 / 2 := le_trans hhR.2 (max_le hhI.2 hhA.2)
+  -- A computed decay is within `10^-12 + 2^-1074` of a real one in `(0, 1]`.
+  have hdec : ∀ (h arg d : ℝ), 1 ≤ h → Binary64Nearest (-t / h) arg → Exp2Output rnd arg d →
+      |d| ≤ 101 / 100 ∧ |1 - d| ≤ 101 / 100 := by
+    intro h arg d hh1 hdv hex
+    have hx := binary64_nearest_nonpositive _ _ (haldane_argument_nonpos t h ht0 (by linarith)) hdv
+    have hacc := abs_le.mp (exp2Output_accuracy rnd hr31 arg d hdv.1 hx hex)
+    have hE0 := Real.exp_pos (arg * Real.log 2)
+    have hE1 : Real.exp (arg * Real.log 2) ≤ 1 :=
+      Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg hx (Real.log_nonneg (by norm_num)))
+    have hq : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 / 200 := by
+      calc (2 : ℝ) ^ (-1074 : ℤ) ≤ 2 ^ (-8 : ℤ) := zpow_le_zpow_right₀ (by norm_num) (by norm_num)
+        _ ≤ 1 / 200 := by norm_num
+    have : (1 : ℝ) / 10 ^ 12 ≤ 1 / 200 := by norm_num
+    constructor <;> rw [abs_le] <;> constructor <;> linarith
+  have habs : ∀ x : ℝ, 0 ≤ x → x ≤ 15 / 2 → |x| ≤ 8 := fun x h0 h1 => by
+    rw [abs_of_nonneg h0]; linarith
+  have hnCv := binary64Interpolation_value rnd hr nI nA dN (habs _ hnI.1 hnI.2) (habs _ hnA.1 hnA.2)
+    (hdec hN argN dN hhN hdivN hexpN).1 (hdec hN argN dN hhN hdivN hexpN).2
+  have hhCv := binary64Interpolation_value rnd hr hI hA dHe (habs _ hhI.1 hhI.2) (habs _ hhA.1 hhA.2)
+    (hdec hHe argHe dHe hhHe hdivHe hexpHe).1 (hdec hHe argHe dHe hhHe hdivHe hexpHe).2
+  have hgen := fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe nR hR nC hC
+    (1 / 10 ^ 10) hl0 hlh hh1 haN haHe hbN hbHe hf hs hs0 hs1 hf0 hf1 hnR0 hhR0 hτ hnCv hhCv
+    hnC0 (by linarith [(abs_le.mp hcloseN).2]) hhC0 (by linarith [(abs_le.mp hcloseH).2])
+    (by norm_num) (by norm_num) hcloseN hcloseH href p hcp hp16
+  have : (1 : ℝ) / 2 ^ 30 + 4900 * (1 / 10 ^ 10) ≤ 5 / 10 ^ 7 := by norm_num
+  linarith
+
+end DecoSpec

@@ -5,9 +5,11 @@ the implemented GF interpolation policy, tension-weighted coefficients, and the
 algebra of a constant-GF ceiling. `DecoSpec/CeilingSearch.lean` (15 theorems)
 covers the sliding-GF ceiling and the bisection that computes it, and
 `DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it.
-`DecoSpec/Reference.lean` (5) covers the GF reference, and
-`DecoSpec/CeilingRounding.lean` (19) the ceiling under binary64 rounding. None
-of these assigns physiological meaning to a numerical bound.
+`DecoSpec/Reference.lean` (5) covers the GF reference,
+`DecoSpec/CeilingRounding.lean` (19) the ceiling under binary64 rounding,
+`DecoSpec/BlendRounding.lean` (3) the coefficient blend, and
+`DecoSpec/EndToEnd.lean` (6) the chain from a tissue update to the reported
+ceiling. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -178,13 +180,56 @@ and the bisection's `(lo + hi) / 2.0`, each rounded to nearest
   that much to spare, every pressure the real model allows with the same
   margin is within `tension / 2^30 + 2^-45` of the computed ceiling.
 
-The blended `a` and `b` are taken as the values the blend computed; rounding in
-the blend is not covered. Neither is a formal link between Rust's f64
-operations and the rounding model; the binary64 work elsewhere in the
+The blended `a` and `b` are taken as the values the blend computed here; the
+blend's own rounding is covered below. A formal link between Rust's f64
+operations and the rounding model is not; the binary64 work elsewhere in the
 specification has the same boundary.
+
+## The blend under rounding
+
+`DecoSpec/BlendRounding.lean` (3 theorems) models `blend` in `src/tissue.rs`:
+the rounded total, the rounded helium weight, and `math::lerp`.
+
+- The rounded total of two nonnegative tensions has relative error at most
+  `2^-52`, including when it is subnormal, where it is exact
+  (`rnd_sum_relative`).
+- The helium tension is a representable lower bound on that total, so the
+  computed weight stays in `[0, 1]`, and the computed blend is within `2^-43`
+  of the real `blendedCoefficient` (`fpBlend_error`). Pure-gas and empty
+  compartments match exactly.
+- When each tension moves by `δ` and both totals are at least `τ`, the real
+  blend moves by at most `|aHe - aN| · 3δ/τ` (`blendedCoefficient_close`).
+
+## From a tissue update to the reported ceiling
+
+`DecoSpec/EndToEnd.lean` (6 theorems) chains the rounded Haldane update, the
+rounded total and blend, and the rounded bisection, against the real model on
+the real tensions with the real blend:
+
+- If the computed tensions are within `δ` of the real ones, then at the
+  ceiling the model computes, and at every deeper pressure up to 16 bar, the
+  real allowance falls short of the real tension by at most `2^-30 + 4900 δ`
+  bar (`fpCeiling_safe_of_close`).
+- One rounded Haldane update of up to 10,000 minutes is within `10^-10` bar of
+  the real one (`binary64_haldane_update_close`).
+- So after one update at constant depth, the real model is short of its
+  allowance by at most `5 · 10^-7` bar at and below the reported ceiling
+  (`fpCeiling_after_update`): rounding never lets the model report a ceiling
+  more than half a microbar of supersaturation too shallow.
+
+Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
+quarter bar (true of any compartment that has breathed air), the published
+coefficients (`a` in `[1/5, 9/5]`, `b` in `[21/50, 49/50]`; the tables span
+`[0.2327, 1.7424]` and `[0.4245, 0.9653]`), and a reference covering the
+computed state. Taken from Kani, as elsewhere: computed tensions are
+nonnegative (the `containment_*` harnesses) and the computed decay is at most
+one (`exp2_nonpositive_polynomial_range`). Inspired pressures are taken as
+given, and the GF reference refresh itself is real-number arithmetic
+(`Reference.lean`), not rounded.
 
 ## Remaining work
 
-Floating-point refinement of the coefficient blend, covering tiny and extreme
-gas tensions. Oxygen accumulation/recovery and whole-model preservation remain
-separate obligations.
+Rounding in the inspired-pressure computation and the reference refresh,
+updates other than constant depth (Schreiner ramps, loops), and composing
+updates over a whole dive. Oxygen accumulation (`powf`) and whole-model
+preservation remain separate obligations.
