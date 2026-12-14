@@ -24,3 +24,4 @@ import DecoSpec.ReferenceRounding
 import DecoSpec.DiveRounding
 import DecoSpec.SchreinerRounding
 import DecoSpec.DiveModel
+import DecoSpec.CnsMonotone

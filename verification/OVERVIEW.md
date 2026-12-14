@@ -39,7 +39,8 @@ rounding model of them; it does not read the Rust code.
   resolution, when every compartment is off-gassing with fixed coefficients;
   beyond that case it is a regression test. ([HOLD_SEARCH.md](lean/HOLD_SEARCH.md))
 - **Oxygen and loops.** CNS and OTU charging and recovery, the CNS limit past
-  the NOAA table, and the inert pressure a rebreather loop delivers.
+  the NOAA table, and the inert pressure a rebreather loop delivers. The CNS
+  table limit never rises with pressure, under binary64 rounding.
   ([OXYGEN.md](lean/OXYGEN.md), [LOOP.md](lean/LOOP.md))
 
 ### The model under binary64 rounding (Lean, rounding model)
