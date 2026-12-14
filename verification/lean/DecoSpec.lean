@@ -13,3 +13,5 @@ import DecoSpec.Exp2Polynomial
 import DecoSpec.Exp2Composition
 import DecoSpec.Exp2Reduction
 import DecoSpec.Exp2Haldane
+import DecoSpec.CeilingSearch
+import DecoSpec.StopCeiling

@@ -1346,6 +1346,13 @@ impl DecoModel {
     }
 
     /// Lowest pressure at which one compartment is within its allowance.
+    ///
+    /// The allowance need not rise with pressure under a sliding gradient
+    /// factor, but the safe pressures are still everything from some point
+    /// down, because the reference is kept at or below each compartment's
+    /// GF Low ceiling. So the answer is safe, everything deeper is safe, and
+    /// it is within `tension / 2^30` of the true ceiling: see
+    /// `compartmentCeiling_spec` in `verification/lean/DecoSpec/CeilingSearch.lean`.
     fn compartment_ceiling(&self, i: usize, reference: Bar) -> Bar {
         let tension = self.tissues.tension_internal(i);
         // A compartment never needs more pressure than the gas it is holding.

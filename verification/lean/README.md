@@ -3,7 +3,7 @@
 This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
 gradient factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
-It has **135 kernel-checked public theorems**; each topic's document below
+It has **160 kernel-checked public theorems**; each topic's document below
 lists its own. The specification does not claim that the Rust floating-point
 implementation equals the real-number model.
 
@@ -108,8 +108,9 @@ for every finite, nonpositive exp2 argument. The formal Rust connection remains
 open (tested in `tests/exp2_model`).
 
 [GRADIENT_CEILING.md](GRADIENT_CEILING.md) specifies GF interpolation, blended
-coefficients, and the constant-GF ceiling inequality. Sliding-GF bisection and
-floating-point coefficient blending remain open.
+coefficients, the constant-GF ceiling inequality, the sliding-GF ceiling
+bisection, and why waiting at a stop does not raise the ceiling. Floating-point
+refinement of the bisection and of coefficient blending remain open.
 
 [LOOP.md](LOOP.md) specifies the inert gas a rebreather loop delivers, its
 continuity, and why a loop depth change integrates exactly.
