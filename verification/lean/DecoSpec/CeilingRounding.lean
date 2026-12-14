@@ -200,7 +200,7 @@ noncomputable def fpGradientFactor (rnd : ℝ → ℝ) (low high p first surface
   else high
 
 theorem fpLerp_error (rnd : ℝ → ℝ) (bound low high w : ℝ) (hr : RoundsNearestOn rnd bound)
-    (hb : 64 ≤ bound) (hl0 : 0 ≤ low) (hl1 : low ≤ 1) (hh0 : 0 ≤ high) (hh1 : high ≤ 1)
+    (hb : 64 ≤ bound) (hl0 : 0 ≤ low) (hl1 : low ≤ 2) (hh0 : 0 ≤ high) (hh1 : high ≤ 2)
     (hw0 : 0 ≤ w) (hw1 : w ≤ 1) :
     |fpLerp rnd low high w - (low + (high - low) * w)| ≤ 6 / 2 ^ 47 := by
   have e := fun x hx => rnd_error_64 rnd bound x hr hb hx
@@ -211,19 +211,18 @@ theorem fpLerp_error (rnd : ℝ → ℝ) (bound low high w : ℝ) (hr : RoundsNe
     set c := rnd (1 - w)
     have hd := e (low - high) (by rw [abs_le]; constructor <;> linarith)
     have hc := e (1 - w) (by rw [abs_le]; constructor <;> linarith)
-    have hdb : |d| ≤ 2 := by
-      have := abs_sub_abs_le_abs_sub d (low - high)
-      have : |low - high| ≤ 1 := by rw [abs_le]; constructor <;> linarith
+    have hdb : |d| ≤ 3 := by
+      have : |low - high| ≤ 2 := by rw [abs_le]; constructor <;> linarith
       linarith [abs_sub_abs_le_abs_sub d (low - high)]
     have hcb : |c| ≤ 1 := by
       have : |1 - w| ≤ 1 / 2 := by rw [abs_le]; constructor <;> linarith
       linarith [abs_sub_abs_le_abs_sub c (1 - w)]
-    have hpb : |d * c| ≤ 2 := by
+    have hpb : |d * c| ≤ 3 := by
       rw [abs_mul]; nlinarith [abs_nonneg d, abs_nonneg c]
     have hp := e (d * c) (by linarith)
     have hsb : |high + rnd (d * c)| ≤ 64 := by
       have := abs_add_le high (rnd (d * c))
-      have : |rnd (d * c)| ≤ 3 := by linarith [abs_sub_abs_le_abs_sub (rnd (d * c)) (d * c)]
+      have : |rnd (d * c)| ≤ 4 := by linarith [abs_sub_abs_le_abs_sub (rnd (d * c)) (d * c)]
       rw [abs_of_nonneg hh0] at *; linarith
     have hs := e _ hsb
     have hid : rnd (high + rnd (d * c)) - (low + (high - low) * w) =
@@ -232,7 +231,7 @@ theorem fpLerp_error (rnd : ℝ → ℝ) (bound low high w : ℝ) (hr : RoundsNe
     rw [hid]
     have h4 := abs_add_four_le (rnd (high + rnd (d * c)) - (high + rnd (d * c)))
       (rnd (d * c) - d * c) (d * (c - (1 - w))) ((d - (low - high)) * (1 - w))
-    have h5 : |d * (c - (1 - w))| ≤ 2 / 2 ^ 47 := by
+    have h5 : |d * (c - (1 - w))| ≤ 3 / 2 ^ 47 := by
       rw [abs_mul]; nlinarith [abs_nonneg d, abs_nonneg (c - (1 - w))]
     have h6 : |(d - (low - high)) * (1 - w)| ≤ 1 / 2 ^ 47 * 1 := by
       rw [abs_mul, abs_of_nonneg (by linarith : 0 ≤ 1 - w)]
@@ -241,15 +240,15 @@ theorem fpLerp_error (rnd : ℝ → ℝ) (bound low high w : ℝ) (hr : RoundsNe
   · -- `low + (high - low) w`.
     set d := rnd (high - low)
     have hd := e (high - low) (by rw [abs_le]; constructor <;> linarith)
-    have hdb : |d| ≤ 2 := by
-      have : |high - low| ≤ 1 := by rw [abs_le]; constructor <;> linarith
+    have hdb : |d| ≤ 3 := by
+      have : |high - low| ≤ 2 := by rw [abs_le]; constructor <;> linarith
       linarith [abs_sub_abs_le_abs_sub d (high - low)]
-    have hpb : |d * w| ≤ 2 := by
+    have hpb : |d * w| ≤ 3 := by
       rw [abs_mul, abs_of_nonneg hw0]; nlinarith [abs_nonneg d]
     have hp := e (d * w) (by linarith)
     have hsb : |low + rnd (d * w)| ≤ 64 := by
       have := abs_add_le low (rnd (d * w))
-      have : |rnd (d * w)| ≤ 3 := by linarith [abs_sub_abs_le_abs_sub (rnd (d * w)) (d * w)]
+      have : |rnd (d * w)| ≤ 4 := by linarith [abs_sub_abs_le_abs_sub (rnd (d * w)) (d * w)]
       rw [abs_of_nonneg hl0] at *; linarith
     have hs := e _ hsb
     have hid : rnd (low + rnd (d * w)) - (low + (high - low) * w) =
@@ -378,7 +377,8 @@ theorem fpGradientFactor_error (rnd : ℝ → ℝ) (low high p first surface : �
     set wc := unitClamp (rnd (rnd (first - p) / rnd (first - surface)))
     set w := unitClamp ((first - p) / (first - surface))
     have hwc := unitClamp_bounds (rnd (rnd (first - p) / rnd (first - surface)))
-    have hlerp := fpLerp_error rnd (2 ^ 60) low high wc hr hb hl0 hl1 hh0 hh1 hwc.1 hwc.2
+    have hlerp := fpLerp_error rnd (2 ^ 60) low high wc hr hb hl0 (hl1.trans (by norm_num)) hh0
+      (hh1.trans (by norm_num)) hwc.1 hwc.2
     have hstep : |(high - low) * (wc - w)| ≤ 1 / 2 ^ 38 := by
       rw [abs_mul]
       have : |high - low| ≤ 1 := by rw [abs_le]; constructor <;> linarith
