@@ -274,3 +274,21 @@ impl TryFrom<RawRebreather> for Rebreather {
         Self::new(raw.setpoint, raw.diluent)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loop_gas_falls_back_to_the_diluent_without_ambient_pressure() {
+        // `loop_gas` rejects these before they get here; the internal fallback
+        // keeps a non-positive or NaN pressure from producing a nonsense mix.
+        let ccr = Rebreather {
+            setpoint: Bar::new(1.3),
+            diluent: Gas::AIR,
+        };
+        assert_eq!(ccr.loop_gas_internal(Bar::new(0.0)), Gas::AIR);
+        assert_eq!(ccr.loop_gas_internal(Bar::new(-1.0)), Gas::AIR);
+        assert_eq!(ccr.loop_gas_internal(Bar::new(f64::NAN)), Gas::AIR);
+    }
+}
