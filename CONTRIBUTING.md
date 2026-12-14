@@ -20,7 +20,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
 
 Further checks run in CI: coverage (95% of lines), a bare-metal build on
 `riscv32imac-unknown-none-elf`, fuzzing (see [`fuzz/README.md`](fuzz/README.md)),
-Kani contracts and Lean proofs (see [`verification/`](verification/)).
+Kani contracts and Lean proofs (see [`verification/OVERVIEW.md`](verification/OVERVIEW.md)
+for what they guarantee and assume).
 
 Changes to model behavior (tables, M-values, gradient factors, oxygen toxicity)
 should cite a source and keep the proofs and contracts green.

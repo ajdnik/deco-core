@@ -224,11 +224,11 @@ set_option maxRecDepth 20000 in
 theorem exp2_scaled_accuracy (x z0 eps z c core result : ℝ) (j : ℤ)
     (hx : x = j + (c - eps) + z0) (hc : |c| ≤ 3 / 5) (hz : |z| ≤ 1 / 500)
     (hzz : |z - (z0 - eps)| ≤ 1 / 2 ^ 62)
-    (hcore : |core - Real.exp ((c + z) * Real.log 2)| ≤ 2 / 10 ^ 13)
+    (hcore : |core - Real.exp ((c + z) * Real.log 2)| ≤ 1 / 2 ^ 50)
     (hj : j ≤ 0)
     (hres : Binary64Nearest (core * (2 : ℝ) ^ j) result) :
     |result - Real.exp (x * Real.log 2)| ≤
-      Real.exp (x * Real.log 2) / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) / 2 := by
+      Real.exp (x * Real.log 2) / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ) / 2 := by
   have hl0 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
   have hl1 : Real.log 2 ≤ 7 / 10 := by linarith [log_two_certified_bounds.2]
   have hcb := abs_le.mp hc
@@ -255,9 +255,9 @@ theorem exp2_scaled_accuracy (x z0 eps z c core result : ℝ) (j : ℤ)
     have : c + z - (c + (z0 - eps)) = z - (z0 - eps) := by ring
     rw [this]
     nlinarith [abs_nonneg (z - (z0 - eps))]
-  have hcoreE : |core - E| ≤ 3 / 10 ^ 13 := by
+  have hcoreE : |core - E| ≤ 1 / 2 ^ 49 := by
     have ht := abs_sub_le core (Real.exp ((c + z) * Real.log 2)) E
-    have : 2 * (7 / 10 * (1 / 2 ^ 62)) + 2 / 10 ^ 13 ≤ (3 : ℝ) / 10 ^ 13 := by norm_num
+    have : 2 * (7 / 10 * (1 / 2 ^ 62)) + 1 / 2 ^ 50 ≤ (3 : ℝ) / 10 ^ 13 := by norm_num
     linarith
   have hE2 : E ≤ 2 := by
     calc E ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr hy1
@@ -275,7 +275,7 @@ theorem exp2_scaled_accuracy (x z0 eps z c core result : ℝ) (j : ℤ)
     have : (3 : ℝ) ≤ binary64Max := by norm_num [binary64Max]
     nlinarith
   have hround := binary64_rounding_error _ _ hmax hres
-  have hscaled : |core * 2 ^ j - 2 ^ j * E| ≤ 2 ^ j * (3 / 10 ^ 13) := by
+  have hscaled : |core * 2 ^ j - 2 ^ j * E| ≤ 2 ^ j * (1 / 2 ^ 49) := by
     rw [show core * 2 ^ j - 2 ^ j * E = 2 ^ j * (core - E) by ring, abs_mul, abs_of_pos hp]
     exact mul_le_mul_of_nonneg_left hcoreE hp.le
   -- 2^j ≤ 2 * exp(x log 2)
@@ -290,10 +290,10 @@ theorem exp2_scaled_accuracy (x z0 eps z c core result : ℝ) (j : ℤ)
   have hr2 : |result - core * 2 ^ j| ≤ 3 * 2 ^ j / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2 := by
     have := div_le_div_of_nonneg_right hprod (by norm_num : (0 : ℝ) ≤ 2 ^ 53)
     linarith
-  have hfinal : 2 ^ j * (3 / 10 ^ 13) + 3 * 2 ^ j / 2 ^ 53 ≤ (2 : ℝ) ^ j * E / 10 ^ 12 := by
-    have : (2 : ℝ) ^ j * (3 / 10 ^ 13 + 3 / 2 ^ 53) ≤ 2 * (2 ^ j * E) * (3 / 10 ^ 13 + 3 / 2 ^ 53) :=
+  have hfinal : 2 ^ j * (1 / 2 ^ 49) + 3 * 2 ^ j / 2 ^ 53 ≤ (2 : ℝ) ^ j * E / 2 ^ 47 := by
+    have : (2 : ℝ) ^ j * (1 / 2 ^ 49 + 3 / 2 ^ 53) ≤ 2 * (2 ^ j * E) * (1 / 2 ^ 49 + 3 / 2 ^ 53) :=
       mul_le_mul_of_nonneg_right hjexp (by norm_num)
-    have hc' : 2 * (3 / 10 ^ 13 + 3 / 2 ^ 53 : ℝ) ≤ 1 / 10 ^ 12 := by norm_num
+    have hc' : 2 * (1 / 2 ^ 49 + 3 / 2 ^ 53 : ℝ) ≤ 1 / 2 ^ 47 := by norm_num
     nlinarith [mul_pos hp (Real.exp_pos (y * Real.log 2))]
   linarith
 
@@ -313,7 +313,7 @@ theorem binary64_exp2_central_accuracy (rnd : ℝ → ℝ)
         Binary64Nearest (binary64Exp2Core rnd (exp2TableValue (exp2Index k)) z *
           (2 : ℝ) ^ exp2Scale k) result →
         |result - Real.exp (x * Real.log 2)| ≤
-          Real.exp (x * Real.log 2) / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) / 2 := by
+          Real.exp (x * Real.log 2) / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ) / 2 := by
   have hxa : |x| ≤ 1076 := abs_le.mpr ⟨by linarith, by linarith⟩
   obtain ⟨k, hsk, hk⟩ := exp2_redux_nearest x s hxa hs
   refine ⟨k, hsk, ?_⟩
@@ -369,7 +369,7 @@ theorem binary64_exp2_central_nonneg (rnd : ℝ → ℝ) (hr : RoundsNearestOn r
   have h := abs_le.mp (hacc z computed hz hres)
   have he := Real.exp_pos (x * Real.log 2)
   have hq : 0 < (2 : ℝ) ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
-  have hsmall : Real.exp (x * Real.log 2) / 10 ^ 12 ≤ Real.exp (x * Real.log 2) :=
+  have hsmall : Real.exp (x * Real.log 2) / 2 ^ 47 ≤ Real.exp (x * Real.log 2) :=
     div_le_self he.le (by norm_num)
   have h1 := h.1
   apply binary64_value_nonneg computed hres.1
@@ -399,7 +399,7 @@ theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
         computed ≤ 1 →
         |binary64Interpolation rnd initial inspired computed -
           haldane initial inspired (decayRate halfTime) t| ≤
-          16 * ((1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) / 2) + Real.log 2 *
+          16 * ((1 / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ) / 2) + Real.log 2 *
             (|(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2)) + 1 / 10 ^ 13 := by
   have hx1 : argument ≤ 0 := binary64_nearest_nonpositive _ _
     (haldane_argument_nonpos t halfTime ht0 (by linarith)) hdiv
@@ -414,7 +414,7 @@ theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
   have hle : Real.exp (argument * Real.log 2) ≤ 1 :=
     Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg hx1
       (Real.log_nonneg (by norm_num)))
-  have : Real.exp (argument * Real.log 2) / 10 ^ 12 ≤ 1 / 10 ^ 12 :=
+  have : Real.exp (argument * Real.log 2) / 2 ^ 47 ≤ 1 / 2 ^ 47 :=
     div_le_div_of_nonneg_right hle (by norm_num)
   linarith
 

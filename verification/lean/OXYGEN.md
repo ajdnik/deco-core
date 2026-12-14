@@ -55,9 +55,9 @@ include exponent conversion as well as `libm::pow` accuracy. CNS table
 interpolation rounding, accumulation rounding and overflow rejection/rollback
 also need refinement proofs. The `exp2`-based recovery is refined in
 `DecoSpec/OxygenRounding.lean` (2 theorems): libm's exp2 is within
-`10^-12 + 2^-1074` of `2^x` on every finite nonpositive argument
+`2^-47 + 2^-1074` of `2^x` on every finite nonpositive argument
 (`exp2Output_accuracy`), and the computed recovery of a clock up to 16 is
-within `2^-47 + 16 (10^-12 + 2^-1074)` plus the rounded division's share of the
+within `2^-47 + 16 (2^-47 + 2^-1074)` plus the rounded division's share of the
 real `cnsRecovery` (`fpCnsRecovery_error`). Table range
 verification alone does not establish those properties. The specifications do
 not model OTU recovery; the production surface-interval code retains OTU.

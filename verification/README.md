@@ -1,5 +1,9 @@
 # Formal verification
 
+For a one-page summary of what Kani and the Lean specification guarantee, what
+those guarantees rest on, and what is open, see [OVERVIEW.md](OVERVIEW.md).
+This page covers the Kani proofs in detail.
+
 ## Run the implementation proofs
 
 Install Rust through rustup, then:

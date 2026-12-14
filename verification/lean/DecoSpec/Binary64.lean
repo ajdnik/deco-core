@@ -145,6 +145,22 @@ private theorem binary64_full_grid_error (x rounded : ℝ) (e : ℤ)
   have hm : |⌊x / (2 : ℝ) ^ e + 1 / 2⌋| ≤ (2 : ℤ) ^ 53 := abs_le.mpr ⟨by omega, by omega⟩
   exact binary64_round_to_grid x rounded e (binary64_grid_endpoint _ e hm he0 he1) hr
 
+/-- Nearest rounding of a value of magnitude at most `2^k` is off by at most
+`2^(k-54)`: half a unit in the last place at the top of that binade. -/
+theorem binary64_pow2_error (x rounded : ℝ) (k : ℤ) (hk0 : -1021 ≤ k) (hk1 : k ≤ 1023)
+    (hx : |x| ≤ (2 : ℝ) ^ k) (hr : Binary64Nearest x rounded) :
+    |rounded - x| ≤ (2 : ℝ) ^ (k - 54) := by
+  have hq : (0 : ℝ) < 2 ^ (k - 53) := zpow_pos (by norm_num) _
+  have hgrid : |x / (2 : ℝ) ^ (k - 53)| ≤ 2 ^ 53 := by
+    rw [abs_div, abs_of_pos hq, div_le_iff₀ hq]
+    calc |x| ≤ (2 : ℝ) ^ k := hx
+      _ = 2 ^ 53 * 2 ^ (k - 53) := by
+        rw [← zpow_natCast, ← zpow_add₀ (by norm_num)]; congr 1; push_cast; ring
+  have h := binary64_full_grid_error x rounded (k - 53) (by omega) (by omega) hgrid hr
+  calc |rounded - x| ≤ (2 : ℝ) ^ (k - 53) / 2 := h
+    _ = 2 ^ (k - 54) := by
+      rw [show k - 53 = (k - 54) + 1 by ring, zpow_add₀ (by norm_num)]; ring
+
 /-- Largest finite binary64 magnitude, interpreted as an exact real. -/
 noncomputable def binary64Max : ℝ := (2 ^ 53 - 1) * (2 : ℝ) ^ (971 : ℤ)
 
