@@ -11,7 +11,9 @@ covers the sliding-GF ceiling and the bisection that computes it, and
 `DecoSpec/EndToEnd.lean` (6) the chain from a tissue update to the reported
 ceiling, and `DecoSpec/ReferenceRounding.lean` (3) and
 `DecoSpec/DiveRounding.lean` (10) the reference refresh, inspired pressures and
-a whole dive, and `DecoSpec/SchreinerRounding.lean` (12) depth changes. None of these assigns physiological meaning to a numerical bound.
+a whole dive, `DecoSpec/SchreinerRounding.lean` (13) depth changes, and
+`DecoSpec/DiveModel.lean` (9) a dive as a list of segments, including
+rebreather loop holds. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -269,7 +271,7 @@ at most one.
 
 ## Depth changes
 
-`DecoSpec/SchreinerRounding.lean` (12 theorems) covers transits. The Schreiner
+`DecoSpec/SchreinerRounding.lean` (13 theorems) covers transits. The Schreiner
 kernel computes its decay as `exp2(-t/h)`, as the Haldane kernel does, so the
 same exp2 certificate covers both (`binary64_decay_error`).
 
@@ -304,8 +306,47 @@ bound, grows without limit; the model keeps such transits finite but they are
 not covered here. Rebreather loop legs use the same kernel on an equivalent gas
 built from the setpoint; that construction's rounding is not covered.
 
+## A dive as a list of segments
+
+`DecoSpec/DiveModel.lean` (9 theorems) states the dive the way the library's
+API takes it: a list of segments, each a stay at a depth, a move between two
+depths, or a hold on a rebreather loop, on a gas, for a duration. The real
+model and the model as Rust computes it are both folds over the list, path for
+path, including the stay path a move takes when its two computed ambient
+pressures coincide. libm's exp2 is a function meeting the certificate and
+Kani's upper bound of one.
+
+- One segment of any kind returns a binary64 value, moves the difference
+  between computed and real tensions by at most the larger of it and `2^-41`
+  plus the segment's budget, and keeps the real tension in `[0, 7.4]`
+  (`step_close`). The budgets are `1/(4·10^12)` bar for a stay,
+  `(W0 + 656)/2^44 + 2^-40` for a move no steeper than `W0`, and
+  `1/(4·10^12) + 2^-37` for a loop hold.
+- By induction over the list, the computed tensions are binary64 values in
+  `[0, 7.5]` and within `2^-41 + Σ budget` of the real ones (`run_close`).
+- So for both inert gases of a compartment, at the ceiling the model reports
+  after the dive, and at every deeper pressure up to 16 bar, the real model is
+  short of its allowance by at most `2^-30 + 4900 (2^-41 + Σ budget)` bar
+  (`fpDive_model_ceiling`).
+
+What this derives that `fpDive_ceiling_steps` assumed: the per-segment error
+inequality, that each computed tension is a binary64 value, and its range.
+What it still assumes about the computed run is that the model accepted every
+update (`AcceptedRun`): the model's validation rejects any update that would
+leave a negative tension.
+
+A loop hold breathes oxygen, the plain diluent, or the diluent's inert gas in
+its own proportions at the ambient pressure less the setpoint. The computed
+regime agrees with the real one, and the computed inspired pressure is within
+`2^-37` bar of the real one (`loop_inspired_close`), for setpoints of 0.1 to 3
+bar and diluents of at most half oxygen with either 5% or more oxygen or none.
+A hold within `2^-30` bar (about `10^-8` m) of a boundary where the loop
+changes character is outside the domain: there rounding can pick the other
+side, and that case is not analysed.
+
 ## Remaining work
 
-The rounding of a rebreather loop's equivalent gas, and a tighter sensitivity
-constant than the worst-case `4900`. Oxygen accumulation (`powf`) remains a
-separate obligation.
+Depth changes on a rebreather loop: a loop leg is cut where the loop changes
+character, at computed boundaries, and each piece's duration is rounded from
+the leg's pace. A tighter sensitivity constant than the worst-case `4900`.
+Oxygen accumulation (`powf`) remains a separate obligation.

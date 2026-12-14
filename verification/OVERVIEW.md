@@ -61,10 +61,12 @@ rounding model of them; it does not read the Rust code.
   reports, and at every deeper pressure up to 16 bar, the real model on the
   real tensions is short of its allowance by at most
   `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two microbar for a planned dive of
-  a thousand segments, fifty for ten hours sampled every second. Dives that
-  also contain transits are covered by the same argument with each transit's
-  own budget: about `6·10^-5` bar for a thousand constant-depth segments and a
-  hundred transits. ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
+  a thousand segments, fifty for ten hours sampled every second. A dive given
+  as a list of stays, moves and rebreather loop holds is covered the same way,
+  each segment adding its own budget: about `6·10^-5` bar for a thousand stays
+  and a hundred moves. Everything about the computed run is derived except
+  that the model accepted every update, which its validation enforces.
+  ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-dive-as-a-list-of-segments)) ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
 - **CNS recovery** under rounding. ([OXYGEN.md](lean/OXYGEN.md))
 
 ### The Rust code (Kani)
@@ -113,10 +115,11 @@ Each theorem states its own.
 
 ## What is open
 
-- **Rebreather loops under rounding.** Loop legs use the Schreiner kernel,
-  which is covered, on an equivalent gas built from the setpoint, whose
-  rounding is not. Kani containment for general Schreiner ramps also still
-  times out; the Lean error bound covers them instead.
+- **Depth changes on a rebreather loop under rounding.** Loop holds are
+  covered, except within `2^-30` bar of a boundary where the loop changes
+  character. A loop leg is cut at computed boundaries with rounded piece
+  durations, which is not analysed. Kani containment for general Schreiner
+  ramps also still times out; the Lean error bound covers them instead.
 - **A tighter whole-dive bound.** The `4900` is a worst-case product of
   sensitivity constants and is not tight.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.

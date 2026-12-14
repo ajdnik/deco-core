@@ -58,17 +58,18 @@ noncomputable def fpSchreiner (rnd : ℝ → ℝ) (ln2 initial start rate t h de
 
 -- A long chain of rounding steps; it needs more than the default elaboration budget.
 set_option maxHeartbeats 1000000 in
-/-- The rounded Schreiner kernel is within `(16 + 2W) δe + (W + 16) / 2^45` bar
-of the real Schreiner solution, for `W ≥ |R| h` and a decay within `δe` of the
-real one. `W` carries the ramp's steepness: the kernel cancels terms of size
-`|R|/k ≈ 1.44 |R| h`. -/
-theorem fpSchreiner_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+/-- The rounded Schreiner kernel returns a binary64 value within
+`(16 + 2W) δe + (W + 16) / 2^45` bar of the real Schreiner solution, for
+`W ≥ |R| h` and a decay within `δe` of the real one. `W` carries the ramp's
+steepness: the kernel cancels terms of size `|R|/k ≈ 1.44 |R| h`. -/
+theorem fpSchreiner_error_and_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (ln2 initial start rate t h decay W δe : ℝ)
     (hln : |ln2 - Real.log 2| ≤ 1 / 2 ^ 54)
     (hP0 : 0 ≤ initial) (hP1 : initial ≤ 16) (hA0 : 0 ≤ start) (hA1 : start ≤ 16)
     (hh0 : 1 ≤ h) (hh1 : h ≤ 640) (ht : 0 ≤ t) (ht1 : t ≤ 2 ^ 40) (hRt : |rate| * t ≤ 16)
     (hW : |rate| * h ≤ W) (hW1 : W ≤ 2 ^ 20)
     (he : |decay - Real.exp (-(decayRate h) * t)| ≤ δe) (hδ : δe ≤ 1 / 2 ^ 40) :
+    Binary64Value (fpSchreiner rnd ln2 initial start rate t h decay) ∧
     |fpSchreiner rnd ln2 initial start rate t h decay -
       schreiner initial start rate (decayRate h) t| ≤
       (16 + 2 * W) * δe + (W + 16) / 2 ^ 45 := by
@@ -356,6 +357,9 @@ theorem fpSchreiner_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60)
   -- Assemble.
   have hreal : schreiner initial start rate k t = (start + rate * (t - K)) - B * E := by
     simp only [schreiner, B, E, K]; ring
+  refine ⟨(hr (s1 - pr) (hfb.trans (by
+    have : (69 : ℝ) + 6 * 2 ^ 20 ≤ 2 ^ 60 := by norm_num
+    linarith))).1, ?_⟩
   show |rnd (s1 - pr) - schreiner initial start rate k t| ≤ _
   rw [hreal]
   have hid : rnd (s1 - pr) - ((start + rate * (t - K)) - B * E) =
@@ -399,6 +403,21 @@ theorem fpSchreiner_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60)
   have hδW : (16 + 29 / 20 * W) * δe ≤ (16 + 2 * W) * δe :=
     mul_le_mul_of_nonneg_right (by linarith) hδ0
   linarith
+
+/-- The rounded Schreiner kernel is within `(16 + 2W) δe + (W + 16) / 2^45` bar
+of the real Schreiner solution (`fpSchreiner_error_and_value`). -/
+theorem fpSchreiner_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (ln2 initial start rate t h decay W δe : ℝ)
+    (hln : |ln2 - Real.log 2| ≤ 1 / 2 ^ 54)
+    (hP0 : 0 ≤ initial) (hP1 : initial ≤ 16) (hA0 : 0 ≤ start) (hA1 : start ≤ 16)
+    (hh0 : 1 ≤ h) (hh1 : h ≤ 640) (ht : 0 ≤ t) (ht1 : t ≤ 2 ^ 40) (hRt : |rate| * t ≤ 16)
+    (hW : |rate| * h ≤ W) (hW1 : W ≤ 2 ^ 20)
+    (he : |decay - Real.exp (-(decayRate h) * t)| ≤ δe) (hδ : δe ≤ 1 / 2 ^ 40) :
+    |fpSchreiner rnd ln2 initial start rate t h decay -
+      schreiner initial start rate (decayRate h) t| ≤
+      (16 + 2 * W) * δe + (W + 16) / 2 ^ 45 :=
+  (fpSchreiner_error_and_value rnd hr ln2 initial start rate t h decay W δe hln hP0 hP1 hA0 hA1
+    hh0 hh1 ht ht1 hRt hW hW1 he hδ).2
 
 -- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
 set_option exponentiation.threshold 1100 in

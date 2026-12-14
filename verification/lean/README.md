@@ -6,7 +6,7 @@ For a one-page summary of what is verified and on what it rests, see
 This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
 gradient factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
-It has **227 kernel-checked public theorems**; each topic's document below
+It has **237 kernel-checked public theorems**; each topic's document below
 lists its own. The specification does not claim that the Rust floating-point
 implementation equals the real-number model.
 
@@ -114,8 +114,8 @@ open (tested in `tests/exp2_model`).
 coefficients, the constant-GF ceiling inequality, the sliding-GF ceiling
 bisection, why waiting at a stop does not raise the ceiling, the ceiling's and
 the coefficient blend's error under binary64 rounding, and an end-to-end bound
-from depth and gas, through a dive of rounded constant-depth segments and
-transits and the rounded GF reference, to the reported ceiling.
+from a dive given as a list of stays, moves and rebreather loop holds, through
+the rounded GF reference, to the reported ceiling.
 
 [LOOP.md](LOOP.md) specifies the inert gas a rebreather loop delivers, its
 continuity, and why a loop depth change integrates exactly.
