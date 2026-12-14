@@ -1,125 +1,42 @@
 import DecoSpec
 
--- Kernel dependency audit for every public theorem in the specification.
-#print axioms DecoSpec.haldane_initial
-#print axioms DecoSpec.haldane_equilibrium
-#print axioms DecoSpec.schreiner_initial
-#print axioms DecoSpec.schreiner_stationary
-#print axioms DecoSpec.decay_range
-#print axioms DecoSpec.haldane_containment
-#print axioms DecoSpec.haldane_ode
-#print axioms DecoSpec.schreiner_ode
-#print axioms DecoSpec.decayRate_positive
-#print axioms DecoSpec.ramp_weight_bounds
-#print axioms DecoSpec.schreiner_convex_form
-#print axioms DecoSpec.schreiner_bounds
-#print axioms DecoSpec.haldane_at_halfTime
-#print axioms DecoSpec.haldane_split
-#print axioms DecoSpec.schreiner_split
-#print axioms DecoSpec.schreiner_bounds_nonnegative_time
-#print axioms DecoSpec.interpolation_decay_sensitivity
-#print axioms DecoSpec.interpolation_low_error
-#print axioms DecoSpec.interpolation_high_error
-#print axioms DecoSpec.interpolation_rounding_bound
-#print axioms DecoSpec.haldane_rounding_bound
-#print axioms DecoSpec.haldane_rounding_budget
-#print axioms DecoSpec.nonpositive_exp_lipschitz
-#print axioms DecoSpec.haldane_decay_error_sources
-#print axioms DecoSpec.haldane_forward_error
-#print axioms DecoSpec.binary64_decode_value
-#print axioms DecoSpec.binary64_nearest_nonpositive
-#print axioms DecoSpec.binary64_nearest_exact
-#print axioms DecoSpec.binary64_grid_error
-#print axioms DecoSpec.binary64_small_error
-#print axioms DecoSpec.binary64_subnormal_error
-#print axioms DecoSpec.binary64_rounding_error
-#print axioms DecoSpec.binary64_haldane_division_error
-#print axioms DecoSpec.binary64_interpolation_residuals
-#print axioms DecoSpec.binary64_haldane_rounding_bound
-#print axioms DecoSpec.binary64_haldane_forward_error
-#print axioms DecoSpec.exp2_tiny_accuracy
-#print axioms DecoSpec.exp2_underflow_cutoff
-#print axioms DecoSpec.exp2_underflow_accuracy
-#print axioms DecoSpec.haldane_underflow_decay_error
-#print axioms DecoSpec.binary64_haldane_underflow_error
-#print axioms DecoSpec.binary64_haldane_tiny_error
-#print axioms DecoSpec.unitClamp_bounds
-#print axioms DecoSpec.gradientFactor_bounds
-#print axioms DecoSpec.gradientFactor_no_span
-#print axioms DecoSpec.gradientFactor_surface
-#print axioms DecoSpec.gradientFactor_first_stop
-#print axioms DecoSpec.gradientFactor_pressure_antitone
-#print axioms DecoSpec.blendedCoefficient_zero
-#print axioms DecoSpec.blendedCoefficient_bounds
-#print axioms DecoSpec.blendedCoefficient_positive
-#print axioms DecoSpec.ceilingSlope_positive
-#print axioms DecoSpec.ceilingSlope_ge_one
-#print axioms DecoSpec.constantGfCeiling_iff
-#print axioms DecoSpec.allowedTension_pressure_monotone
-#print axioms DecoSpec.allowedTension_gf_monotone
-#print axioms DecoSpec.oxygen_threshold_unchanged
-#print axioms DecoSpec.cnsCharge_nondecreasing
-#print axioms DecoSpec.otuCharge_nondecreasing
-#print axioms DecoSpec.cnsCharge_split
-#print axioms DecoSpec.otuCharge_split
-#print axioms DecoSpec.cnsRecovery_bounds
-#print axioms DecoSpec.cnsRecovery_half_time
-#print axioms DecoSpec.cnsRecovery_split
-#print axioms DecoSpec.blendedCoefficient_normalized
-#print axioms DecoSpec.blendedCoefficient_nitrogen_only
-#print axioms DecoSpec.blendedCoefficient_helium_only
-#print axioms DecoSpec.log_two_certified_bounds
-#print axioms DecoSpec.exp2_coefficient_1_error
-#print axioms DecoSpec.exp2_coefficient_2_error
-#print axioms DecoSpec.exp2_coefficient_3_error
-#print axioms DecoSpec.exp2_coefficient_4_error
-#print axioms DecoSpec.exp2_coefficient_5_error
-#print axioms DecoSpec.exp2_polynomial_accuracy
-#print axioms DecoSpec.exp_lipschitz_below_log_two
-#print axioms DecoSpec.exp2_table_from_taylor
-#print axioms DecoSpec.exp2_table_accuracy
-#print axioms DecoSpec.exp2_table_polynomial_accuracy
-#print axioms DecoSpec.exp2_table_argument_bound
-#print axioms DecoSpec.exp2_table_kernel_real_accuracy
-#print axioms DecoSpec.binary64_horner_step_error
-#print axioms DecoSpec.binary64_exp2_horner_error
-#print axioms DecoSpec.binary64_exp2_core_rounding_error
-#print axioms DecoSpec.exp2_table_value_bound
-#print axioms DecoSpec.binary64_exp2_table_core_accuracy
-#print axioms DecoSpec.exp2Index_lt
-#print axioms DecoSpec.exp2_index_scale
-#print axioms DecoSpec.binary64_large_grid
-#print axioms DecoSpec.exp2_redux_nearest
-#print axioms DecoSpec.exp2_reduction_exact
-#print axioms DecoSpec.exp2_offset_rounding
-#print axioms DecoSpec.exp_int_mul_log_two
-#print axioms DecoSpec.exp2_scaled_accuracy
-#print axioms DecoSpec.binary64_exp2_central_accuracy
-#print axioms DecoSpec.binary64_haldane_central_error
-#print axioms DecoSpec.exp2_table_checks
-#print axioms DecoSpec.exp2_table_offset_bound
-#print axioms DecoSpec.binary64DecodeQ_cast
-#print axioms DecoSpec.taylorQ_cast
-#print axioms DecoSpec.exp2_entry_of_checks
-#print axioms DecoSpec.cnsContinuation_table_end
-#print axioms DecoSpec.cnsContinuation_previous_node
-#print axioms DecoSpec.cnsContinuation_positive
-#print axioms DecoSpec.cnsContinuation_step
-#print axioms DecoSpec.cnsContinuation_antitone
-#print axioms DecoSpec.cnsClockLimit_within_table
-#print axioms DecoSpec.cnsClockLimit_positive
-#print axioms DecoSpec.cnsClockLimit_past_table
-#print axioms DecoSpec.cnsClockLimit_antitone_past_table
-#print axioms DecoSpec.cnsClock_charge_nondecreasing
-#print axioms DecoSpec.loopInert_band
-#print axioms DecoSpec.loopInert_oxygen_cut
-#print axioms DecoSpec.loopInert_diluent_cut
-#print axioms DecoSpec.loopInert_nonneg
-#print axioms DecoSpec.loopInert_monotone
-#print axioms DecoSpec.loop_transit_ode
-#print axioms DecoSpec.nextTrial_none_iff
-#print axioms DecoSpec.nextTrial_progress
-#print axioms DecoSpec.nextTrial_doubles
-#print axioms DecoSpec.bisectTrial_between
-#print axioms DecoSpec.bisectTrial_narrows
-#print axioms DecoSpec.bisectTrial_halves
+/-! Kernel dependency audit for the specification.
+
+Walks every theorem declared in a `DecoSpec` module (public, private and
+compiler-generated alike) and fails unless each depends only on Lean's standard
+logical axioms. Nothing is listed by hand, so a new theorem cannot be left out. -/
+
+open Lean Elab Command
+
+/-- Axioms that mathlib's real analysis relies on and that the audit accepts. -/
+def allowedAxioms : List Name := [``propext, ``Classical.choice, ``Quot.sound]
+
+/-- Whether `name` was declared in one of this project's modules. -/
+def declaredInSpec (env : Environment) (name : Name) : Bool :=
+  match env.getModuleIdxFor? name with
+  | some idx => (`DecoSpec).isPrefixOf (env.header.moduleNames[idx.toNat]!)
+  | none => false
+
+elab "#audit_spec_axioms" : command => do
+  let env ← getEnv
+  let theorems := env.constants.fold (init := #[]) fun acc name info =>
+    match info with
+    | .thmInfo _ => if declaredInSpec env name then acc.push name else acc
+    | _ => acc
+  let mut failures : Array MessageData := #[]
+  let mut publicCount : Nat := 0
+  for name in theorems do
+    let axioms ← liftCoreM (collectAxioms name)
+    let extra := axioms.filter (!allowedAxioms.contains ·)
+    unless extra.isEmpty do
+      failures := failures.push m!"{name} depends on {extra.toList}"
+    -- Public: written in the source and not private. Lemmas Lean generates for a
+    -- structure or inductive have no source range; they are audited, not counted.
+    let written := (← liftCoreM (findDeclarationRanges? name)).isSome
+    if written && !isPrivateName name then
+      publicCount := publicCount + 1
+  unless failures.isEmpty do
+    throwError m!"Unexpected axioms:\n{MessageData.joinSep failures.toList "\n"}"
+  logInfo m!"Audited {theorems.size} theorems; {publicCount} public. No additional axioms."
+
+#audit_spec_axioms

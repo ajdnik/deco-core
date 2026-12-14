@@ -1,7 +1,8 @@
 # Stop search specification
 
-`DecoSpec/HoldSearch.lean` proves six arithmetic facts about the planner's
-search for the shortest whole-minute stop. The search doubles its trial length
+`DecoSpec/HoldSearch.lean` proves nine theorems about the planner's search
+for the shortest whole-minute stop: six arithmetic facts about one step, and
+three about the whole search. The search doubles its trial length
 until a hold clears the stop, then halves the bracket between the longest hold
 that did not clear and the shortest that did.
 
@@ -23,6 +24,31 @@ bisectTrial(lo, hi) = lo + (hi - lo) / 2        integer division
 Together these say each step of the search makes progress. They are over the
 natural numbers, so they hold for every trial length and cap, where the Kani
 harness `hold_search_step_narrows_or_settles` covers the implemented step over
-`u32`. They do not show how many steps a search takes in total, and they say
-nothing about whether a longer hold is always easier to leave: the search
-returns a hold that clears with one minute less tried and found not to.
+`u32`.
+
+## The whole search
+
+`HoldSearch` and `HoldSearch.advance` model `HoldSearch` and its `advance`
+method in `src/plan.rs` field for field; `runSearch` runs `advance` against a
+clearing test `clears : ℕ → Bool` for a fixed number of trials. Suppose a longer
+hold is never harder to leave (`clears a` and `a ≤ b` give `clears b`), and the
+cap is at least one minute. Starting from one minute, within
+`searchFuel cap = 2 * clog₂ cap + 2` trials:
+
+- `holdSearch_first_clearing`: if a hold at the cap clears, the search settles
+  on the first clearing minute: it clears, and no shorter whole minute from one
+  upwards does.
+- `holdSearch_too_long`: if a hold at the cap does not clear, the search
+  reports the cap (`StopTooLong` in Rust).
+- `firstClearing_unique`: there is only one such minute.
+
+The bound is close to tight. Over every clearing threshold, the most trials
+taken are 18 under the default 600-minute cap (bound 22) and 28 under
+`MAX_STOP_MINUTES` = 20160 (bound 32).
+
+Whether a longer hold really is never harder to leave is a property of the
+tissue model, not of the search, and is not proved. Without it the Kani step
+harness still shows the search returns a hold that clears with one minute less
+tried and found not to.
+The model's correspondence with the Rust code is by inspection; the Kani step
+harness and the unit tests in `src/plan.rs` check the implementation.

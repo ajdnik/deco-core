@@ -74,7 +74,7 @@ theorem exp2_table_value_bound (i : ℕ) (hi : i < 256) : |exp2TableValue i| ≤
 /-- Accuracy of the rounded table/polynomial core, including every multiply/add.
 Argument reduction, scaling and the Rust refinement connection remain open. -/
 theorem binary64_exp2_table_core_accuracy (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (i : ℕ) (hi : i < 256) (z : ℝ) (hz : |z| ≤ 1 / 500) :
     |binary64Exp2Core rnd (exp2TableValue i) z -
       Real.exp ((((i : ℝ) - 128) / 256 + exp2TableOffset i + z) * Real.log 2)|

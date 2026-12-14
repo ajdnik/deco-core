@@ -72,9 +72,9 @@ and a computed decay `d` in `[0,1]`, the final theorem proves:
 
 Here `libError` still requires a proof of
 `|d - exp(argument * log(2))| <= libError`, where `argument` is the rounded quotient.
-Explicit values are now certified for the near-zero and underflow regions in
-[EXP2.md](EXP2.md); no accuracy bound has been certified for the central
-table/polynomial region. The division contribution
+Explicit values are certified for the near-zero, central table/polynomial
+and underflow regions in [EXP2.md](EXP2.md), and `binary64_haldane_error`
+joins them into one bound for every finite, nonpositive argument. The division contribution
 is conservative and grows with `|q|`; this is not a uniform small-error guarantee
 over all finite durations. A sharper total bound can exploit exponential decay
 for very negative arguments during the libm accuracy work.
@@ -85,6 +85,6 @@ and both signed largest finite values. The default build compiles these checks;
 the axiom audit includes all public rounding theorems and their dependencies.
 The existing exact-rational Python diagnostic remains a separate sampled check.
 
-The next obligations are certified accuracy for the pinned `libm::exp2` and a
-formal correspondence between the Rust kernel and these operation semantics.
-The total Rust error guarantee remains conditional until those are supplied.
+The next obligation is a formal correspondence between the Rust kernel and
+these operation semantics. The total Rust error guarantee remains conditional
+until it is supplied.

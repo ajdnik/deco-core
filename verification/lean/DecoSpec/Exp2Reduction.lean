@@ -298,7 +298,7 @@ reduction, offset subtraction, rounded table/polynomial core and final scaling
 through the subnormal range. The integer `k` is the multiple of `1/256` that
 the rounded `redux` addition selects. -/
 theorem binary64_exp2_central_accuracy (rnd : ℝ → ℝ)
-    (hr : ∀ y, |y| ≤ 31 → Binary64Nearest y (rnd y))
+    (hr : RoundsNearestOn rnd 31)
     (x s uf z0 : ℝ) (hxv : Binary64Value x) (hx0 : -1075 < x) (hx1 : x ≤ 0)
     (hs : Binary64Nearest (x + exp2Redux) s)
     (huf : Binary64Nearest (s - exp2Redux) uf)
@@ -348,7 +348,7 @@ theorem binary64_exp2_central_accuracy (rnd : ℝ → ℝ)
 error premise: only the binary64 operation contracts and the implementation's
 output range (checked by the Kani harness `exp2_nonpositive_polynomial_range`). -/
 theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
-    (hr : ∀ y, |y| ≤ 31 → Binary64Nearest y (rnd y))
+    (hr : RoundsNearestOn rnd 31)
     (initial inspired t halfTime argument s uf z0 : ℝ)
     (hi0 : 0 ≤ initial) (hi1 : initial ≤ 16)
     (hp0 : 0 ≤ inspired) (hp1 : inspired ≤ 16)
@@ -368,7 +368,7 @@ theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
           16 * ((1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) / 2) + Real.log 2 *
             (|(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2)) + 1 / 10 ^ 13 := by
   have hx1 : argument ≤ 0 := binary64_nearest_nonpositive _ _
-    (div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)) hdiv
+    (haldane_argument_nonpos t halfTime ht0 (by linarith)) hdiv
   obtain ⟨k, hsk, hacc⟩ := binary64_exp2_central_accuracy rnd hr argument s uf z0
     hdiv.1 hx0 hx1 hs huf hz0
   refine ⟨k, hsk, fun z computed hz hres hd0 hd1 => ?_⟩

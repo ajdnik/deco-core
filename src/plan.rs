@@ -1124,7 +1124,9 @@ pub(crate) fn next_trial(minutes: u32, max_stop: u32) -> Result<u32, PlanError> 
 ///
 /// The hold it settles on always clears, and one minute less was always tried
 /// and did not. That is the first clearing minute whenever waiting longer
-/// never makes a stop harder to leave.
+/// never makes a stop harder to leave, reached within `2 * clog2(max_stop) + 2`
+/// trials: see `holdSearch_first_clearing` in
+/// `verification/lean/DecoSpec/HoldSearch.lean`.
 ///
 /// This is only the arithmetic. The planner runs the trials and spends the
 /// budget, which keeps every fallible step in the planner loop itself.

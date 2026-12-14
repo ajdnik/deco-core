@@ -2,7 +2,8 @@ import DecoSpec.Binary64
 import Mathlib.Analysis.SpecialFunctions.Log.Deriv
 
 /-! Real approximation certificates for libm 0.2.16's exp2 polynomial.
-These do not yet bound floating-point evaluation, table error, reduction, or scaling. -/
+Rounded evaluation is bounded in `Exp2Evaluation.lean`, table error in
+`Exp2Table.lean`, and reduction and scaling in `Exp2Reduction.lean`. -/
 namespace DecoSpec
 
 /-- A rational enclosure obtained from the logarithm series with a proved tail. -/
@@ -19,6 +20,19 @@ theorem log_two_certified_bounds :
   have hb := abs_le.mp h
   constructor <;> linarith
 
+/-- A coefficient is within `bound` of `log 2 ^ n / f` when the certified
+enclosure of `log 2`, raised to the `n`th power, says so. -/
+private theorem coefficient_error {c q f bound : ℝ} (n : ℕ) (hc : c = q) (hf : 0 < f)
+    (hlo : q - bound ≤ (693147180559945309417230 / (10 : ℝ) ^ 24) ^ n / f)
+    (hhi : (693147180559945309417234 / (10 : ℝ) ^ 24) ^ n / f ≤ q + bound) :
+    |c - Real.log 2 ^ n / f| ≤ bound := by
+  have h1 := div_le_div_of_nonneg_right
+    (pow_le_pow_left₀ (by norm_num) log_two_certified_bounds.1 n) hf.le
+  have h2 := div_le_div_of_nonneg_right
+    (pow_le_pow_left₀ (Real.log_nonneg (by norm_num)) log_two_certified_bounds.2 n) hf.le
+  rw [hc]
+  exact abs_le.mpr ⟨by linarith, by linarith⟩
+
 /-- Coefficient p1, decoded from libm's literal `0x3fe62e42fefa39ef`. -/
 noncomputable def exp2P1 : ℝ := binary64Decode false 1022 1739715140794863
 
@@ -27,15 +41,8 @@ private theorem exp2P1_rational : exp2P1 = 6243314768165359 / 9007199254740992 :
 
 /-- Certified deviation from the corresponding exponential Taylor coefficient. -/
 theorem exp2_coefficient_1_error :
-    |exp2P1 - Real.log 2 ^ 1 / 1| ≤ 3 / 10 ^ 17 := by
-  have hlo := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤
-    693147180559945309417230 / (10 : ℝ) ^ 24) log_two_certified_bounds.1 1
-  have hhi := pow_le_pow_left₀ (Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2))
-    log_two_certified_bounds.2 1
-  rw [exp2P1_rational]
-  norm_num at hlo hhi ⊢
-  apply abs_le.mpr
-  constructor <;> linarith
+    |exp2P1 - Real.log 2 ^ 1 / 1| ≤ 3 / 10 ^ 17 :=
+  coefficient_error 1 exp2P1_rational (by norm_num) (by norm_num) (by norm_num)
 
 /-- Coefficient p2, decoded from libm's literal `0x3fcebfbdff82c575`. -/
 noncomputable def exp2P2 : ℝ := binary64Decode false 1020 4151472430433653
@@ -45,15 +52,8 @@ private theorem exp2P2_rational : exp2P2 = 8655072057804149 / 36028797018963968 
 
 /-- Certified deviation from the corresponding exponential Taylor coefficient. -/
 theorem exp2_coefficient_2_error :
-    |exp2P2 - Real.log 2 ^ 2 / 2| ≤ 8 / 10 ^ 16 := by
-  have hlo := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤
-    693147180559945309417230 / (10 : ℝ) ^ 24) log_two_certified_bounds.1 2
-  have hhi := pow_le_pow_left₀ (Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2))
-    log_two_certified_bounds.2 2
-  rw [exp2P2_rational]
-  norm_num at hlo hhi ⊢
-  apply abs_le.mpr
-  constructor <;> linarith
+    |exp2P2 - Real.log 2 ^ 2 / 2| ≤ 8 / 10 ^ 16 :=
+  coefficient_error 2 exp2P2_rational (by norm_num) (by norm_num) (by norm_num)
 
 /-- Coefficient p3, decoded from libm's literal `0x3fac6b08d704a0a6`. -/
 noncomputable def exp2P3 : ℝ := binary64Decode false 1018 3495385431842982
@@ -63,15 +63,8 @@ private theorem exp2P3_rational : exp2P3 = 3999492529606739 / 72057594037927936 
 
 /-- Certified deviation from the corresponding exponential Taylor coefficient. -/
 theorem exp2_coefficient_3_error :
-    |exp2P3 - Real.log 2 ^ 3 / 6| ≤ 3 / 10 ^ 16 := by
-  have hlo := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤
-    693147180559945309417230 / (10 : ℝ) ^ 24) log_two_certified_bounds.1 3
-  have hhi := pow_le_pow_left₀ (Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2))
-    log_two_certified_bounds.2 3
-  rw [exp2P3_rational]
-  norm_num at hlo hhi ⊢
-  apply abs_le.mpr
-  constructor <;> linarith
+    |exp2P3 - Real.log 2 ^ 3 / 6| ≤ 3 / 10 ^ 16 :=
+  coefficient_error 3 exp2P3_rational (by norm_num) (by norm_num) (by norm_num)
 
 /-- Coefficient p4, decoded from libm's literal `0x3f83b2ab88f70400`. -/
 noncomputable def exp2P4 : ℝ := binary64Decode false 1016 1040874737173504
@@ -81,15 +74,8 @@ private theorem exp2P4_rational : exp2P4 = 5414525746625 / 562949953421312 := by
 
 /-- Certified deviation from the corresponding exponential Taylor coefficient. -/
 theorem exp2_coefficient_4_error :
-    |exp2P4 - Real.log 2 ^ 4 / 24| ≤ 8 / 10 ^ 10 := by
-  have hlo := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤
-    693147180559945309417230 / (10 : ℝ) ^ 24) log_two_certified_bounds.1 4
-  have hhi := pow_le_pow_left₀ (Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2))
-    log_two_certified_bounds.2 4
-  rw [exp2P4_rational]
-  norm_num at hlo hhi ⊢
-  apply abs_le.mpr
-  constructor <;> linarith
+    |exp2P4 - Real.log 2 ^ 4 / 24| ≤ 8 / 10 ^ 10 :=
+  coefficient_error 4 exp2P4_rational (by norm_num) (by norm_num) (by norm_num)
 
 /-- Coefficient p5, decoded from libm's literal `0x3f55d88003875c74`. -/
 noncomputable def exp2P5 : ℝ := binary64Decode false 1013 1645419210169460
@@ -99,15 +85,8 @@ private theorem exp2P5_rational : exp2P5 = 1537254709384989 / 115292150460684697
 
 /-- Certified deviation from the corresponding exponential Taylor coefficient. -/
 theorem exp2_coefficient_5_error :
-    |exp2P5 - Real.log 2 ^ 5 / 120| ≤ 2 / 10 ^ 10 := by
-  have hlo := pow_le_pow_left₀ (by norm_num : (0 : ℝ) ≤
-    693147180559945309417230 / (10 : ℝ) ^ 24) log_two_certified_bounds.1 5
-  have hhi := pow_le_pow_left₀ (Real.log_nonneg (by norm_num : (1 : ℝ) ≤ 2))
-    log_two_certified_bounds.2 5
-  rw [exp2P5_rational]
-  norm_num at hlo hhi ⊢
-  apply abs_le.mpr
-  constructor <;> linarith
+    |exp2P5 - Real.log 2 ^ 5 / 120| ≤ 2 / 10 ^ 10 :=
+  coefficient_error 5 exp2P5_rational (by norm_num) (by norm_num) (by norm_num)
 
 /-- The real Horner polynomial with the exact five binary64 coefficients. -/
 noncomputable def exp2Polynomial (z : ℝ) : ℝ :=
@@ -124,14 +103,6 @@ private theorem monomial_error (z c e : ℝ) (n : ℕ)
   rw [abs_mul, abs_pow]
   exact mul_le_mul hc (pow_le_pow_left₀ (abs_nonneg z) hz n)
     (pow_nonneg (abs_nonneg z) n) ((abs_nonneg c).trans hc)
-
-private theorem abs_five (a b c d e : ℝ) :
-    |a + b + c + d + e| ≤ |a| + |b| + |c| + |d| + |e| := by
-  have h1 := abs_add a b
-  have h2 := abs_add (a + b) c
-  have h3 := abs_add (a + b + c) d
-  have h4 := abs_add (a + b + c + d) e
-  linarith
 
 /-- Accuracy of the real polynomial throughout a slightly wider interval than
 libm's stated reduced-argument range. This theorem concerns approximation,
@@ -174,7 +145,7 @@ theorem exp2_polynomial_accuracy (z : ℝ) (hz : |z| ≤ 1 / 500) :
       unfold exp2Polynomial exp2Taylor
       ring
     rw [hid]
-    have ha := abs_five
+    have ha := abs_add_five_le
       ((exp2P1 - Real.log 2 ^ 1 / 1) * z ^ 1)
       ((exp2P2 - Real.log 2 ^ 2 / 2) * z ^ 2)
       ((exp2P3 - Real.log 2 ^ 3 / 6) * z ^ 3)

@@ -1,4 +1,4 @@
-import DecoSpec.Kinetics
+import DecoSpec.Basic
 
 /-! Absolute forward-error accounting for the two Rust interpolation branches.
 The real variables es/ec/em/ea are signed operation residuals. Their bounds are
@@ -16,14 +16,6 @@ noncomputable def roundedInterpolation
     initial + ((inspired - initial + es) * (1 - decay + ec) + em) + ea
   else
     inspired + ((initial - inspired + es) * decay + em) + ea
-
-private theorem abs_four (a b c d : ℝ) :
-    |a + b + c + d| ≤ |a| + |b| + |c| + |d| := by
-  linarith [abs_add (a + b + c) d, abs_add (a + b) c, abs_add a b]
-
-private theorem abs_five (a b c d e : ℝ) :
-    |a + b + c + d + e| ≤ |a| + |b| + |c| + |d| + |e| := by
-  linarith [abs_add (a + b + c + d) e, abs_four a b c d]
 
 /-- Decay-factor error is amplified only by the endpoint tension difference. -/
 theorem interpolation_decay_sensitivity (initial inspired computed exact : ℝ) :
@@ -50,7 +42,7 @@ theorem interpolation_low_error (initial inspired computed exact es em ea eps de
       exactInterpolation initial inspired exact =
       (initial - inspired) * (computed - exact) + es * computed + em + ea by
         unfold exactInterpolation; ring]
-  have h := abs_four ((initial - inspired) * (computed - exact)) (es * computed) em ea
+  have h := abs_add_four_le ((initial - inspired) * (computed - exact)) (es * computed) em ea
   linarith
 
 /-- Upper-decay branch also accounts for rounding the complement `1-decay`. -/
@@ -80,7 +72,7 @@ theorem interpolation_high_error (initial inspired computed exact es ec em ea ep
       exactInterpolation initial inspired exact =
       (inspired - initial) * (exact - computed) + es * (1 - computed) +
         (inspired - initial + es) * ec + em + ea by unfold exactInterpolation; ring]
-  have h := abs_five ((inspired - initial) * (exact - computed))
+  have h := abs_add_five_le ((inspired - initial) * (exact - computed))
     (es * (1 - computed)) ((inspired - initial + es) * ec) em ea
   nlinarith
 
@@ -158,7 +150,7 @@ theorem haldane_decay_error_sources (t halfTime argument computed divError libEr
     |computed - Real.exp (-(decayRate halfTime) * t)| ≤
       libError + Real.log 2 * divError := by
   have hl : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have he : -t / halfTime ≤ 0 := div_nonpos_of_nonpos_of_nonneg (by linarith) hh.le
+  have he := haldane_argument_nonpos t halfTime ht hh.le
   have h := nonpositive_exp_lipschitz (argument * Real.log 2)
     ((-t / halfTime) * Real.log 2)
     (mul_nonpos_of_nonpos_of_nonneg hx hl) (mul_nonpos_of_nonpos_of_nonneg he hl)
@@ -166,10 +158,7 @@ theorem haldane_decay_error_sources (t halfTime argument computed divError libEr
   have hd := mul_le_mul_of_nonneg_right hdiv hl
   have htriangle := abs_sub_le computed (Real.exp (argument * Real.log 2))
     (Real.exp ((-t / halfTime) * Real.log 2))
-  have harg : -(decayRate halfTime) * t = (-t / halfTime) * Real.log 2 := by
-    unfold decayRate
-    ring
-  rw [harg]
+  rw [decayRate_exponent]
   nlinarith
 
 /-- Final conditional bound, with independent contracts for each numerical layer. -/
