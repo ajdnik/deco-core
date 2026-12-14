@@ -15,3 +15,5 @@ import DecoSpec.Exp2Reduction
 import DecoSpec.Exp2Haldane
 import DecoSpec.CeilingSearch
 import DecoSpec.StopCeiling
+import DecoSpec.Reference
+import DecoSpec.CeilingRounding

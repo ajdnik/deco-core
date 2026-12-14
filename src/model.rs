@@ -1353,6 +1353,8 @@ impl DecoModel {
     /// GF Low ceiling. So the answer is safe, everything deeper is safe, and
     /// it is within `tension / 2^30` of the true ceiling: see
     /// `compartmentCeiling_spec` in `verification/lean/DecoSpec/CeilingSearch.lean`.
+    /// Rounding in f64 admits at most `2^-31` bar of extra supersaturation
+    /// (`fpCompartmentCeiling_spec` in `CeilingRounding.lean`).
     fn compartment_ceiling(&self, i: usize, reference: Bar) -> Bar {
         let tension = self.tissues.tension_internal(i);
         // A compartment never needs more pressure than the gas it is holding.
@@ -1398,6 +1400,11 @@ impl DecoModel {
     /// in the same dive is anchored to its own first stop and not to one from
     /// a deeper part of the dive that has since been paid off.
     /// [`DecoModel::reset_gradient_reference`] clears it by hand.
+    ///
+    /// Afterwards the reference is at or below every compartment's GF Low
+    /// ceiling, whatever it was before, which is what makes the sliding-GF
+    /// ceiling well defined: `refreshReference_covers` in
+    /// `verification/lean/DecoSpec/Reference.lean`.
     fn refresh_gradient_reference(&mut self) {
         let gf_low = self.gradient_factors.low();
         let surface = self.environment.surface_pressure().get();

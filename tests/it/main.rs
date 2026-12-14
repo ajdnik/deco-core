@@ -30,6 +30,7 @@ mod planner;
 mod policy;
 mod real_time;
 mod robustness;
+mod stop_ceiling;
 mod subsurface_corpus;
 mod subsurface_parity;
 mod tissues;

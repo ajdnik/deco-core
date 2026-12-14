@@ -4,9 +4,10 @@
 the implemented GF interpolation policy, tension-weighted coefficients, and the
 algebra of a constant-GF ceiling. `DecoSpec/CeilingSearch.lean` (15 theorems)
 covers the sliding-GF ceiling and the bisection that computes it, and
-`DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it. None
-of these covers floating-point rounding or assigns physiological meaning to a
-numerical bound.
+`DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it.
+`DecoSpec/Reference.lean` (5) covers the GF reference, and
+`DecoSpec/CeilingRounding.lean` (19) the ceiling under binary64 rounding. None
+of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -113,9 +114,15 @@ gradient factor sliding from GF Low at the reference to GF High at the surface
   (`compartmentCeiling_spec`). The starting upper end, the tension itself, is
   safe whenever `a >= 0` (`slidingAllowed_at_tension`).
 
-That the planner's reference satisfies the covering condition after every
-update is by inspection of `refresh_gradient_reference`: it only deepens to
-the deepest GF Low ceiling, or is cleared, when the condition is vacuous.
+`DecoSpec/Reference.lean` (5 theorems) models `refresh_gradient_reference`
+step by step and proves the covering condition holds after every refresh,
+whatever the reference was before (`refreshReference_covers`): the reference
+is either cleared, at least the deepest GF Low ceiling, or left at a pressure
+past the surface that already is. It also proves the reference only deepens or
+clears (`refreshReference_deepens`, the Rust `debug_assert`). So the ceiling
+guarantees hold for every compartment ceiling the model computes after an
+update (`refreshed_compartmentCeiling_spec`). A reference restored from a
+snapshot is taken as given until the next update refreshes it.
 
 ## Waiting at a stop
 
@@ -140,10 +147,44 @@ stops (trimix bottom mixes from 21/35 to 10/70, 40 to 90 m, 10 to 45 minutes,
 with and without decompression gases, four GF settings, holding minute by
 minute) never saw the ceiling rise during a hold, including the 6,917 stops
 where some compartment was still on-gassing. That is test evidence, not a
-proof.
+proof. `tests/it/stop_ceiling.rs` keeps a smaller version of that sweep, on air,
+nitrox and trimix, as a regression test: it fails if the ceiling ever rises
+during a hold by more than the bisection resolution the proof allows.
+
+## The ceiling under binary64 rounding
+
+`DecoSpec/CeilingRounding.lean` (19 theorems) models `compartment_ceiling` as it
+runs in f64: every subtraction, division, multiplication and addition in
+`GradientFactors::at`, `math::lerp`, `m_value_internal` and `allowed_tension`,
+and the bisection's `(lo + hi) / 2.0`, each rounded to nearest
+(`RoundsNearestOn`, as in [BINARY64.md](BINARY64.md)). On the model's domain
+(pressures and tensions up to 16 bar, a surface of at least half a bar,
+`0 <= a <= 2`, `2/5 <= b <= 1`, `0 <= GF Low <= GF High <= 1`):
+
+- The computed gradient factor is within `2^-37` of the real one
+  (`fpGradientFactor_error`). Near the surface the span from reference to
+  surface can be tiny, but there the subtractions are exact
+  (`binary64_sterbenz`), so the division alone rounds; further down the span
+  is over half a bar. Outside the sliding stretch the computed fraction clamps
+  to exactly 0 or 1, as the real one does (`rnd_monotone`).
+- The computed allowance is within `2^-31` bar of the real one at every
+  pressure the bisection can evaluate (`fpAllowed_error`).
+- Rounded midpoints stay inside the bracket, which narrows to
+  `tension / 2^n + 2^-45` (`fpMidpoint_spec`, `fpBisect_invariant`).
+- So rounding admits at most `2^-31` bar (under half a nanobar) of extra
+  supersaturation: at the computed ceiling, and at every deeper pressure, the
+  compartment's real allowance falls short of its tension by at most that
+  (`fpCompartmentCeiling_spec`). If the reference covers the compartment with
+  that much to spare, every pressure the real model allows with the same
+  margin is within `tension / 2^30 + 2^-45` of the computed ceiling.
+
+The blended `a` and `b` are taken as the values the blend computed; rounding in
+the blend is not covered. Neither is a formal link between Rust's f64
+operations and the rounding model; the binary64 work elsewhere in the
+specification has the same boundary.
 
 ## Remaining work
 
-Floating-point refinement of the ceiling bisection and of the blend, covering
-tiny and extreme gas tensions. Oxygen accumulation/recovery and whole-model
-preservation remain separate obligations.
+Floating-point refinement of the coefficient blend, covering tiny and extreme
+gas tensions. Oxygen accumulation/recovery and whole-model preservation remain
+separate obligations.
