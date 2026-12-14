@@ -21,7 +21,7 @@ python3 check_axioms.py
 Lean and mathlib are pinned to v4.19.0; `lake-manifest.json` locks the dependency
 commits. This deliberately uses a fixed release, not a floating latest version.
 The independent `Mathematical specification` CI job runs the same build and audit.
-The local build and audit passed; the hosted job has not yet been observed.
+The repository ruleset requires its `lean` job to pass before a merge to `main`.
 Warnings are errors, so a `sorry` fails the build. There are no custom axioms.
 `Audit.lean` walks the Lean environment and requires every theorem declared in a
 `DecoSpec` module (public, private, and the lemmas Lean generates) to depend only

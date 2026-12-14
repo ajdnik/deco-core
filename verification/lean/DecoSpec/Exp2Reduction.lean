@@ -344,9 +344,35 @@ theorem binary64_exp2_central_accuracy (rnd : ℝ → ℝ)
   have hsplit := exp2_index_scale k
   linarith
 
+/-- The scaled central output is never negative. -/
+theorem binary64_exp2_central_nonneg (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31)
+    (x s uf z0 z computed : ℝ) (k : ℤ) (hxv : Binary64Value x) (hx0 : -1075 < x) (hx1 : x ≤ 0)
+    (hs : Binary64Nearest (x + exp2Redux) s)
+    (huf : Binary64Nearest (s - exp2Redux) uf)
+    (hz0 : Binary64Nearest (x - uf) z0) (hsk : s = exp2Redux + k / 256)
+    (hz : Binary64Nearest (z0 - exp2TableOffset (exp2Index k)) z)
+    (hres : Binary64Nearest (binary64Exp2Core rnd (exp2TableValue (exp2Index k)) z *
+      (2 : ℝ) ^ exp2Scale k) computed) : 0 ≤ computed := by
+  obtain ⟨k', hsk', hacc⟩ := binary64_exp2_central_accuracy rnd hr x s uf z0 hxv hx0 hx1 hs huf hz0
+  have hkk : k = k' := by
+    have : (k : ℝ) = k' := by linarith
+    exact_mod_cast this
+  subst hkk
+  have h := abs_le.mp (hacc z computed hz hres)
+  have he := Real.exp_pos (x * Real.log 2)
+  have hq : 0 < (2 : ℝ) ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
+  have hsmall : Real.exp (x * Real.log 2) / 10 ^ 12 ≤ Real.exp (x * Real.log 2) :=
+    div_le_self he.le (by norm_num)
+  have h1 := h.1
+  apply binary64_value_nonneg computed hres.1
+  -- Name the least subnormal so linarith treats it as one quantity.
+  generalize (2 : ℝ) ^ (-1074 : ℤ) = q at h1 hq ⊢
+  linarith
+
 /-- The Haldane kernel on libm's central exp2 region, with no remaining exp2
-error premise: only the binary64 operation contracts and the implementation's
-output range (checked by the Kani harness `exp2_nonpositive_polynomial_range`). -/
+error premise: only the binary64 operation contracts and the output's upper
+bound of one (checked by the Kani harness `exp2_nonpositive_polynomial_range`).
+Its lower bound of zero is `binary64_exp2_central_nonneg`. -/
 theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
     (hr : RoundsNearestOn rnd 31)
     (initial inspired t halfTime argument s uf z0 : ℝ)
@@ -362,7 +388,7 @@ theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
         Binary64Nearest (z0 - exp2TableOffset (exp2Index k)) z →
         Binary64Nearest (binary64Exp2Core rnd (exp2TableValue (exp2Index k)) z *
           (2 : ℝ) ^ exp2Scale k) computed →
-        0 ≤ computed → computed ≤ 1 →
+        computed ≤ 1 →
         |binary64Interpolation rnd initial inspired computed -
           haldane initial inspired (decayRate halfTime) t| ≤
           16 * ((1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) / 2) + Real.log 2 *
@@ -371,7 +397,9 @@ theorem binary64_haldane_central_error (rnd : ℝ → ℝ)
     (haldane_argument_nonpos t halfTime ht0 (by linarith)) hdiv
   obtain ⟨k, hsk, hacc⟩ := binary64_exp2_central_accuracy rnd hr argument s uf z0
     hdiv.1 hx0 hx1 hs huf hz0
-  refine ⟨k, hsk, fun z computed hz hres hd0 hd1 => ?_⟩
+  refine ⟨k, hsk, fun z computed hz hres hd1 => ?_⟩
+  have hd0 := binary64_exp2_central_nonneg rnd hr argument s uf z0 z computed k hdiv.1 hx0 hx1
+    hs huf hz0 hsk hz hres
   apply binary64_haldane_forward_error rnd hr initial inspired t halfTime argument computed
     _ hi0 hi1 hp0 hp1 ht0 ht1 hh hd0 hd1 hdiv
   have h := hacc z computed hz hres

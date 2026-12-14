@@ -325,4 +325,30 @@ theorem binary64_haldane_forward_error (rnd : ℝ → ℝ)
   exact haldane_decay_error_sources t halfTime argument computed _ libError ht0
     (by linarith) hx (binary64_haldane_division_error t halfTime argument ht0 ht1 hh hdiv) hlib
 
+/-- Every finite binary64 value is an integer multiple of the least subnormal. -/
+theorem binary64_subnormal_multiple (x : ℝ) (hx : Binary64Value x) :
+    ∃ n : ℤ, x = n * (2 : ℝ) ^ (-1074 : ℤ) := by
+  obtain ⟨m, e, -, he0, -, rfl⟩ := hx
+  refine ⟨m * 2 ^ (e + 1074).toNat, ?_⟩
+  have hsplit : (2 : ℝ) ^ e = (2 : ℝ) ^ (((e + 1074).toNat : ℕ) : ℤ) * (2 : ℝ) ^ (-1074 : ℤ) := by
+    rw [← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
+    congr 1
+    omega
+  rw [hsplit, zpow_natCast]
+  push_cast
+  ring
+
+/-- A finite binary64 value above minus the least subnormal is nonnegative. -/
+theorem binary64_value_nonneg (x : ℝ) (hx : Binary64Value x)
+    (hlo : -((2 : ℝ) ^ (-1074 : ℤ)) < x) : 0 ≤ x := by
+  obtain ⟨n, rfl⟩ := binary64_subnormal_multiple x hx
+  have hq : 0 < (2 : ℝ) ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
+  have hn : -1 < n := by
+    have : (-1 : ℝ) < n := by
+      by_contra h
+      push_neg at h
+      nlinarith
+    exact_mod_cast this
+  exact mul_nonneg (by exact_mod_cast (show (0 : ℤ) ≤ n by omega)) hq.le
+
 end DecoSpec

@@ -623,8 +623,8 @@
     },
     {
       "id": "hosted-ci",
-      "status": "unverified",
-      "acceptance": "Successful hosted verification of this revision and required checks configured."
+      "status": "done",
+      "acceptance": "Successful hosted verification on every change to main: the 'default branch' ruleset requires the four kani shard jobs and the lean job."
     }
   ]
 }
