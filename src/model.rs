@@ -1398,6 +1398,11 @@ impl DecoModel {
     /// in the same dive is anchored to its own first stop and not to one from
     /// a deeper part of the dive that has since been paid off.
     /// [`DecoModel::reset_gradient_reference`] clears it by hand.
+    ///
+    /// Afterwards the reference is at or below every compartment's GF Low
+    /// ceiling, whatever it was before, which is what makes the sliding-GF
+    /// ceiling well defined: `refreshReference_covers` in
+    /// `verification/lean/DecoSpec/Reference.lean`.
     fn refresh_gradient_reference(&mut self) {
         let gf_low = self.gradient_factors.low();
         let surface = self.environment.surface_pressure().get();

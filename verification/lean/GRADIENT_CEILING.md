@@ -113,9 +113,15 @@ gradient factor sliding from GF Low at the reference to GF High at the surface
   (`compartmentCeiling_spec`). The starting upper end, the tension itself, is
   safe whenever `a >= 0` (`slidingAllowed_at_tension`).
 
-That the planner's reference satisfies the covering condition after every
-update is by inspection of `refresh_gradient_reference`: it only deepens to
-the deepest GF Low ceiling, or is cleared, when the condition is vacuous.
+`DecoSpec/Reference.lean` (5 theorems) models `refresh_gradient_reference`
+step by step and proves the covering condition holds after every refresh,
+whatever the reference was before (`refreshReference_covers`): the reference
+is either cleared, at least the deepest GF Low ceiling, or left at a pressure
+past the surface that already is. It also proves the reference only deepens or
+clears (`refreshReference_deepens`, the Rust `debug_assert`). So the ceiling
+guarantees hold for every compartment ceiling the model computes after an
+update (`refreshed_compartmentCeiling_spec`). A reference restored from a
+snapshot is taken as given until the next update refreshes it.
 
 ## Waiting at a stop
 
