@@ -4,11 +4,14 @@ defaultTargets = ["DecoSpec"]
 
 [leanOptions]
 warningAsError = true
+# This linter reduces literal powers such as 2^-1074 all the way and fails on
+# maximum recursion depth (Lean v4.36). It only checks variable names.
+linter.constructorNameAsVariable = false
 
 [[require]]
 name = "mathlib"
 git = "https://github.com/leanprover-community/mathlib4.git"
-rev = "v4.19.0"
+rev = "v4.36.0"
 
 [[lean_lib]]
 name = "DecoSpec"

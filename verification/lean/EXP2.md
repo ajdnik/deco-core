@@ -207,8 +207,9 @@ result = rnd(r * 2^scale)  (scalbn)
 ```
 
 `binary64_haldane_central_error` composes this with the binary64 Haldane
-contracts. No exp2 error premise remains; the output range `[0, 1]` is taken from
-the Kani harness `exp2_nonpositive_polynomial_range`:
+contracts. No exp2 error premise remains. The output's lower bound of zero is
+proved (`binary64_exp2_central_nonneg`, below); its upper bound of one is taken
+from the Kani harness `exp2_nonpositive_polynomial_range`:
 
 ```text
 |modeled rounded Haldane output - real Haldane output|

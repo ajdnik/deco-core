@@ -22,7 +22,7 @@ theorem exp2_table_polynomial_accuracy (c t z : ℝ)
            Real.exp_le_exp.mpr (by simpa using mul_le_mul_of_nonneg_right hb hl)
          _ = 2 := Real.exp_log (by norm_num)
   have ht3 : |t| ≤ 3 := by
-    have ha := abs_add (t - Real.exp (c * Real.log 2)) (Real.exp (c * Real.log 2))
+    have ha := abs_add_le (t - Real.exp (c * Real.log 2)) (Real.exp (c * Real.log 2))
     rw [sub_add_cancel, abs_of_pos (Real.exp_pos _)] at ha
     linarith
   have hpoly := exp2_polynomial_accuracy z hz
@@ -35,7 +35,7 @@ theorem exp2_table_polynomial_accuracy (c t z : ℝ)
   calc |t * (exp2Polynomial z - Real.exp (z * Real.log 2)) +
           (t - Real.exp (c * Real.log 2)) * Real.exp (z * Real.log 2)|
       ≤ |t * (exp2Polynomial z - Real.exp (z * Real.log 2))| +
-        |(t - Real.exp (c * Real.log 2)) * Real.exp (z * Real.log 2)| := abs_add _ _
+        |(t - Real.exp (c * Real.log 2)) * Real.exp (z * Real.log 2)| := abs_add_le _ _
      _ = |t| * |exp2Polynomial z - Real.exp (z * Real.log 2)| +
          |t - Real.exp (c * Real.log 2)| * Real.exp (z * Real.log 2) := by
            rw [abs_mul, abs_mul, abs_of_pos (Real.exp_pos _)]
@@ -66,7 +66,7 @@ theorem exp2_table_value_bound (i : ℕ) (hi : i < 256) : |exp2TableValue i| ≤
     have hcl : c * Real.log 2 ≤ Real.log 2 := by nlinarith
     calc Real.exp (c * Real.log 2) ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr hcl
          _ = 2 := Real.exp_log (by norm_num)
-  have ha := abs_add (exp2TableValue i - Real.exp (c * Real.log 2))
+  have ha := abs_add_le (exp2TableValue i - Real.exp (c * Real.log 2))
     (Real.exp (c * Real.log 2))
   rw [sub_add_cancel, abs_of_pos (Real.exp_pos _)] at ha
   linarith

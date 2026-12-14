@@ -101,7 +101,6 @@ theorem binary64_small_error (x rounded : ℝ) (hx : |x| ≤ 31)
   have hgrid : |x / (2 : ℝ) ^ (-48 : ℤ)| ≤ 2 ^ 53 - 1 := by
     rw [abs_div, abs_of_pos (zpow_pos (by norm_num : (0 : ℝ) < 2) _)]
     norm_num
-    norm_num at hx ⊢
     linarith
   have h := binary64_grid_error x rounded (-48) (by norm_num) (by norm_num) hgrid hr
   norm_num at h ⊢
@@ -116,7 +115,8 @@ theorem binary64_subnormal_error (x rounded : ℝ)
   rw [abs_div, abs_of_pos (zpow_pos (by norm_num : (0 : ℝ) < 2) _)]
   apply (div_le_iff₀ (zpow_pos (by norm_num : (0 : ℝ) < 2) _)).mpr
   apply hx.trans
-  norm_num
+  -- 2^-1074 is past the default limit on evaluated powers.
+  set_option exponentiation.threshold 1100 in norm_num
 
 private theorem binary64_grid_endpoint (m e : ℤ) (hm : |m| ≤ 2 ^ 53)
     (he0 : -1074 ≤ e) (he1 : e ≤ 970) : Binary64Value (m * (2 : ℝ) ^ e) := by
@@ -148,6 +148,9 @@ private theorem binary64_full_grid_error (x rounded : ℝ) (e : ℤ)
 /-- Largest finite binary64 magnitude, interpreted as an exact real. -/
 noncomputable def binary64Max : ℝ := (2 ^ 53 - 1) * (2 : ℝ) ^ (971 : ℤ)
 
+-- Lean v4.36 unifies literal powers such as `2^-1022` by reducing them, which
+-- needs more than the default recursion depth.
+set_option maxRecDepth 20000 in
 /-- Standard mixed relative/absolute nearest-rounding bound, including gradual
 underflow. The exact result is restricted to the finite representable range. -/
 theorem binary64_rounding_error (x rounded : ℝ) (hx : |x| ≤ binary64Max)
@@ -167,17 +170,19 @@ theorem binary64_rounding_error (x rounded : ℝ) (hx : |x| ≤ binary64Max)
       apply h.trans
       apply (le_div_iff₀ (by norm_num : (0 : ℝ) < 2 ^ 53)).mpr
       calc
-        (2 : ℝ) ^ (971 : ℤ) / 2 * 2 ^ 53 = (2 : ℝ) ^ (1023 : ℤ) := by norm_num
+        (2 : ℝ) ^ (971 : ℤ) / 2 * 2 ^ 53 = (2 : ℝ) ^ (1023 : ℤ) := by
+          set_option exponentiation.threshold 1100 in norm_num
         _ ≤ |x| := htop
     · obtain ⟨n, hnlo, hnhi⟩ := exists_mem_Ico_zpow
         (lt_of_lt_of_le (zpow_pos (by norm_num : (0 : ℝ) < 2) (-1022)) (le_of_not_ge htiny))
         (by norm_num : (1 : ℝ) < 2)
       have hn0 : -1022 ≤ n := by
-        have h : (2 : ℝ) ^ (-1022 : ℤ) < (2 : ℝ) ^ (n + 1) := by linarith
+        have h : (2 : ℝ) ^ (-1022 : ℤ) < (2 : ℝ) ^ (n + 1) :=
+          (lt_of_not_ge htiny).trans hnhi
         have := (zpow_lt_zpow_iff_right₀ (by norm_num : (1 : ℝ) < 2)).mp h
         omega
       have hn1 : n ≤ 1022 := by
-        have h : (2 : ℝ) ^ n < (2 : ℝ) ^ (1023 : ℤ) := by linarith
+        have h : (2 : ℝ) ^ n < (2 : ℝ) ^ (1023 : ℤ) := hnlo.trans_lt (lt_of_not_ge htop)
         have := (zpow_lt_zpow_iff_right₀ (by norm_num : (1 : ℝ) < 2)).mp h
         omega
       have hscale : (2 : ℝ) ^ (n - 52) = (2 : ℝ) ^ n / 2 ^ 52 := by
@@ -226,7 +231,7 @@ private theorem interpolation_path_contract (rnd : ℝ → ℝ)
       1 / 2 ^ 48 := by
   have hs := binary64_small_error (b - a) (rnd (b - a)) (by linarith) (hr _ (by linarith))
   have hsabs : |rnd (b - a)| ≤ 17 := by
-    have h := abs_add (rnd (b - a) - (b - a)) (b - a)
+    have h := abs_add_le (rnd (b - a) - (b - a)) (b - a)
     simp only [sub_add_cancel] at h
     linarith
   have hpabs : |rnd (b - a) * w| ≤ 13 := by
@@ -236,11 +241,11 @@ private theorem interpolation_path_contract (rnd : ℝ → ℝ)
   have hm := binary64_small_error (rnd (b - a) * w) (rnd (rnd (b - a) * w))
     (by linarith) (hr _ (by linarith))
   have hmabs : |rnd (rnd (b - a) * w)| ≤ 14 := by
-    have h := abs_add (rnd (rnd (b - a) * w) - rnd (b - a) * w) (rnd (b - a) * w)
+    have h := abs_add_le (rnd (rnd (b - a) * w) - rnd (b - a) * w) (rnd (b - a) * w)
     simp only [sub_add_cancel] at h
     linarith
   have hsum : |a + rnd (rnd (b - a) * w)| ≤ 31 := by
-    linarith [abs_add a (rnd (rnd (b - a) * w))]
+    linarith [abs_add_le a (rnd (rnd (b - a) * w))]
   exact ⟨hs, hm, binary64_small_error _ _ hsum (hr _ hsum)⟩
 
 /-- Discharge all four residual hypotheses for the actual interpolation order.
@@ -266,7 +271,7 @@ theorem binary64_interpolation_residuals (rnd : ℝ → ℝ)
     have hc := binary64_small_error (1 - decay) (rnd (1 - decay))
       (by linarith) (hr _ (by linarith))
     have hcabs : |rnd (1 - decay)| ≤ 3 / 4 := by
-      have h := abs_add (rnd (1 - decay) - (1 - decay)) (1 - decay)
+      have h := abs_add_le (rnd (1 - decay) - (1 - decay)) (1 - decay)
       simp only [sub_add_cancel] at h
       linarith
     obtain ⟨hs, hm, ha⟩ := interpolation_path_contract rnd hr initial inspired
@@ -275,7 +280,7 @@ theorem binary64_interpolation_residuals (rnd : ℝ → ℝ)
       rnd (rnd (inspired - initial) * rnd (1 - decay)) - rnd (inspired - initial) * rnd (1 - decay),
       rnd (initial + rnd (rnd (inspired - initial) * rnd (1 - decay))) -
         (initial + rnd (rnd (inspired - initial) * rnd (1 - decay))), hs, hc, hm, ha, ?_⟩
-    simp only [binary64Interpolation, roundedInterpolation, if_pos hd]
+    simp only [binary64Interpolation, roundedInterpolation, ite_eq_left hd]
     ring
   · have hw : |decay| ≤ 3 / 4 := by rw [abs_of_nonneg hd0]; linarith
     have hspan' : |initial - inspired| ≤ 16 := by simpa only [abs_sub_comm] using hspan
@@ -284,7 +289,7 @@ theorem binary64_interpolation_residuals (rnd : ℝ → ℝ)
       rnd (rnd (initial - inspired) * decay) - rnd (initial - inspired) * decay,
       rnd (inspired + rnd (rnd (initial - inspired) * decay)) -
         (inspired + rnd (rnd (initial - inspired) * decay)), hs, by norm_num, hm, ha, ?_⟩
-    simp only [binary64Interpolation, roundedInterpolation, if_neg hd]
+    simp only [binary64Interpolation, roundedInterpolation, ite_eq_right hd]
     ring
 
 /-- Haldane interpolation accuracy with no independent residual assumptions. -/
@@ -324,5 +329,36 @@ theorem binary64_haldane_forward_error (rnd : ℝ → ℝ)
     computed _ hi0 hi1 hp0 hp1 hd0 hd1
   exact haldane_decay_error_sources t halfTime argument computed _ libError ht0
     (by linarith) hx (binary64_haldane_division_error t halfTime argument ht0 ht1 hh hdiv) hlib
+
+/-- Every finite binary64 value is an integer multiple of the least subnormal. -/
+theorem binary64_subnormal_multiple (x : ℝ) (hx : Binary64Value x) :
+    ∃ n : ℤ, x = n * (2 : ℝ) ^ (-1074 : ℤ) := by
+  obtain ⟨m, e, -, he0, -, rfl⟩ := hx
+  refine ⟨m * 2 ^ (e + 1074).toNat, ?_⟩
+  have hsplit : (2 : ℝ) ^ e = (2 : ℝ) ^ (((e + 1074).toNat : ℕ) : ℤ) * (2 : ℝ) ^ (-1074 : ℤ) := by
+    rw [← zpow_add₀ (by norm_num : (2 : ℝ) ≠ 0)]
+    congr 1
+    omega
+  rw [hsplit, zpow_natCast]
+  push_cast
+  ring
+
+-- Lean v4.36 unifies literal powers such as `2^-1022` by reducing them, which
+-- needs more than the default recursion depth.
+set_option maxRecDepth 20000 in
+/-- A finite binary64 value above minus the least subnormal is nonnegative. -/
+theorem binary64_value_nonneg (x : ℝ) (hx : Binary64Value x)
+    (hlo : -((2 : ℝ) ^ (-1074 : ℤ)) < x) : 0 ≤ x := by
+  obtain ⟨n, rfl⟩ := binary64_subnormal_multiple x hx
+  have hq : 0 < (2 : ℝ) ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
+  have hn : -1 < n := by
+    have : (-1 : ℝ) < n := by
+      -- Name the least subnormal so nlinarith does not expand it.
+      generalize (2 : ℝ) ^ (-1074 : ℤ) = q at hq hlo
+      by_contra h
+      push Not at h
+      nlinarith
+    exact_mod_cast this
+  exact mul_nonneg (by exact_mod_cast (show (0 : ℤ) ≤ n by omega)) hq.le
 
 end DecoSpec

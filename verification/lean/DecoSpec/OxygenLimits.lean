@@ -65,13 +65,13 @@ theorem cnsClockLimit_past_table (table pressure : ℝ) (h : 8 / 5 < pressure) :
   have hc : cnsContinuation pressure ≤ 45 := by
     have := cnsContinuation_antitone (8 / 5) pressure h.le
     rwa [cnsContinuation_table_end] at this
-  rw [cnsClockLimit, if_neg (not_le.mpr h)]
+  rw [cnsClockLimit, ite_eq_right (not_le.mpr h)]
   exact ⟨le_max_left _ _, max_le (by norm_num) hc⟩
 
 theorem cnsClockLimit_antitone_past_table (table p q : ℝ) (hp : 8 / 5 < p) (hpq : p ≤ q) :
     cnsClockLimit table q ≤ cnsClockLimit table p := by
-  rw [cnsClockLimit, cnsClockLimit, if_neg (not_le.mpr hp),
-    if_neg (not_le.mpr (lt_of_lt_of_le hp hpq))]
+  rw [cnsClockLimit, cnsClockLimit, ite_eq_right (not_le.mpr hp),
+    ite_eq_right (not_le.mpr (lt_of_lt_of_le hp hpq))]
   exact max_le_max le_rfl (cnsContinuation_antitone p q hpq)
 
 /-- Charging against the clock's limit never lowers the clock. -/

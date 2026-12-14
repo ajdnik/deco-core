@@ -51,8 +51,9 @@ on Apple Silicon, including 181 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the `math::lerp` function contract (`-Z function-contracts`) reused by the
 composed GF and blend harnesses.
-The workflow is configured to check Linux; its hosted run for these changes
-has not yet been observed. These are implementation contracts, not a
+The workflow checks Linux on hosted runners, and the repository ruleset
+requires all four `kani` shards to pass before a merge to `main`. These are
+implementation contracts, not a
 whole-library correctness or physiological safety claim.
 
 | Harness | Property | Scope |

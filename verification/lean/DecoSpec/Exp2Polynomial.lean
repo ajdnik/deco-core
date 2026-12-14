@@ -16,7 +16,6 @@ theorem log_two_certified_bounds :
   rw [t] at h
   norm_num1 at h
   rw [one_div (2 : ℝ), Real.log_inv] at h
-  norm_num [Finset.sum_range_succ] at h
   have hb := abs_le.mp h
   constructor <;> linarith
 
@@ -125,7 +124,7 @@ theorem exp2_polynomial_accuracy (z : ℝ) (hz : |z| ≤ 1 / 500) :
       ring
     rw [hs] at he
     calc |Real.exp (z * Real.log 2) - exp2Taylor z|
-          ≤ |z * Real.log 2| ^ 6 * (7 / (720 * 6)) := by simpa using he
+          ≤ |z * Real.log 2| ^ 6 * (7 / (720 * 6)) := by simpa [Nat.factorial] using he
          _ ≤ (7 / 5000) ^ 6 * (7 / (720 * 6)) := by
            exact mul_le_mul_of_nonneg_right
              (pow_le_pow_left₀ (abs_nonneg _) hx 6) (by norm_num)

@@ -39,7 +39,7 @@ theorem nextTrial_doubles (minutes cap : ℕ) (h0 : 0 < minutes) (hc : 2 * minut
     nextTrial minutes cap = some (2 * minutes) := by
   unfold nextTrial
   have : ¬cap ≤ minutes := by omega
-  simp only [this, if_false, Option.some.injEq]
+  simp only [this, ite_false, Option.some.injEq]
   omega
 
 /-- While the bracket is wider than a minute, the halving trial lies strictly
@@ -162,13 +162,13 @@ private theorem run_bisect : ∀ g fuel lo h, h - lo = g → 2 ≤ g → h ≤ c
   set t := bisectTrial lo h with ht
   cases hct : clears t with
   | true =>
-    simp only [runSearch, HoldSearch.advance, hct, if_true]
+    simp only [runSearch, HoldSearch.advance, hct, ite_true]
     split_ifs with hgap
     · exact ⟨t, rfl, by omega, by omega, hct, fun n hn hnt => hlo n hn (by omega)⟩
     · have hmono_g := Nat.clog_mono_right 2 (show t - lo ≤ (g + 1) / 2 by omega)
       exact ih (t - lo) (by omega) f lo t rfl (by omega) (by omega) hct hlo (by omega)
   | false =>
-    simp only [runSearch, HoldSearch.advance, hct, Bool.false_eq_true, if_false]
+    simp only [runSearch, HoldSearch.advance, hct, Bool.false_eq_true, ite_false]
     split_ifs with hgap
     · exact ⟨h, rfl, by omega, hcap, hh,
         fun n hn hnh => below_failed clears hmono t hct n hn (by omega)⟩
@@ -193,7 +193,7 @@ private theorem run_double (hcap : 1 ≤ cap) : ∀ k fuel lo t, cap - t = k →
   | true =>
     have hcapc := hmono t cap htc hct
     refine ⟨fun _ => ?_, fun h => by simp [hcapc] at h⟩
-    simp only [runSearch, HoldSearch.advance, hct, if_true]
+    simp only [runSearch, HoldSearch.advance, hct, ite_true]
     split_ifs with hgap
     · exact ⟨t, rfl, ht1, htc, hct, fun n hn hnt => hbelow n hn (by omega)⟩
     · have hg := Nat.clog_mono_right 2 (show t - lo ≤ t by omega)
@@ -201,18 +201,18 @@ private theorem run_double (hcap : 1 ≤ cap) : ∀ k fuel lo t, cap - t = k →
         (by split_ifs at hfuel <;> omega)
   | false =>
     have hbelow' := below_failed clears hmono t hct
-    simp only [runSearch, HoldSearch.advance, hct, Bool.false_eq_true, if_false]
+    simp only [runSearch, HoldSearch.advance, hct, Bool.false_eq_true, ite_false]
     by_cases hdone : cap ≤ t
     · have htcap : t = cap := by omega
       subst htcap
-      simp only [nextTrial, hdone, if_true]
+      simp only [nextTrial, hdone, ite_true]
       exact ⟨fun h => by simp [hct] at h, fun _ => trivial⟩
     · have hlt : t < cap := by omega
-      simp only [nextTrial, hdone, if_false]
+      simp only [nextTrial, hdone, ite_false]
       have hnext : min (max (2 * t) 1) cap = min (2 * t) cap := by
         rw [max_eq_left (by omega)]
       rw [hnext]
-      rw [if_pos hlt] at hfuel
+      rw [ite_eq_left hlt] at hfuel
       have hfuel' : 2 * Nat.clog 2 cap - Nat.clog 2 (min (2 * t) cap) + 1 +
           (if min (2 * t) cap < cap then 1 else 0) ≤ f := by
         rcases le_total (2 * t) cap with h2 | h2
@@ -220,7 +220,7 @@ private theorem run_double (hcap : 1 ≤ cap) : ∀ k fuel lo t, cap - t = k →
           rw [clog_double t ht1] at h2c
           rw [min_eq_left h2, clog_double t ht1]
           split_ifs <;> omega
-        · rw [min_eq_right h2, if_neg (lt_irrefl _)]
+        · rw [min_eq_right h2, ite_eq_right (lt_irrefl _)]
           omega
       exact ih (cap - min (2 * t) cap) (by omega) f t (min (2 * t) cap) rfl
         (by omega) (min_le_right _ _) (by omega) hbelow' hfuel'

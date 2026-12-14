@@ -64,7 +64,7 @@ theorem interpolation_high_error (initial inspired computed exact es ec em ea ep
     rw [abs_mul, abs_of_nonneg hc0]
     exact mul_le_mul hs hc1 hc0 heps
   have hsum : |inspired - initial + es| ≤ 16 + eps := by
-    linarith [abs_add (inspired - initial) es]
+    linarith [abs_add_le (inspired - initial) es]
   have h2 : |(inspired - initial + es) * ec| ≤ (16 + eps) * eps := by
     rw [abs_mul]
     exact mul_le_mul hsum hc (abs_nonneg _) (by linarith)

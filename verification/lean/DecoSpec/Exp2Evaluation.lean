@@ -24,16 +24,16 @@ theorem binary64_horner_step_error (rnd : ℝ → ℝ)
   have hm := binary64_small_error (z * v) (rnd (z * v))
     (hmul.trans (by norm_num)) (hr _ (hmul.trans (by norm_num)))
   have hmabs : |rnd (z * v)| ≤ 1 / 200 := by
-    have hb := abs_add (rnd (z * v) - z * v) (z * v)
+    have hb := abs_add_le (rnd (z * v) - z * v) (z * v)
     rw [sub_add_cancel] at hb
     linarith
   have hsum : |a + rnd (z * v)| ≤ 201 / 200 :=
-    (abs_add _ _).trans (by linarith)
+    (abs_add_le _ _).trans (by linarith)
   have hs := binary64_small_error (a + rnd (z * v)) (rnd (a + rnd (z * v)))
     (hsum.trans (by norm_num)) (hr _ (hsum.trans (by norm_num)))
   constructor
   · unfold binary64HornerStep
-    have hb := abs_add (rnd (a + rnd (z * v)) - (a + rnd (z * v)))
+    have hb := abs_add_le (rnd (a + rnd (z * v)) - (a + rnd (z * v)))
       (a + rnd (z * v))
     rw [sub_add_cancel] at hb
     linarith
@@ -46,9 +46,9 @@ theorem binary64_horner_step_error (rnd : ℝ → ℝ)
       unfold binary64HornerStep
       ring
     rw [hid]
-    have h1 := abs_add (rnd (a + rnd (z * v)) - (a + rnd (z * v)))
+    have h1 := abs_add_le (rnd (a + rnd (z * v)) - (a + rnd (z * v)))
       (rnd (z * v) - z * v)
-    have h2 := abs_add
+    have h2 := abs_add_le
       ((rnd (a + rnd (z * v)) - (a + rnd (z * v))) + (rnd (z * v) - z * v))
       (z * (v - exactV))
     linarith
@@ -106,7 +106,7 @@ theorem binary64_exp2_core_rounding_error (rnd : ℝ → ℝ)
   have hq : |q - t * z| ≤ 1 / 2 ^ 48 := binary64_small_error _ _
     (htz.trans (by norm_num)) (hr _ (htz.trans (by norm_num)))
   have hqabs : |q| ≤ 1 / 100 := by
-    have hb := abs_add (q - t * z) (t * z)
+    have hb := abs_add_le (q - t * z) (t * z)
     rw [sub_add_cancel] at hb
     linarith
   have hqh : |q * h| ≤ 1 / 50 := by
@@ -117,10 +117,10 @@ theorem binary64_exp2_core_rounding_error (rnd : ℝ → ℝ)
   have hp : |p - q * h| ≤ 1 / 2 ^ 48 := binary64_small_error _ _
     (hqh.trans (by norm_num)) (hr _ (hqh.trans (by norm_num)))
   have hpabs : |p| ≤ 3 / 100 := by
-    have hb := abs_add (p - q * h) (q * h)
+    have hb := abs_add_le (p - q * h) (q * h)
     rw [sub_add_cancel] at hb
     linarith
-  have htp : |t + p| ≤ 303 / 100 := (abs_add _ _).trans (by linarith)
+  have htp : |t + p| ≤ 303 / 100 := (abs_add_le _ _).trans (by linarith)
   have ho : |rnd (t + p) - (t + p)| ≤ 1 / 2 ^ 48 := binary64_small_error _ _
     (htp.trans (by norm_num)) (hr _ (htp.trans (by norm_num)))
   have hqe : |(q - t * z) * h| ≤ (1 / 2 ^ 48) * 2 := by
@@ -135,9 +135,9 @@ theorem binary64_exp2_core_rounding_error (rnd : ℝ → ℝ)
     dsimp [binary64Exp2Core, exp2Polynomial, p, q, h, exactH]
     ring
   rw [hid]
-  have h1 := abs_add (rnd (t + p) - (t + p)) (p - q * h)
-  have h2 := abs_add ((rnd (t + p) - (t + p)) + (p - q * h)) ((q - t * z) * h)
-  have h3 := abs_add ((rnd (t + p) - (t + p)) + (p - q * h) + (q - t * z) * h)
+  have h1 := abs_add_le (rnd (t + p) - (t + p)) (p - q * h)
+  have h2 := abs_add_le ((rnd (t + p) - (t + p)) + (p - q * h)) ((q - t * z) * h)
+  have h3 := abs_add_le ((rnd (t + p) - (t + p)) + (p - q * h) + (q - t * z) * h)
     ((t * z) * (h - exactH))
   linarith
 

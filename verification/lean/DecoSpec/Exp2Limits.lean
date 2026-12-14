@@ -30,6 +30,8 @@ theorem exp2_underflow_accuracy (x : ℝ) (hx : x ≤ -1075) :
   apply Real.exp_le_exp.mpr
   exact mul_le_mul_of_nonneg_right hx (Real.log_nonneg (by norm_num))
 
+-- The underflow cutoff 2^-1075 is past the default limit on evaluated powers.
+set_option exponentiation.threshold 1100 in
 /-- The standard mixed division bound makes the entire underflow tail small,
 even for enormous durations. This avoids multiplying a huge absolute division
 error by a global Lipschitz constant. -/
@@ -48,6 +50,8 @@ theorem haldane_underflow_decay_error (q argument : ℝ)
     simpa using exp_neg_nat_mul_log_two 1074
   rwa [he] at h
 
+-- The underflow cutoff 2^-1075 is past the default limit on evaluated powers.
+set_option exponentiation.threshold 1100 in
 /-- Haldane accuracy on the underflow branch, with a uniform decay budget.
 The libm output is fixed to zero, as checked by its Kani branch harness. -/
 theorem binary64_haldane_underflow_error (rnd : ℝ → ℝ)
