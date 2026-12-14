@@ -23,3 +23,4 @@ import DecoSpec.EndToEnd
 import DecoSpec.ReferenceRounding
 import DecoSpec.DiveRounding
 import DecoSpec.SchreinerRounding
+import DecoSpec.DiveModel
