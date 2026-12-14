@@ -41,7 +41,7 @@ theorem binary64_haldane_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31)
     (hexp : Exp2Output rnd argument computed) (hd1 : computed ≤ 1) :
     |binary64Interpolation rnd initial inspired computed -
       haldane initial inspired (decayRate halfTime) t| ≤
-      16 * ((1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) / 2) + Real.log 2 *
+      16 * ((1 / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ) / 2) + Real.log 2 *
         (|(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2)) + 1 / 10 ^ 13 := by
   have hl0 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
   have hl1 : Real.log 2 ≤ 7 / 10 := by linarith [log_two_certified_bounds.2]
@@ -51,13 +51,13 @@ theorem binary64_haldane_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31)
   rcases hexp with ⟨hx, rfl⟩ | ⟨hx, rfl⟩ | ⟨hx, s, uf, z0, z, k, hs, huf, hz0, hsk, hz, hres⟩
   · have h := binary64_haldane_tiny_error rnd hr initial inspired t halfTime argument
       hi0 hi1 hp0 hp1 ht0 ht1 hh hdiv hx
-    have htiny : Real.log 2 / 2 ^ 54 ≤ 1 / 10 ^ 12 := by
+    have htiny : Real.log 2 / 2 ^ 54 ≤ 1 / 2 ^ 47 := by
       rw [div_le_div_iff₀ (by norm_num) (by norm_num)]
       nlinarith
     linarith
   · have h := binary64_haldane_underflow_error rnd hr initial inspired t halfTime argument
       hi0 hi1 hp0 hp1 ht0 ht1 hh hdiv hx
-    have hunder : (1 : ℝ) / 2 ^ 1074 ≤ 1 / 10 ^ 12 := by norm_num
+    have hunder : (1 : ℝ) / 2 ^ 1074 ≤ 1 / 2 ^ 47 := by norm_num
     linarith
   · have hx1 : argument ≤ 0 := binary64_nearest_nonpositive _ _
       (haldane_argument_nonpos t halfTime ht0 (by linarith)) hdiv

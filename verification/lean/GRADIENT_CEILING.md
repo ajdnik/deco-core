@@ -204,7 +204,7 @@ the rounded total, the rounded helium weight, and `math::lerp`.
 
 ## From a tissue update to the reported ceiling
 
-`DecoSpec/EndToEnd.lean` (6 theorems) chains the rounded Haldane update, the
+`DecoSpec/EndToEnd.lean` (10 theorems) chains the rounded Haldane update, the
 rounded total and blend, and the rounded bisection, against the real model on
 the real tensions with the real blend:
 
@@ -212,12 +212,16 @@ the real tensions with the real blend:
   ceiling the model computes, and at every deeper pressure up to 16 bar, the
   real allowance falls short of the real tension by at most `2^-30 + 4900 δ`
   bar (`fpCeiling_safe_of_close`).
-- One rounded Haldane update of up to 10,000 minutes is within `10^-10` bar of
-  the real one (`binary64_haldane_update_close`).
-- So after one update at constant depth, the real model is short of its
-  allowance by at most `5 · 10^-7` bar at and below the reported ceiling
-  (`fpCeiling_after_update`): rounding never lets the model report a ceiling
-  more than half a microbar of supersaturation too shallow.
+- One rounded Haldane update at constant depth, of any finite length, is
+  within `1/(4·10^12)` bar of the real one (`binary64_haldane_update_close`).
+  Most of that is the interpolation's own arithmetic; libm's exp2 contributes
+  `2^-47` relative, and the rounded exponent `-t/h` moves the decay by at most
+  `4 · 2^-53` however long the segment, because a long segment's large
+  exponent error is matched by a correspondingly small decay
+  (`division_decay_sharp`).
+- So after one update, the real model is short of its allowance by at most
+  `3 · 10^-9` bar at and below the reported ceiling
+  (`fpCeiling_after_update`).
 
 Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
@@ -230,7 +234,7 @@ is at most one (`exp2_nonpositive_polynomial_range`).
 ## A whole dive
 
 `DecoSpec/ReferenceRounding.lean` (3 theorems) and `DecoSpec/DiveRounding.lean`
-(9) remove the remaining inputs taken as given and extend the bound from one
+(10) remove the remaining inputs taken as given and extend the bound from one
 update to a dive of many:
 
 - The GF reference refresh rounds its closed-form GF Low ceilings
@@ -246,26 +250,25 @@ update to a dive of many:
   value of 0.0627 (`fpInspired_error`).
 - A Haldane update is a weighted average of the starting tension and the
   inspired pressure, so it never amplifies a difference in either
-  (`haldane_close`). Each rounded update adds at most `10^-10` bar, so after `N`
-  segments the computed tension is within `2^-41 + N · 10^-10` of the real one
-  (`tension_error_accumulates`).
-- So for a dive of `N ≤ 9000` constant-depth segments, at the ceiling the model
-  reports and at every deeper pressure up to 16 bar, the real model on the real
-  tensions is short of its allowance by at most
-  `2^-30 + 4900 (2^-41 + N · 10^-10)` bar (`fpDive_ceiling`), with the reference
-  the model refreshes in f64. For a thousand segments that is under half a
-  millibar (`dive_error_budget`).
+  (`haldane_close`). Each rounded update adds at most `1/(4·10^12)` bar, so
+  after `N` segments the computed tension is within `2^-41 + N/(4·10^12)` of
+  the real one (`tension_error_accumulates`).
+- So for a dive of `N ≤ 3·10^6` constant-depth segments of any length, at the
+  ceiling the model reports and at every deeper pressure up to 16 bar, the real
+  model on the real tensions is short of its allowance by at most
+  `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar (`fpDive_ceiling`), with the
+  reference the model refreshes in f64. That is two microbar for a planned dive
+  of a thousand segments (`dive_error_budget`) and fifty microbar for ten hours
+  sampled every second (`dive_error_budget_per_second`).
 
 The error grows with the number of segments, not their length: each rounded
-update adds its own small error. A dive computer sampling every second makes
-many more updates than a planned profile, and the bound grows accordingly;
-it reaches about 4.4 millibar at the 9000-segment limit of the theorem. The
-`4900` is a worst-case product of the blend's and the allowance's sensitivity
-to tensions; it is not tight. Taken from Kani, as before: computed tensions
-stay in `[0, 7.5]` and each computed decay is at most one.
+update adds its own small error. The `4900` is a worst-case product of the
+blend's and the allowance's sensitivity to tensions; it is not tight. Taken from
+Kani, as before: computed tensions stay in `[0, 7.5]` and each computed decay is
+at most one.
 
 ## Remaining work
 
 Updates other than constant depth (Schreiner ramps, rebreather loops) under
-rounding, and a tighter per-update or sensitivity constant for dives sampled
-every second. Oxygen accumulation (`powf`) remains a separate obligation.
+rounding, and a tighter sensitivity constant than the worst-case `4900`. Oxygen
+accumulation (`powf`) remains a separate obligation.

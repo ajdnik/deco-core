@@ -11,7 +11,7 @@ is tested, not proved.
 | --- | --- | --- |
 | `-2^-54 < x <= 0` | `exp2_nonpositive_tiny_range` proves the returned value is exactly 1 | `exp2_tiny_accuracy`: absolute error at most `log(2) / 2^54` |
 | Finite `x <= -1075` | `exp2_nonpositive_underflow_range` proves the returned value is exactly 0 | `exp2_underflow_accuracy`: absolute error at most `2^-1075` |
-| `-1075 < x <= -2^-54` | `exp2_nonpositive_polynomial_range` proves range and covers a subnormal result | `binary64_exp2_central_accuracy`: error at most `2^x / 10^12 + 2^-1075` |
+| `-1075 < x <= -2^-54` | `exp2_nonpositive_polynomial_range` proves range and covers a subnormal result | `binary64_exp2_central_accuracy`: error at most `2^x / 2^47 + 2^-1075` |
 
 The tiny-region mathematical theorem includes the left endpoint, but the
 implementation harness excludes it because libm dispatches that input to the
@@ -140,24 +140,26 @@ four-step composition with the exact coefficients, and the full rounding budget:
 h = rounded Horner evaluation of p1 + z*(p2 + z*(p3 + z*(p4 + z*p5)))
 q = rnd(table * z)
 r = rnd(table + rnd(q * h))
-|r - table * P(z)| <= 10^-13
+|r - table * P(z)| <= 2^-51
 ```
 
 The hypotheses are `|table| <= 3`, `|z| <= 1/500`, and finite nearest rounding
-for exact operation results of magnitude at most 31. The proof establishes that
-all intermediates stay in that range and uses the binary64 contract including
-subnormals. It does not assume relative-only error bounds near zero.
+for exact operation results of magnitude at most 31. The proof bounds each
+intermediate's magnitude and charges it the rounding error of its own binade
+(`binary64_pow2_error`: at most `2^(k-54)` for a value of magnitude at most
+`2^k`), including subnormals. It does not assume relative-only error bounds
+near zero.
 
 Two further composition theorems derive the required bound on every concrete
 table value and combine the arithmetic and approximation budgets:
 
 ```text
-|roundedCore(table_i, z) - exp((c_i + z) * log(2))| <= 2 * 10^-13
+|roundedCore(table_i, z) - exp((c_i + z) * log(2))| <= 2^-50
 ```
 
 This applies to all 256 entries and all real reduced inputs `|z| <= 1/500`, under
-the nearest-rounding contract. The budget is deliberately conservative; it does
-not establish correct rounding or the source's peak-ULP claim.
+the nearest-rounding contract. The budget is a few units in the last place; it
+does not establish correct rounding or the source's peak-ULP claim.
 
 ## Model correspondence test
 
@@ -203,7 +205,7 @@ result = rnd(r * 2^scale)  (scalbn)
   relative/absolute rounding of the scaled result (including subnormal results),
 
 ```text
-|result - 2^x| <= 2^x / 10^12 + 2^-1075
+|result - 2^x| <= 2^x / 2^47 + 2^-1075
 ```
 
 `binary64_haldane_central_error` composes this with the binary64 Haldane
@@ -213,7 +215,7 @@ from the Kani harness `exp2_nonpositive_polynomial_range`:
 
 ```text
 |modeled rounded Haldane output - real Haldane output|
-    <= 16 * (10^-12 + 2^-1075 + log(2) * (|t/halfTime| / 2^53 + 2^-1075)) + 10^-13 bar
+    <= 16 * (2^-47 + 2^-1075 + log(2) * (|t/halfTime| / 2^53 + 2^-1075)) + 10^-13 bar
 ```
 
 ## One bound for every argument
@@ -227,7 +229,7 @@ two:
 
 ```text
 |modeled rounded Haldane output - real Haldane output|
-    <= 16 * (10^-12 + 2^-1075 + log(2) * (|t/halfTime| / 2^53 + 2^-1075)) + 10^-13 bar
+    <= 16 * (2^-47 + 2^-1075 + log(2) * (|t/halfTime| / 2^53 + 2^-1075)) + 10^-13 bar
 ```
 
 The central output's lower bound of zero is now proved rather than taken from

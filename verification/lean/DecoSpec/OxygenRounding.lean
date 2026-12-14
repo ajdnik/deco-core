@@ -15,20 +15,20 @@ namespace DecoSpec
 -- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
 set_option exponentiation.threshold 1100 in
 set_option maxRecDepth 20000 in
-/-- libm's exp2 is within `10^-12 + 2^-1074` of the real `2^x` for every
+/-- libm's exp2 is within `2^-47 + 2^-1074` of the real `2^x` for every
 finite, nonpositive binary64 argument, whichever of its regions `x` is in. -/
 theorem exp2Output_accuracy (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31) (x d : ℝ)
     (hxv : Binary64Value x) (hx : x ≤ 0) (hexp : Exp2Output rnd x d) :
-    |d - Real.exp (x * Real.log 2)| ≤ 1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) := by
+    |d - Real.exp (x * Real.log 2)| ≤ 1 / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ) := by
   have hq : 0 < (2 : ℝ) ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
   have hl1 : Real.log 2 ≤ 7 / 10 := by linarith [log_two_certified_bounds.2]
   rcases hexp with ⟨hx0, rfl⟩ | ⟨hx0, rfl⟩ | ⟨hx0, s, uf, z0, z, k, hs, huf, hz0, hsk, hz, hres⟩
   · have h := exp2_tiny_accuracy x hx0 hx
-    have : Real.log 2 / 2 ^ 54 ≤ 1 / 10 ^ 12 := by
+    have : Real.log 2 / 2 ^ 54 ≤ 1 / 2 ^ 47 := by
       rw [div_le_div_iff₀ (by norm_num) (by norm_num)]; nlinarith
     linarith
   · have h := exp2_underflow_accuracy x hx0
-    have : (1 : ℝ) / 2 ^ 1075 ≤ 1 / 10 ^ 12 := by norm_num
+    have : (1 : ℝ) / 2 ^ 1075 ≤ 1 / 2 ^ 47 := by norm_num
     linarith
   · obtain ⟨k', hsk', hacc⟩ := binary64_exp2_central_accuracy rnd hr x s uf z0 hxv hx0 hx hs huf hz0
     have hkk : k = k' := by
@@ -38,7 +38,7 @@ theorem exp2Output_accuracy (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31) (x
     have h := hacc z d hz hres
     have hE : Real.exp (x * Real.log 2) ≤ 1 :=
       Real.exp_le_one_iff.mpr (mul_nonpos_of_nonpos_of_nonneg hx (Real.log_nonneg (by norm_num)))
-    have : Real.exp (x * Real.log 2) / 10 ^ 12 ≤ 1 / 10 ^ 12 :=
+    have : Real.exp (x * Real.log 2) / 2 ^ 47 ≤ 1 / 2 ^ 47 :=
       div_le_div_of_nonneg_right hE (by norm_num)
     linarith
 
@@ -59,7 +59,7 @@ theorem fpCnsRecovery_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 6
     (ht0 : 0 ≤ t) (ht1 : t ≤ binary64Max)
     (hdiv : Binary64Nearest (-t / 90) argument) (hexp : Exp2Output rnd argument decay) :
     |fpCnsRecovery rnd current t decay - cnsRecovery current t| ≤
-      1 / 2 ^ 47 + 16 * (1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ)) +
+      1 / 2 ^ 47 + 16 * (1 / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ)) +
         16 * (Real.log 2 * (|(-t / 90)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2)) := by
   have hq : 0 < (2 : ℝ) ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
   have hl0 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
@@ -97,11 +97,11 @@ theorem fpCnsRecovery_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 6
   have hd : |decay| ≤ 2 := by
     have := abs_sub_abs_le_abs_sub decay E
     have hEn : |E| ≤ 1 := by rw [abs_of_pos (Real.exp_pos _)]; exact hE1
-    have : (1 : ℝ) / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 := by
+    have : (1 : ℝ) / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 := by
       have : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 / 2 := by
         rw [show (1 : ℝ) / 2 = 2 ^ (-1 : ℤ) by norm_num]
         exact zpow_le_zpow_right₀ (by norm_num) (by norm_num)
-      linarith [show (1 : ℝ) / 10 ^ 12 ≤ 1 / 2 by norm_num]
+      linarith [show (1 : ℝ) / 2 ^ 47 ≤ 1 / 2 by norm_num]
     linarith
   have hprod : |current * decay| ≤ 64 := by
     rw [abs_mul, abs_of_nonneg hc0]; nlinarith [abs_nonneg decay]
@@ -110,7 +110,7 @@ theorem fpCnsRecovery_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 6
       (rnd (current * decay) - current * decay) + current * (decay - E) + current * (E - Eq) := by
     ring
   rw [hid]
-  have h3 : |current * (decay - E)| ≤ 16 * (1 / 10 ^ 12 + (2 : ℝ) ^ (-1074 : ℤ)) := by
+  have h3 : |current * (decay - E)| ≤ 16 * (1 / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ)) := by
     rw [abs_mul, abs_of_nonneg hc0]; exact mul_le_mul hc1 hacc (abs_nonneg _) (by norm_num)
   have h4 : |current * (E - Eq)| ≤
       16 * (Real.log 2 * (|(-t / 90)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2)) := by

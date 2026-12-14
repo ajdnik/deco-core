@@ -44,19 +44,20 @@ rounding model of them; it does not read the Rust code.
 
 ### The model under binary64 rounding (Lean, rounding model)
 
-- **libm's exp2** is within about `10^-12` (relative) of `2^x` on every finite
-  nonpositive argument, from libm's exact table and coefficients.
+- **libm's exp2** is within `2^-47` (relative, a few units in the last place)
+  of `2^x` on every finite nonpositive argument, from libm's exact table and
+  coefficients.
   ([EXP2.md](lean/EXP2.md))
-- **One tissue update** at constant depth, of up to 10,000 minutes, is within
-  `10^-10` bar of the real Haldane result.
+- **One tissue update** at constant depth, of any length, is within
+  `1/(4·10^12)` bar of the real Haldane result.
   ([BINARY64.md](lean/BINARY64.md), [GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#from-a-tissue-update-to-the-reported-ceiling))
-- **The reported ceiling after a dive.** From depth and gas, through `N ≤ 9000`
-  rounded constant-depth updates, the rounded GF reference refresh, the rounded
+- **The reported ceiling after a dive.** From depth and gas, through
+  `N ≤ 3·10^6` rounded constant-depth updates, the rounded GF reference refresh, the rounded
   coefficient blend and the rounded ceiling search: at the ceiling the model
   reports, and at every deeper pressure up to 16 bar, the real model on the
   real tensions is short of its allowance by at most
-  `2^-30 + 4900 (2^-41 + N · 10^-10)` bar. Under half a millibar for a thousand
-  segments. ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
+  `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two microbar for a planned dive of
+  a thousand segments, fifty for ten hours sampled every second. ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
 - **CNS recovery** under rounding. ([OXYGEN.md](lean/OXYGEN.md))
 
 ### The Rust code (Kani)
@@ -109,10 +110,8 @@ Each theorem states its own.
   cover constant-depth updates only. Schreiner ramps have real-number proofs
   and Kani range proofs for representative ramps; a general error bound,
   including short transits and cancellation, is open.
-- **A tighter whole-dive bound.** The per-update `10^-10` comes almost entirely
-  from a loose exp2 certificate, and the `4900` from worst-case sensitivity
-  constants. A dive computer sampling every second exceeds the theorem's 9000
-  segments.
+- **A tighter whole-dive bound.** The `4900` is a worst-case product of
+  sensitivity constants and is not tight.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
 - **Whole-model state.** That actual numerical updates keep every compartment
   valid, and that the real validator accepts every valid snapshot.

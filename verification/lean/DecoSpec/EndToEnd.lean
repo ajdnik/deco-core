@@ -13,9 +13,9 @@ with the real blend:
   real ones, then at the computed ceiling, and at every deeper pressure up to
   16 bar, the real allowance falls short of the real tension by at most
   `2^-30 + 4900 δ`.
-* `fpCeiling_after_update`: for one update at constant depth of up to 10,000
-  minutes, the Haldane rounding bound gives `δ = 10^-10`, so the real model
-  is short by at most `5 · 10^-7` bar at and below the reported ceiling.
+* `fpCeiling_after_update`: for one update at constant depth of any length,
+  the Haldane rounding bound gives `δ = 1/(4·10^12)`, so the real model is
+  short by at most `3 · 10^-9` bar at and below the reported ceiling.
 
 Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
@@ -203,50 +203,152 @@ theorem binary64Interpolation_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rn
     refine (hr _ (hdom _ ?_)).1
     exact (abs_add_le _ _).trans (by linarith)
 
+/-- `e^y - e^x ≤ e^y (y - x)`, from `e^(x - y) ≥ 1 + (x - y)`. -/
+theorem exp_sub_le_exp_mul (x y : ℝ) :
+    Real.exp y - Real.exp x ≤ Real.exp y * (y - x) := by
+  have h := Real.add_one_le_exp (x - y)
+  have hx : Real.exp x = Real.exp y * Real.exp (x - y) := by rw [← Real.exp_add]; ring_nf
+  rw [hx]
+  nlinarith [Real.exp_pos y]
+
+/-- `y e^-y ≤ 1` for every real `y`. -/
+theorem mul_exp_neg_le_one (y : ℝ) : y * Real.exp (-y) ≤ 1 := by
+  have h := Real.add_one_le_exp y
+  have hp := Real.exp_pos y
+  rw [Real.exp_neg, ← div_eq_mul_inv, div_le_one hp]
+  linarith
+
 -- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
 set_option exponentiation.threshold 1100 in
 set_option maxRecDepth 20000 in
-/-- One rounded Haldane update of up to 10,000 minutes is within `10^-10` bar
-of the real one. -/
+/-- The rounded exponent `-t/h` moves `2^(-t/h)` by at most `4 · 2^-53 + 2^-1074`,
+however long the segment: a long one has a large rounding error in its
+exponent, but `2^(-t/h)` is then correspondingly small. -/
+theorem division_decay_sharp (q a : ℝ) (hq : q ≤ 0)
+    (hdiv : |a - q| ≤ |q| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2) :
+    |Real.exp (a * Real.log 2) - Real.exp (q * Real.log 2)| ≤
+      4 / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) := by
+  have hL0 : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  have hL1 : Real.log 2 ≤ 7 / 10 := by linarith [log_two_certified_bounds.2]
+  have hε0 : (0 : ℝ) < 2 ^ (-1074 : ℤ) := zpow_pos (by norm_num) _
+  have hε1 : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 := zpow_le_one_of_nonpos₀ (by norm_num) (by norm_num)
+  set ε := (2 : ℝ) ^ (-1074 : ℤ)
+  set u := |a - q|
+  rw [abs_of_nonpos hq] at hdiv
+  -- Both exponents are at most `m = q (1 - 2^-53) + ε/2`.
+  set m := q * (1 - 1 / 2 ^ 53) + ε / 2
+  have hqm : q ≤ m := by simp only [m]; nlinarith
+  have ham : a ≤ m := by
+    have : a - q ≤ u := le_abs_self _
+    simp only [m]; linarith
+  -- The mean value step: the difference is at most `e^(mL) · L · u`.
+  have hmv : |Real.exp (a * Real.log 2) - Real.exp (q * Real.log 2)| ≤
+      Real.exp (m * Real.log 2) * (Real.log 2 * u) := by
+    have hEm : ∀ s, s ≤ m → Real.exp (s * Real.log 2) ≤ Real.exp (m * Real.log 2) := fun s hs =>
+      Real.exp_le_exp.mpr (mul_le_mul_of_nonneg_right hs hL0.le)
+    rcases le_total a q with h | h
+    · rw [abs_sub_comm, abs_of_nonneg (sub_nonneg.mpr (Real.exp_le_exp.mpr
+        (mul_le_mul_of_nonneg_right h hL0.le)))]
+      have := exp_sub_le_exp_mul (a * Real.log 2) (q * Real.log 2)
+      have hu : (q * Real.log 2 - a * Real.log 2) = Real.log 2 * u := by
+        simp only [u]; rw [abs_of_nonpos (by linarith)]; ring
+      rw [hu] at this
+      exact this.trans (mul_le_mul_of_nonneg_right (hEm q hqm) (by positivity))
+    · rw [abs_of_nonneg (sub_nonneg.mpr (Real.exp_le_exp.mpr
+        (mul_le_mul_of_nonneg_right h hL0.le)))]
+      have := exp_sub_le_exp_mul (q * Real.log 2) (a * Real.log 2)
+      have hu : (a * Real.log 2 - q * Real.log 2) = Real.log 2 * u := by
+        simp only [u]; rw [abs_of_nonneg (by linarith)]; ring
+      rw [hu] at this
+      exact this.trans (mul_le_mul_of_nonneg_right (hEm a ham) (by positivity))
+  -- `e^(mL) ≤ 2 e^(-y)` with `y = -q (1 - 2^-53) L ≥ 0`.
+  set y := -(q * (1 - 1 / 2 ^ 53)) * Real.log 2
+  have hy0 : 0 ≤ y := by
+    simp only [y]
+    exact mul_nonneg (by nlinarith) hL0.le
+  have hexp : Real.exp (m * Real.log 2) ≤ 2 * Real.exp (-y) := by
+    have : m * Real.log 2 = -y + ε / 2 * Real.log 2 := by simp only [m, y]; ring
+    rw [this, Real.exp_add]
+    have h2 : Real.exp (ε / 2 * Real.log 2) ≤ 2 := by
+      calc Real.exp (ε / 2 * Real.log 2) ≤ Real.exp (Real.log 2) :=
+            Real.exp_le_exp.mpr (by nlinarith)
+        _ = 2 := Real.exp_log (by norm_num)
+    nlinarith [Real.exp_pos (-y)]
+  -- `|q| L = y / (1 - 2^-53)`, and `y e^-y ≤ 1`.
+  have hyq : -q * Real.log 2 * (1 - 1 / 2 ^ 53) = y := by simp only [y]; ring
+  have hye := mul_exp_neg_le_one y
+  have hc : (1 : ℝ) / 2 ≤ 1 - 1 / 2 ^ 53 := by norm_num
+  have hqL : -q * Real.log 2 ≤ 2 * y := by
+    have : -q * Real.log 2 * (1 / 2) ≤ -q * Real.log 2 * (1 - 1 / 2 ^ 53) :=
+      mul_le_mul_of_nonneg_left hc (mul_nonneg (by linarith) hL0.le)
+    linarith
+  have hu : Real.log 2 * u ≤ -q * Real.log 2 / 2 ^ 53 + Real.log 2 * (ε / 2) := by
+    have := mul_le_mul_of_nonneg_left hdiv hL0.le
+    calc Real.log 2 * u ≤ Real.log 2 * (-q / 2 ^ 53 + ε / 2) := this
+      _ = _ := by ring
+  have hey := Real.exp_pos (-y)
+  have hey1 : Real.exp (-y) ≤ 1 := Real.exp_le_one_iff.mpr (by linarith)
+  calc |Real.exp (a * Real.log 2) - Real.exp (q * Real.log 2)|
+      ≤ Real.exp (m * Real.log 2) * (Real.log 2 * u) := hmv
+    _ ≤ 2 * Real.exp (-y) * (-q * Real.log 2 / 2 ^ 53 + Real.log 2 * (ε / 2)) :=
+        mul_le_mul hexp hu (by positivity) (by positivity)
+    _ ≤ 2 * Real.exp (-y) * (2 * y / 2 ^ 53 + 7 / 10 * (ε / 2)) := by
+        apply mul_le_mul_of_nonneg_left _ (by positivity)
+        have := div_le_div_of_nonneg_right hqL (by norm_num : (0 : ℝ) ≤ 2 ^ 53)
+        have := mul_le_mul_of_nonneg_right hL1 (by positivity : (0 : ℝ) ≤ ε / 2)
+        linarith
+    _ = 4 * (y * Real.exp (-y)) / 2 ^ 53 + Real.exp (-y) * (7 / 10 * ε) := by ring
+    _ ≤ 4 * 1 / 2 ^ 53 + 1 * (7 / 10 * ε) := by
+        gcongr
+    _ ≤ 4 / 2 ^ 53 + ε := by linarith
+
+/-- libm's exp2 never returns a negative value for a finite, nonpositive argument. -/
+theorem exp2Output_nonneg (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31) (x d : ℝ)
+    (hxv : Binary64Value x) (hx : x ≤ 0) (hexp : Exp2Output rnd x d) : 0 ≤ d := by
+  rcases hexp with ⟨-, rfl⟩ | ⟨-, rfl⟩ | ⟨hx0, s, uf, z0, z, k, hs, huf, hz0, hsk, hz, hres⟩
+  · norm_num
+  · norm_num
+  · exact binary64_exp2_central_nonneg rnd hr x s uf z0 z d k hxv hx0 hx hs huf hz0 hsk hz hres
+
+-- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
+set_option exponentiation.threshold 1100 in
+set_option maxRecDepth 20000 in
+/-- One rounded Haldane update at constant depth, of any finite length, is
+within `1/(4·10^12)` bar of the real one. -/
 theorem binary64_haldane_update_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (initial inspired t halfTime argument decay : ℝ)
     (hi0 : 0 ≤ initial) (hi1 : initial ≤ 15 / 2) (hp0 : 0 ≤ inspired) (hp1 : inspired ≤ 15 / 2)
-    (ht0 : 0 ≤ t) (ht1 : t ≤ 10 ^ 4) (hh : 1 ≤ halfTime)
+    (ht0 : 0 ≤ t) (ht1 : t ≤ binary64Max) (hh : 1 ≤ halfTime)
     (hdiv : Binary64Nearest (-t / halfTime) argument) (hexp : Exp2Output rnd argument decay)
     (hd1 : decay ≤ 1) :
     |binary64Interpolation rnd initial inspired decay -
-      haldane initial inspired (decayRate halfTime) t| ≤ 1 / 10 ^ 10 := by
+      haldane initial inspired (decayRate halfTime) t| ≤ 1 / (4 * 10 ^ 12) := by
   have hr31 : RoundsNearestOn rnd 31 := fun x hx => hr x (hx.trans (by norm_num))
-  have htmax : t ≤ binary64Max := by
-    unfold binary64Max
-    have : (1 : ℝ) ≤ 2 ^ (971 : ℤ) := one_le_zpow₀ (by norm_num) (by norm_num)
-    nlinarith
-  have h := binary64_haldane_error rnd hr31 initial inspired t halfTime argument decay
-    hi0 (by linarith) hp0 (by linarith) ht0 htmax hh hdiv hexp hd1
-  have hq : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 / 10 ^ 12 := by
-    calc (2 : ℝ) ^ (-1074 : ℤ) ≤ 2 ^ (-40 : ℤ) := zpow_le_zpow_right₀ (by norm_num) (by norm_num)
-      _ ≤ 1 / 10 ^ 12 := by norm_num
-  have hq0 : (0 : ℝ) ≤ 2 ^ (-1074 : ℤ) := (zpow_pos (by norm_num) _).le
-  have ht' : |(-t / halfTime)| ≤ 10 ^ 4 := by
-    rw [abs_div, abs_neg, abs_of_nonneg ht0, abs_of_pos (by linarith)]
-    exact (div_le_self ht0 hh).trans ht1
-  have hl0 : 0 ≤ Real.log 2 := Real.log_nonneg (by norm_num)
-  have hl1 : Real.log 2 ≤ 7 / 10 := by linarith [log_two_certified_bounds.2]
-  have hinner : |(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2 ≤
-      10 ^ 4 / 2 ^ 53 + 1 / 10 ^ 12 := by
-    have := div_le_div_of_nonneg_right ht' (by norm_num : (0 : ℝ) ≤ 2 ^ 53)
+  have hq0 := haldane_argument_nonpos t halfTime ht0 (by linarith)
+  have hx : argument ≤ 0 := binary64_nearest_nonpositive _ _ hq0 hdiv
+  have hacc := exp2Output_accuracy rnd hr31 argument decay hdiv.1 hx hexp
+  have hdivb := binary64_haldane_division_error t halfTime argument ht0 ht1 hh hdiv
+  have hsharp := division_decay_sharp (-t / halfTime) argument hq0 hdivb
+  have hdecay : |decay - Real.exp (-(decayRate halfTime) * t)| ≤
+      (1 / 2 ^ 47 + (2 : ℝ) ^ (-1074 : ℤ)) + (4 / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ)) := by
+    rw [decayRate_exponent]
+    have := abs_sub_le decay (Real.exp (argument * Real.log 2))
+      (Real.exp ((-t / halfTime) * Real.log 2))
     linarith
-  have hlog : Real.log 2 * (|(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2) ≤
-      7 / 10 * (10 ^ 4 / 2 ^ 53 + 1 / 10 ^ 12) :=
-    mul_le_mul hl1 hinner (by positivity) (by norm_num)
-  have : 16 * ((1 / 10 ^ 12 + 1 / 10 ^ 12 / 2) + 7 / 10 * (10 ^ 4 / 2 ^ 53 + 1 / 10 ^ 12)) +
-      1 / 10 ^ 13 ≤ (1 : ℝ) / 10 ^ 10 := by norm_num
+  have hd0 := exp2Output_nonneg rnd hr31 argument decay hdiv.1 hx hexp
+  have h := binary64_haldane_rounding_bound rnd hr31 initial inspired (decayRate halfTime) t decay _
+    hi0 (by linarith) hp0 (by linarith) hd0 hd1 hdecay
+  have hε : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 / 2 ^ 60 := by
+    calc (2 : ℝ) ^ (-1074 : ℤ) ≤ 2 ^ (-60 : ℤ) := zpow_le_zpow_right₀ (by norm_num) (by norm_num)
+      _ = 1 / 2 ^ 60 := by norm_num
+  have : 16 * ((1 / 2 ^ 47 + 1 / 2 ^ 60) + (4 / 2 ^ 53 + 1 / 2 ^ 60)) + 1 / 10 ^ 13 ≤
+      (1 : ℝ) / (4 * 10 ^ 12) := by norm_num
   linarith
 
 /-- One update at constant depth, then the ceiling, all under binary64 rounding:
 at the ceiling the model reports, and at every deeper pressure up to 16 bar,
 the real model on the real tensions is short of its allowance by at most
-`5 · 10^-7` bar. -/
+`3 · 10^-9` bar. -/
 theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (low high first surface aN aHe bN bHe : ℝ)
     (nI nA hI hA t hN hHe argN argHe dN dHe : ℝ)
@@ -257,7 +359,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
     (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16) (hf0 : 0 ≤ first) (hf1 : first ≤ 16)
     (hnI : 0 ≤ nI ∧ nI ≤ 15 / 2) (hnA : 0 ≤ nA ∧ nA ≤ 15 / 2)
     (hhI : 0 ≤ hI ∧ hI ≤ 15 / 2) (hhA : 0 ≤ hA ∧ hA ≤ 15 / 2)
-    (ht0 : 0 ≤ t) (ht1 : t ≤ 10 ^ 4) (hhN : 1 ≤ hN) (hhHe : 1 ≤ hHe)
+    (ht0 : 0 ≤ t) (ht1 : t ≤ binary64Max) (hhN : 1 ≤ hN) (hhHe : 1 ≤ hHe)
     (hdivN : Binary64Nearest (-t / hN) argN) (hexpN : Exp2Output rnd argN dN) (hdN : dN ≤ 1)
     (hdivHe : Binary64Nearest (-t / hHe) argHe) (hexpHe : Exp2Output rnd argHe dHe) (hdHe : dHe ≤ 1)
     (hnC0 : 0 ≤ binary64Interpolation rnd nI nA dN)
@@ -276,7 +378,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
       (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR + hR - 5 / 10 ^ 7 ≤
+      nR + hR - 3 / 10 ^ 9 ≤
         slidingAllowed low high first surface (blendedCoefficient nR hR aN aHe)
           (blendedCoefficient nR hR bN bHe) p := by
   intro nC hC nR hR c p hcp hp16
@@ -292,7 +394,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
   have hhR0 : 0 ≤ hR := le_trans (le_min hhI.1 hhA.1) hhR.1
   have hnR1 : nR ≤ 15 / 2 := le_trans hnR.2 (max_le hnI.2 hnA.2)
   have hhR1 : hR ≤ 15 / 2 := le_trans hhR.2 (max_le hhI.2 hhA.2)
-  -- A computed decay is within `10^-12 + 2^-1074` of a real one in `(0, 1]`.
+  -- A computed decay is within `2^-47 + 2^-1074` of a real one in `(0, 1]`.
   have hdec : ∀ (h arg d : ℝ), 1 ≤ h → Binary64Nearest (-t / h) arg → Exp2Output rnd arg d →
       |d| ≤ 101 / 100 ∧ |1 - d| ≤ 101 / 100 := by
     intro h arg d hh1 hdv hex
@@ -304,7 +406,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
     have hq : (2 : ℝ) ^ (-1074 : ℤ) ≤ 1 / 200 := by
       calc (2 : ℝ) ^ (-1074 : ℤ) ≤ 2 ^ (-8 : ℤ) := zpow_le_zpow_right₀ (by norm_num) (by norm_num)
         _ ≤ 1 / 200 := by norm_num
-    have : (1 : ℝ) / 10 ^ 12 ≤ 1 / 200 := by norm_num
+    have : (1 : ℝ) / 2 ^ 47 ≤ 1 / 200 := by norm_num
     constructor <;> rw [abs_le] <;> constructor <;> linarith
   have habs : ∀ x : ℝ, 0 ≤ x → x ≤ 15 / 2 → |x| ≤ 8 := fun x h0 h1 => by
     rw [abs_of_nonneg h0]; linarith
@@ -313,10 +415,10 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
   have hhCv := binary64Interpolation_value rnd hr hI hA dHe (habs _ hhI.1 hhI.2) (habs _ hhA.1 hhA.2)
     (hdec hHe argHe dHe hhHe hdivHe hexpHe).1 (hdec hHe argHe dHe hhHe hdivHe hexpHe).2
   have hgen := fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe nR hR nC hC
-    (1 / 10 ^ 10) hl0 hlh hh1 haN haHe hbN hbHe hf hs hs0 hs1 hf0 hf1 hnR0 hhR0 hτ hnCv hhCv
+    (1 / (4 * 10 ^ 12)) hl0 hlh hh1 haN haHe hbN hbHe hf hs hs0 hs1 hf0 hf1 hnR0 hhR0 hτ hnCv hhCv
     hnC0 (by linarith [(abs_le.mp hcloseN).2]) hhC0 (by linarith [(abs_le.mp hcloseH).2])
     (by norm_num) (by norm_num) hcloseN hcloseH href p hcp hp16
-  have : (1 : ℝ) / 2 ^ 30 + 4900 * (1 / 10 ^ 10) ≤ 5 / 10 ^ 7 := by norm_num
+  have : (1 : ℝ) / 2 ^ 30 + 4900 * (1 / (4 * 10 ^ 12)) ≤ 3 / 10 ^ 9 := by norm_num
   linarith
 
 end DecoSpec

@@ -78,13 +78,14 @@ theorem binary64_exp2_table_core_accuracy (rnd : ℝ → ℝ)
     (i : ℕ) (hi : i < 256) (z : ℝ) (hz : |z| ≤ 1 / 500) :
     |binary64Exp2Core rnd (exp2TableValue i) z -
       Real.exp ((((i : ℝ) - 128) / 256 + exp2TableOffset i + z) * Real.log 2)|
-      ≤ 2 / 10 ^ 13 := by
+      ≤ 1 / 2 ^ 50 := by
   have hrnd := binary64_exp2_core_rounding_error rnd hr (exp2TableValue i) z
     (exp2_table_value_bound i hi) hz
   have happ := exp2_table_kernel_real_accuracy i hi z hz
   have ht := abs_sub_le (binary64Exp2Core rnd (exp2TableValue i) z)
     (exp2TableValue i * exp2Polynomial z)
     (Real.exp ((((i : ℝ) - 128) / 256 + exp2TableOffset i + z) * Real.log 2))
+  have : (1 : ℝ) / 2 ^ 51 + 4 / 10 ^ 18 ≤ 1 / 2 ^ 50 := by norm_num
   linarith
 
 end DecoSpec
