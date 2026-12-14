@@ -51,13 +51,20 @@ rounding model of them; it does not read the Rust code.
 - **One tissue update** at constant depth, of any length, is within
   `1/(4·10^12)` bar of the real Haldane result.
   ([BINARY64.md](lean/BINARY64.md), [GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#from-a-tissue-update-to-the-reported-ceiling))
+- **One transit** across a ramp with `|R| · halftime ≤ W` is within
+  `(W + 16)/2^44` bar of the real Schreiner result: under `1.2·10^-10` bar for
+  ramps up to 3 bar a minute. The bound states its growth for very short,
+  steep transits rather than hiding it. ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#depth-changes))
 - **The reported ceiling after a dive.** From depth and gas, through
   `N ≤ 3·10^6` rounded constant-depth updates, the rounded GF reference refresh, the rounded
   coefficient blend and the rounded ceiling search: at the ceiling the model
   reports, and at every deeper pressure up to 16 bar, the real model on the
   real tensions is short of its allowance by at most
   `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two microbar for a planned dive of
-  a thousand segments, fifty for ten hours sampled every second. ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
+  a thousand segments, fifty for ten hours sampled every second. Dives that
+  also contain transits are covered by the same argument with each transit's
+  own budget: about `6·10^-5` bar for a thousand constant-depth segments and a
+  hundred transits. ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
 - **CNS recovery** under rounding. ([OXYGEN.md](lean/OXYGEN.md))
 
 ### The Rust code (Kani)
@@ -106,10 +113,10 @@ Each theorem states its own.
 
 ## What is open
 
-- **Depth changes and rebreather loops under rounding.** The rounding results
-  cover constant-depth updates only. Schreiner ramps have real-number proofs
-  and Kani range proofs for representative ramps; a general error bound,
-  including short transits and cancellation, is open.
+- **Rebreather loops under rounding.** Loop legs use the Schreiner kernel,
+  which is covered, on an equivalent gas built from the setpoint, whose
+  rounding is not. Kani containment for general Schreiner ramps also still
+  times out; the Lean error bound covers them instead.
 - **A tighter whole-dive bound.** The `4900` is a worst-case product of
   sensitivity constants and is not tight.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
