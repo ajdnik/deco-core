@@ -612,7 +612,7 @@ theorem fpCompartmentCeiling_spec (rnd : ℝ → ℝ) (low high first surface a 
     (hf : Binary64Value first) (hs : Binary64Value surface)
     (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16) (hf0 : 0 ≤ first) (hf1 : first ≤ 16)
     (ht : Binary64Value tension) (ht0 : 0 ≤ tension) (ht1 : tension ≤ 16)
-    (href : surface < first → tension ≤ allowedTension a b low first) :
+    (href : surface < first → tension - 1 / 2 ^ 31 ≤ allowedTension a b low first) :
     let c := fpCompartmentCeiling rnd low high first surface a b tension
     tension - 1 / 2 ^ 31 ≤ slidingAllowed low high first surface a b c ∧
       (∀ p, c ≤ p → tension - 1 / 2 ^ 31 ≤ slidingAllowed low high first surface a b p) ∧
@@ -632,11 +632,7 @@ theorem fpCompartmentCeiling_spec (rnd : ℝ → ℝ) (low high first surface a 
   have hspec := fpBisect_spec rnd (fpAllowed rnd low high first surface a b)
     (slidingAllowed low high first surface a b) tension (1 / 2 ^ 31) 30 hr ht ht0 ht1 herr hf0'
     (fun p q hpq hp => slidingAllowed_upward_closed low high first surface a b _ p q hl0 hlh hh1
-      hbpos hb1 (fun h => by
-        have := href h
-        have : (0 : ℝ) ≤ 1 / 2 ^ 31 := by positivity
-        linarith)
-      hpq hp)
+      hbpos hb1 href hpq hp)
   exact ⟨hspec.1, hspec.2.1, fun hmargin => hspec.2.2 (fun p q hpq hp =>
     slidingAllowed_upward_closed low high first surface a b _ p q hl0 hlh hh1 hbpos hb1 hmargin
       hpq hp)⟩

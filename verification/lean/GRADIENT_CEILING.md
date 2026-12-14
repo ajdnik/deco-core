@@ -7,9 +7,11 @@ covers the sliding-GF ceiling and the bisection that computes it, and
 `DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it.
 `DecoSpec/Reference.lean` (5) covers the GF reference,
 `DecoSpec/CeilingRounding.lean` (19) the ceiling under binary64 rounding,
-`DecoSpec/BlendRounding.lean` (3) the coefficient blend, and
+`DecoSpec/BlendRounding.lean` (3) the coefficient blend,
 `DecoSpec/EndToEnd.lean` (6) the chain from a tissue update to the reported
-ceiling. None of these assigns physiological meaning to a numerical bound.
+ceiling, and `DecoSpec/ReferenceRounding.lean` (3) and
+`DecoSpec/DiveRounding.lean` (9) the reference refresh, inspired pressures and
+a whole dive. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -221,15 +223,49 @@ Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
 coefficients (`a` in `[1/5, 9/5]`, `b` in `[21/50, 49/50]`; the tables span
 `[0.2327, 1.7424]` and `[0.4245, 0.9653]`), and a reference covering the
-computed state. Taken from Kani, as elsewhere: computed tensions are
-nonnegative (the `containment_*` harnesses) and the computed decay is at most
-one (`exp2_nonpositive_polynomial_range`). Inspired pressures are taken as
-given, and the GF reference refresh itself is real-number arithmetic
-(`Reference.lean`), not rounded.
+computed state to within `2^-31` bar. Taken from Kani, as elsewhere: computed
+tensions are nonnegative (the `containment_*` harnesses) and the computed decay
+is at most one (`exp2_nonpositive_polynomial_range`).
+
+## A whole dive
+
+`DecoSpec/ReferenceRounding.lean` (3 theorems) and `DecoSpec/DiveRounding.lean`
+(9) remove the remaining inputs taken as given and extend the bound from one
+update to a dive of many:
+
+- The GF reference refresh rounds its closed-form GF Low ceilings
+  `(T - low·a) / (1 - low + low/b)`; each is within `2^-39` bar of the real one
+  (`fpGfLowCeiling_error`). The denominator is at least one and the allowance
+  at GF Low rises at most 3.5 times as fast as pressure, so the refreshed
+  reference covers every compartment to within `2^-37` bar
+  (`fpRefreshReference_covers`), inside the `2^-31` slack the rounded ceiling
+  search tolerates.
+- Ambient pressure from depth, the nitrogen fraction `1 - (o2 + he)` and the
+  inspired pressure `fraction · (ambient - 0.0627)` are rounded too; the result
+  is within `2^-41` bar of the real one, including the error in the binary64
+  value of 0.0627 (`fpInspired_error`).
+- A Haldane update is a weighted average of the starting tension and the
+  inspired pressure, so it never amplifies a difference in either
+  (`haldane_close`). Each rounded update adds at most `10^-10` bar, so after `N`
+  segments the computed tension is within `2^-41 + N · 10^-10` of the real one
+  (`tension_error_accumulates`).
+- So for a dive of `N ≤ 9000` constant-depth segments, at the ceiling the model
+  reports and at every deeper pressure up to 16 bar, the real model on the real
+  tensions is short of its allowance by at most
+  `2^-30 + 4900 (2^-41 + N · 10^-10)` bar (`fpDive_ceiling`), with the reference
+  the model refreshes in f64. For a thousand segments that is under half a
+  millibar (`dive_error_budget`).
+
+The error grows with the number of segments, not their length: each rounded
+update adds its own small error. A dive computer sampling every second makes
+many more updates than a planned profile, and the bound grows accordingly;
+it reaches about 4.4 millibar at the 9000-segment limit of the theorem. The
+`4900` is a worst-case product of the blend's and the allowance's sensitivity
+to tensions; it is not tight. Taken from Kani, as before: computed tensions
+stay in `[0, 7.5]` and each computed decay is at most one.
 
 ## Remaining work
 
-Rounding in the inspired-pressure computation and the reference refresh,
-updates other than constant depth (Schreiner ramps, loops), and composing
-updates over a whole dive. Oxygen accumulation (`powf`) and whole-model
-preservation remain separate obligations.
+Updates other than constant depth (Schreiner ramps, rebreather loops) under
+rounding, and a tighter per-update or sensitivity constant for dives sampled
+every second. Oxygen accumulation (`powf`) remains a separate obligation.

@@ -614,7 +614,7 @@
     {
       "id": "physiological-refinement",
       "status": "open",
-      "acceptance": "Floating-point refinement of CNS/OTU accumulation (powf) against the real specifications. The sliding-GF ceiling bisection (CeilingRounding.lean), coefficient blend (BlendRounding.lean), CNS recovery (OxygenRounding.lean) and the chain from one tissue update to the reported ceiling (EndToEnd.lean) are refined in verification/lean."
+      "acceptance": "Floating-point refinement of CNS/OTU accumulation (powf) against the real specifications. The sliding-GF ceiling bisection (CeilingRounding.lean), coefficient blend (BlendRounding.lean), CNS recovery (OxygenRounding.lean) and the chain from depth and gas through a dive of constant-depth updates to the reported ceiling (EndToEnd.lean, ReferenceRounding.lean, DiveRounding.lean) are refined in verification/lean."
     },
     {
       "id": "planner",

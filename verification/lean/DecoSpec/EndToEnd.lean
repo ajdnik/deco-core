@@ -20,8 +20,9 @@ with the real blend:
 Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
 coefficients (`a` in `[1/5, 9/5]`, `b` in `[21/50, 49/50]`), and a reference
-that covers the computed state, which `refreshReference_covers` gives for the
-reference refreshed from it. Two facts are taken from Kani, as elsewhere in
+that covers the computed state to within `2^-31` bar, which
+`fpRefreshReference_covers` gives for the reference the model refreshes from
+it in f64. Two facts are taken from Kani, as elsewhere in
 the specification: the computed tensions are nonnegative (the
 `containment_*` harnesses) and the computed decay is at most one
 (`exp2_nonpositive_polynomial_range`). The inspired pressures are taken as
@@ -94,7 +95,7 @@ theorem fpCeiling_safe_of_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2
     (hnC : Binary64Value nC) (hhC : Binary64Value hC)
     (hnC0 : 0 ≤ nC) (hnC1 : nC ≤ 8) (hhC0 : 0 ≤ hC) (hhC1 : hC ≤ 8)
     (hδ0 : 0 ≤ δ) (hδ1 : δ ≤ 1 / 2 ^ 20) (hn : |nC - nR| ≤ δ) (hh : |hC - hR| ≤ δ)
-    (href : surface < first → rnd (nC + hC) ≤
+    (href : surface < first → rnd (nC + hC) - 1 / 2 ^ 31 ≤
       allowedTension (fpBlend rnd nC hC aN aHe) (fpBlend rnd nC hC bN bHe) low first) :
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
       (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
@@ -263,7 +264,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
     (hhC0 : 0 ≤ binary64Interpolation rnd hI hA dHe)
     (hτ : 1 / 4 ≤ haldane nI nA (decayRate hN) t + haldane hI hA (decayRate hHe) t)
     (href : surface < first →
-      rnd (binary64Interpolation rnd nI nA dN + binary64Interpolation rnd hI hA dHe) ≤
+      rnd (binary64Interpolation rnd nI nA dN + binary64Interpolation rnd hI hA dHe) - 1 / 2 ^ 31 ≤
         allowedTension (fpBlend rnd (binary64Interpolation rnd nI nA dN)
           (binary64Interpolation rnd hI hA dHe) aN aHe)
           (fpBlend rnd (binary64Interpolation rnd nI nA dN)
