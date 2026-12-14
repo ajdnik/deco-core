@@ -33,7 +33,7 @@ jobs:
           echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
         run: |
-          lake exe cache get Mathlib.Analysis.SpecialFunctions.ExpDeriv Mathlib.Analysis.SpecialFunctions.Log.Basic Mathlib.Tactic.FieldSimp Mathlib.Tactic.Linarith Mathlib.Tactic.Ring Mathlib.Tactic.Positivity Mathlib.Algebra.Order.Floor.Ring Mathlib.Analysis.SpecialFunctions.Pow.Real Mathlib.Analysis.SpecialFunctions.Log.Deriv Mathlib.Tactic.IntervalCases
+          lake exe cache get $(cat cache-modules.txt)
           git diff --exit-code -- lake-manifest.json lean-toolchain
       - name: Check pinned libm table encodings
         run: |

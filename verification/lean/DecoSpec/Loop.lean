@@ -1,4 +1,5 @@
 import DecoSpec.Kinetics
+import Mathlib.Topology.Order.OrderClosed
 
 /-! Inert gas reaching the tissues from a rebreather loop.
 
@@ -73,6 +74,33 @@ theorem loopInert_monotone (a b vapour setpoint oxygen : ℝ)
         nlinarith [h1, h2]
       · simp only [loopInert, if_neg ha1, if_neg hb1, if_neg ha2, if_neg hb2]
         linarith
+
+/-- The two cuts join the pieces up: the inert pressure has no step at either
+band edge, so it is continuous in ambient pressure. -/
+theorem loopInert_continuous (vapour setpoint oxygen : ℝ)
+    (hs : 0 ≤ setpoint) (ho0 : 0 < oxygen) (ho1 : oxygen ≤ 1) :
+    Continuous fun a => loopInert a vapour setpoint oxygen := by
+  unfold loopInert
+  refine Continuous.if_le (f := fun a => a) (g := fun _ => setpoint + vapour)
+    continuous_const ?_ continuous_id continuous_const ?_
+  · refine Continuous.if_le (f := fun _ => setpoint / oxygen + vapour) (g := fun a => a)
+      (by fun_prop) (by fun_prop) continuous_const continuous_id ?_
+    intro a ha
+    simp only at ha
+    rw [← ha]
+    exact loopInert_diluent_cut vapour setpoint oxygen (ne_of_gt ho0)
+  · intro a ha
+    simp only at ha
+    subst ha
+    split_ifs with h
+    · -- The diluent alone reaches the setpoint at the shallow cut only when the
+      -- setpoint is zero or the diluent is pure oxygen; either way no inert gas.
+      have hdiv : setpoint ≤ setpoint * oxygen := by
+        rwa [add_le_add_iff_right, div_le_iff₀ ho0] at h
+      have heq : setpoint * oxygen = setpoint :=
+        le_antisymm (mul_le_of_le_one_right hs ho1) hdiv
+      linear_combination heq
+    · exact (loopInert_oxygen_cut vapour setpoint).symm
 
 /-- A depth change inside the band is a linear ramp of inspired inert gas, so
 Schreiner's solution for that ramp solves the loop's tissue equation exactly. -/

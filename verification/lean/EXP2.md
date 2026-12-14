@@ -215,6 +215,28 @@ the Kani harness `exp2_nonpositive_polynomial_range`:
     <= 16 * (10^-12 + 2^-1075 + log(2) * (|t/halfTime| / 2^53 + 2^-1075)) + 10^-13 bar
 ```
 
+## One bound for every argument
+
+`DecoSpec/Exp2Haldane.lean` joins the three regions. `Exp2Output` describes
+what libm returns for a finite, nonpositive argument: exactly one near zero,
+zero past underflow, and in between the rounded core scaled by `2^scale`.
+`binary64_haldane_error` then bounds the modeled Haldane output, whichever region
+the argument falls in, by the central region's bound, which dominates the other
+two:
+
+```text
+|modeled rounded Haldane output - real Haldane output|
+    <= 16 * (10^-12 + 2^-1075 + log(2) * (|t/halfTime| / 2^53 + 2^-1075)) + 10^-13 bar
+```
+
+The central output's lower bound of zero is now proved rather than taken from
+Kani (`binary64_exp2_central_nonneg`): every binary64 value is a whole multiple
+of the least subnormal, and the accuracy bound keeps the output above minus one
+of them. Its upper bound of one is still taken from the Kani harness
+`exp2_nonpositive_polynomial_range`, and the exact outputs near zero and past
+underflow from `exp2_nonpositive_tiny_range` and
+`exp2_nonpositive_underflow_range`.
+
 ## Remaining certificate work
 
 The theorems model each libm operation as a separately rounded binary64 result,

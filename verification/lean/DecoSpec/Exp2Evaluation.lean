@@ -10,7 +10,7 @@ noncomputable def binary64HornerStep (rnd : ℝ → ℝ) (a z v : ℝ) : ℝ :=
 /-- A Horner step stays bounded and propagates its input error with factor |z|.
 Each operation uses the finite nearest-rounding relation, including subnormals. -/
 theorem binary64_horner_step_error (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (a z v exactV delta : ℝ) (ha : |a| ≤ 1) (hz : |z| ≤ 1 / 500)
     (hv : |v| ≤ 2) (he : |v - exactV| ≤ delta) :
     |binary64HornerStep rnd a z v| ≤ 2 ∧
@@ -60,7 +60,7 @@ noncomputable def binary64Exp2Horner (rnd : ℝ → ℝ) (z : ℝ) : ℝ :=
 
 /-- Rounding error of all four Horner steps with the exact libm coefficients. -/
 theorem binary64_exp2_horner_error (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (z : ℝ) (hz : |z| ≤ 1 / 500) :
     |binary64Exp2Horner rnd z| ≤ 2 ∧
     |binary64Exp2Horner rnd z -
@@ -91,7 +91,7 @@ noncomputable def binary64Exp2Core (rnd : ℝ → ℝ) (t z : ℝ) : ℝ :=
 /-- Rounding budget for the complete table/polynomial evaluation before scaling.
 The argument reduction and table lookup are inputs to this contract. -/
 theorem binary64_exp2_core_rounding_error (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (t z : ℝ) (ht : |t| ≤ 3) (hz : |z| ≤ 1 / 500) :
     |binary64Exp2Core rnd t z - t * exp2Polynomial z| ≤ 1 / 10 ^ 13 := by
   let h := binary64Exp2Horner rnd z

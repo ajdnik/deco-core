@@ -16,6 +16,11 @@ def Binary64Value (x : ℝ) : Prop :=
 def Binary64Nearest (x rounded : ℝ) : Prop :=
   Binary64Value rounded ∧ ∀ y, Binary64Value y → |rounded - x| ≤ |y - x|
 
+/-- `rnd` rounds to nearest on every exact result of magnitude at most `bound`.
+This is the primitive-operation contract the composed theorems assume. -/
+def RoundsNearestOn (rnd : ℝ → ℝ) (bound : ℝ) : Prop :=
+  ∀ x, |x| ≤ bound → Binary64Nearest x (rnd x)
+
 /-- Real interpretation of finite IEEE sign, biased exponent and fraction fields.
 Exponent zero uses the subnormal grid; both signed zeros interpret as zero. -/
 noncomputable def binary64Decode (negative : Bool) (exponent fraction : ℕ) : ℝ :=
@@ -56,32 +61,38 @@ theorem binary64_nearest_exact (x rounded : ℝ)
   have h := hr.2 x hx
   simpa only [sub_self, abs_zero, abs_nonpos_iff, sub_eq_zero] using h
 
+/-- Nearest rounding is within half a step of the `2^e` grid whenever the grid
+point nearest `x` is representable. -/
+private theorem binary64_round_to_grid (x rounded : ℝ) (e : ℤ)
+    (hv : Binary64Value ((⌊x / (2 : ℝ) ^ e + 1 / 2⌋ : ℝ) * (2 : ℝ) ^ e))
+    (hr : Binary64Nearest x rounded) : |rounded - x| ≤ (2 : ℝ) ^ e / 2 := by
+  have hq : 0 < (2 : ℝ) ^ e := zpow_pos (by norm_num) _
+  have hl := mul_le_mul_of_nonneg_right (Int.floor_le (x / (2 : ℝ) ^ e + 1 / 2)) hq.le
+  have hh := mul_le_mul_of_nonneg_right
+    (Int.lt_floor_add_one (x / (2 : ℝ) ^ e + 1 / 2)).le hq.le
+  have hcancel : x / (2 : ℝ) ^ e * (2 : ℝ) ^ e = x := div_mul_cancel₀ _ (ne_of_gt hq)
+  exact (hr.2 _ hv).trans (abs_le.mpr ⟨by nlinarith, by nlinarith⟩)
+
+/-- The nearest grid index stays within half a step of the scaled value. -/
+private theorem grid_index_bounds (x : ℝ) (e : ℤ) (bound : ℝ) (hx : |x / (2 : ℝ) ^ e| ≤ bound) :
+    -bound - 1 < (⌊x / (2 : ℝ) ^ e + 1 / 2⌋ : ℝ) ∧
+      (⌊x / (2 : ℝ) ^ e + 1 / 2⌋ : ℝ) ≤ bound + 1 / 2 := by
+  have hlo := Int.floor_le (x / (2 : ℝ) ^ e + 1 / 2)
+  have hhi := Int.lt_floor_add_one (x / (2 : ℝ) ^ e + 1 / 2)
+  have hab := abs_le.mp hx
+  constructor <;> linarith
+
 /-- A nearby finite grid point bounds nearest rounding, even across underflow.
 The margin ensures the constructed significand fits in 53 bits. -/
 theorem binary64_grid_error (x rounded : ℝ) (e : ℤ)
     (he0 : -1074 ≤ e) (he1 : e ≤ 971)
     (hx : |x / (2 : ℝ) ^ e| ≤ 2 ^ 53 - 1)
     (hr : Binary64Nearest x rounded) : |rounded - x| ≤ (2 : ℝ) ^ e / 2 := by
-  let q : ℝ := (2 : ℝ) ^ e
-  have hq : 0 < q := zpow_pos (by norm_num) _
-  let m : ℤ := ⌊x / q + 1 / 2⌋
-  have hlo := Int.floor_le (x / q + 1 / 2)
-  have hhi := Int.lt_floor_add_one (x / q + 1 / 2)
-  change (m : ℝ) ≤ x / q + 1 / 2 at hlo
-  change x / q + 1 / 2 < (m : ℝ) + 1 at hhi
-  have hab := abs_le.mp hx
-  have hmreal : |(m : ℝ)| < (2 : ℝ) ^ 53 := by
-    apply abs_lt.mpr
-    constructor <;> dsimp [q] at * <;> linarith
-  have hm : |m| < (2 : ℤ) ^ 53 := by exact_mod_cast hmreal
-  have hv : Binary64Value ((m : ℝ) * q) := ⟨m, e, hm, he0, he1, rfl⟩
-  have hl := mul_le_mul_of_nonneg_right hlo hq.le
-  have hh := mul_le_mul_of_nonneg_right hhi.le hq.le
-  have hcancel : x / q * q = x := div_mul_cancel₀ _ (ne_of_gt hq)
-  have herr : |(m : ℝ) * q - x| ≤ q / 2 := by
-    apply abs_le.mpr
-    constructor <;> nlinarith
-  exact (hr.2 _ hv).trans herr
+  obtain ⟨hlo, hhi⟩ := grid_index_bounds x e _ hx
+  have hmreal : |(⌊x / (2 : ℝ) ^ e + 1 / 2⌋ : ℝ)| < (2 : ℝ) ^ 53 :=
+    abs_lt.mpr ⟨by linarith, by linarith⟩
+  have hm : |⌊x / (2 : ℝ) ^ e + 1 / 2⌋| < (2 : ℤ) ^ 53 := by exact_mod_cast hmreal
+  exact binary64_round_to_grid x rounded e ⟨_, e, hm, he0, he1, rfl⟩ hr
 
 /-- Uniform absolute budget used by the interpolation proof. This includes
 arbitrarily tiny exact results; there is no normal-number precondition. -/
@@ -126,29 +137,13 @@ private theorem binary64_full_grid_error (x rounded : ℝ) (e : ℤ)
     (he0 : -1074 ≤ e) (he1 : e ≤ 970)
     (hx : |x / (2 : ℝ) ^ e| ≤ 2 ^ 53)
     (hr : Binary64Nearest x rounded) : |rounded - x| ≤ (2 : ℝ) ^ e / 2 := by
-  let q : ℝ := (2 : ℝ) ^ e
-  have hq : 0 < q := zpow_pos (by norm_num) _
-  let m : ℤ := ⌊x / q + 1 / 2⌋
-  have hlo := Int.floor_le (x / q + 1 / 2)
-  have hhi := Int.lt_floor_add_one (x / q + 1 / 2)
-  change (m : ℝ) ≤ x / q + 1 / 2 at hlo
-  change x / q + 1 / 2 < (m : ℝ) + 1 at hhi
-  have hab := abs_le.mp hx
-  have hmlo : -(2 ^ 53 : ℤ) - 1 < m := by
-    have : (-((2 : ℝ) ^ 53) - 1) < (m : ℝ) := by dsimp [q] at *; linarith
+  obtain ⟨hlo, hhi⟩ := grid_index_bounds x e _ hx
+  have hmlo : -(2 ^ 53 : ℤ) - 1 < ⌊x / (2 : ℝ) ^ e + 1 / 2⌋ := by exact_mod_cast hlo
+  have hmhi : ⌊x / (2 : ℝ) ^ e + 1 / 2⌋ < (2 ^ 53 : ℤ) + 1 := by
+    have : (⌊x / (2 : ℝ) ^ e + 1 / 2⌋ : ℝ) < (2 : ℝ) ^ 53 + 1 := by linarith
     exact_mod_cast this
-  have hmhi : m < (2 ^ 53 : ℤ) + 1 := by
-    have : (m : ℝ) < (2 : ℝ) ^ 53 + 1 := by dsimp [q] at *; linarith
-    exact_mod_cast this
-  have hm : |m| ≤ (2 : ℤ) ^ 53 := abs_le.mpr ⟨by omega, by omega⟩
-  have hv := binary64_grid_endpoint m e hm he0 he1
-  have hl := mul_le_mul_of_nonneg_right hlo hq.le
-  have hh := mul_le_mul_of_nonneg_right hhi.le hq.le
-  have hcancel : x / q * q = x := div_mul_cancel₀ _ (ne_of_gt hq)
-  have herr : |(m : ℝ) * q - x| ≤ q / 2 := by
-    apply abs_le.mpr
-    constructor <;> nlinarith
-  exact (hr.2 _ hv).trans herr
+  have hm : |⌊x / (2 : ℝ) ^ e + 1 / 2⌋| ≤ (2 : ℤ) ^ 53 := abs_le.mpr ⟨by omega, by omega⟩
+  exact binary64_round_to_grid x rounded e (binary64_grid_endpoint _ e hm he0 he1) hr
 
 /-- Largest finite binary64 magnitude, interpreted as an exact real. -/
 noncomputable def binary64Max : ℝ := (2 ^ 53 - 1) * (2 : ℝ) ^ (971 : ℤ)
@@ -223,7 +218,7 @@ noncomputable def binary64Interpolation (rnd : ℝ → ℝ) (initial inspired de
     rnd (inspired + rnd (rnd (initial - inspired) * decay))
 
 private theorem interpolation_path_contract (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (a b w : ℝ) (ha : |a| ≤ 16) (hab : |b - a| ≤ 16) (hw : |w| ≤ 3 / 4) :
     |rnd (b - a) - (b - a)| ≤ 1 / 2 ^ 48 ∧
     |rnd (rnd (b - a) * w) - rnd (b - a) * w| ≤ 1 / 2 ^ 48 ∧
@@ -251,7 +246,7 @@ private theorem interpolation_path_contract (rnd : ℝ → ℝ)
 /-- Discharge all four residual hypotheses for the actual interpolation order.
 Only nearest-rounding semantics remain as a primitive-operation contract. -/
 theorem binary64_interpolation_residuals (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (initial inspired decay : ℝ)
     (hi0 : 0 ≤ initial) (hi1 : initial ≤ 16)
     (hp0 : 0 ≤ inspired) (hp1 : inspired ≤ 16)
@@ -294,7 +289,7 @@ theorem binary64_interpolation_residuals (rnd : ℝ → ℝ)
 
 /-- Haldane interpolation accuracy with no independent residual assumptions. -/
 theorem binary64_haldane_rounding_bound (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (initial inspired k t computed delta : ℝ)
     (hi0 : 0 ≤ initial) (hi1 : initial ≤ 16)
     (hp0 : 0 ≤ inspired) (hp1 : inspired ≤ 16)
@@ -311,7 +306,7 @@ theorem binary64_haldane_rounding_bound (rnd : ℝ → ℝ)
 /-- Composition of primitive rounding contracts with the Haldane error ledger.
 The remaining numerical approximation hypothesis is the libm error bound. -/
 theorem binary64_haldane_forward_error (rnd : ℝ → ℝ)
-    (hr : ∀ x, |x| ≤ 31 → Binary64Nearest x (rnd x))
+    (hr : RoundsNearestOn rnd 31)
     (initial inspired t halfTime argument computed libError : ℝ)
     (hi0 : 0 ≤ initial) (hi1 : initial ≤ 16)
     (hp0 : 0 ≤ inspired) (hp1 : inspired ≤ 16)
@@ -324,7 +319,7 @@ theorem binary64_haldane_forward_error (rnd : ℝ → ℝ)
       16 * (libError + Real.log 2 *
         (|(-t / halfTime)| / 2 ^ 53 + (2 : ℝ) ^ (-1074 : ℤ) / 2)) + 1 / 10 ^ 13 := by
   have hx : argument ≤ 0 := binary64_nearest_nonpositive _ _
-    (div_nonpos_of_nonpos_of_nonneg (by linarith) (by linarith)) hdiv
+    (haldane_argument_nonpos t halfTime ht0 (by linarith)) hdiv
   apply binary64_haldane_rounding_bound rnd hr initial inspired (decayRate halfTime) t
     computed _ hi0 hi1 hp0 hp1 hd0 hd1
   exact haldane_decay_error_sources t halfTime argument computed _ libError ht0

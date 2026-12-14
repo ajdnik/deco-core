@@ -90,11 +90,14 @@ Still required for an unconditional Rust accuracy theorem:
    nearest-rounding semantics. Field decoding and universal arithmetic residual
    bounds, including subnormals, are now proved in Lean; compiler execution is not.
 2. A certified error bound for the pinned libm exp2 implementation and target.
+   This is now proved under the nearest-rounding model for every finite,
+   nonpositive argument; see [EXP2.md](EXP2.md).
 3. Composition with the actual Rust kernel. Semantic-model composition is now
    checked by `binary64_haldane_forward_error`.
 
-Explicit libm error budgets for the near-zero and underflow regions are now
-proved in [EXP2.md](EXP2.md). The central table/polynomial region remains open.
+Explicit libm error budgets for the near-zero, central table/polynomial and
+underflow regions are proved in [EXP2.md](EXP2.md), and joined into one bound by
+`binary64_haldane_error`.
 Do not treat the `10^-13` arithmetic term as a bound on total library error.
 
 ## Exact-rational diagnostics

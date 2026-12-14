@@ -1,6 +1,6 @@
 # Rebreather loop specification
 
-`DecoSpec/Loop.lean` proves six properties of the inert gas pressure a
+`DecoSpec/Loop.lean` proves seven properties of the inert gas pressure a
 rebreather loop delivers, as the library models it. They are facts about a
 piecewise formula, not claims about any real loop.
 
@@ -23,6 +23,9 @@ the specification is of the total.
 - The three pieces meet. At `P = s + w` the band formula is zero. At
   `P = s/f + w` the band formula and the diluent formula are equal, for any
   nonzero `f`.
+- So the inert pressure is continuous in ambient pressure
+  (`loopInert_continuous`), for a nonnegative setpoint and `0 < f <= 1`: it has
+  no step at either band edge.
 - It is never negative, for a nonnegative setpoint and an oxygen fraction of at
   most one.
 - It never falls as ambient pressure rises, for `0 < f <= 1`.

@@ -1,4 +1,5 @@
 import DecoSpec.Kinetics
+import DecoSpec.Basic
 import DecoSpec.Rounding
 import DecoSpec.Binary64
 import DecoSpec.Binary64Checks
@@ -11,3 +12,4 @@ import DecoSpec.HoldSearch
 import DecoSpec.Exp2Polynomial
 import DecoSpec.Exp2Composition
 import DecoSpec.Exp2Reduction
+import DecoSpec.Exp2Haldane
