@@ -140,7 +140,9 @@ stops (trimix bottom mixes from 21/35 to 10/70, 40 to 90 m, 10 to 45 minutes,
 with and without decompression gases, four GF settings, holding minute by
 minute) never saw the ceiling rise during a hold, including the 6,917 stops
 where some compartment was still on-gassing. That is test evidence, not a
-proof.
+proof. `tests/it/stop_ceiling.rs` keeps a smaller version of that sweep, on air,
+nitrox and trimix, as a regression test: it fails if the ceiling ever rises
+during a hold by more than the bisection resolution the proof allows.
 
 ## Remaining work
 
