@@ -11,9 +11,10 @@ covers the sliding-GF ceiling and the bisection that computes it, and
 `DecoSpec/EndToEnd.lean` (6) the chain from a tissue update to the reported
 ceiling, and `DecoSpec/ReferenceRounding.lean` (3) and
 `DecoSpec/DiveRounding.lean` (10) the reference refresh, inspired pressures and
-a whole dive, `DecoSpec/SchreinerRounding.lean` (13) depth changes, and
-`DecoSpec/DiveModel.lean` (9) a dive as a list of segments, including
-rebreather loop holds. None of these assigns physiological meaning to a numerical bound.
+a whole dive, `DecoSpec/SchreinerRounding.lean` (13) depth changes,
+`DecoSpec/LoopRamp.lean` (4) the pieces of a rebreather loop leg, and
+`DecoSpec/DiveModel.lean` (13) a dive as a list of segments, including
+rebreather loop holds and depth changes. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -304,13 +305,14 @@ Transits are at least `2^-40` minutes long and at most `2^40`. As a transit's
 duration approaches zero for a fixed pressure change its rate, and with it the
 bound, grows without limit; the model keeps such transits finite but they are
 not covered here. Rebreather loop legs use the same kernel on an equivalent gas
-built from the setpoint; that construction's rounding is not covered.
+built from the setpoint; they are covered as segments below.
 
 ## A dive as a list of segments
 
-`DecoSpec/DiveModel.lean` (9 theorems) states the dive the way the library's
+`DecoSpec/DiveModel.lean` (13 theorems) states the dive the way the library's
 API takes it: a list of segments, each a stay at a depth, a move between two
-depths, or a hold on a rebreather loop, on a gas, for a duration. The real
+depths, or a hold or depth change on a rebreather loop, on a gas, for a
+duration. The real
 model and the model as Rust computes it are both folds over the list, path for
 path, including the stay path a move takes when its two computed ambient
 pressures coincide. libm's exp2 is a function meeting the certificate and
@@ -320,8 +322,9 @@ Kani's upper bound of one.
   between computed and real tensions by at most the larger of it and `2^-41`
   plus the segment's budget, and keeps the real tension in `[0, 7.4]`
   (`step_close`). The budgets are `1/(4·10^12)` bar for a stay,
-  `(W0 + 656)/2^44 + 2^-40` for a move no steeper than `W0`, and
-  `1/(4·10^12) + 2^-37` for a loop hold.
+  `(W0 + 656)/2^44 + 2^-40` for a move no steeper than `W0`,
+  `1/(4·10^12) + 2^-37` for a loop hold, and `(W0 + 5138)/2^44 + 2^-36` for a
+  loop depth change. `W0` is at most `2^20 - 8192`.
 - By induction over the list, the computed tensions are binary64 values in
   `[0, 7.5]` and within `2^-41 + Σ budget` of the real ones (`run_close`).
 - So for both inert gases of a compartment, at the ceiling the model reports
@@ -344,9 +347,31 @@ A hold within `2^-30` bar (about `10^-8` m) of a boundary where the loop
 changes character is outside the domain: there rounding can pick the other
 side, and that case is not analysed.
 
+A depth change on the loop is modelled as `ramp_loop_unchecked` runs it: a hold
+when the computed span is zero, otherwise cut at every computed boundary
+strictly inside the leg, each piece running at the leg's pace as a transit on
+the equivalent gas at the regime of its rounded midpoint. The covered legs are
+those whose real ends lie in one regime, each at least `2^-30` bar from both
+boundaries, spanning at least `2^-16` bar (about 0.15 mm) over `2^-39` to `2^39`
+minutes. Then no computed boundary lies inside the leg, so Rust takes it as one
+piece, and the piece's computed regime is the real one (`loop_drive_at`). Three
+effects are bounded on top of an open-circuit transit:
+
+- the equivalent gas's fraction and shifted ambient pressures carry larger
+  rounding errors, `2^-42` and `4·2^-47`, so the transit's pressure change is
+  computed to within `2^-37` bar (`fpRate_error_loose`, `transitAt_close`);
+- the duration, rounded through the pace in minutes per bar, is within `t/2^50`
+  of `t` (`loop_duration_close`), whatever the span;
+- over a fixed pressure change `Δ`, the real Schreiner result moves by at most
+  `(2|A - P| + 3|Δ|) δ` when the duration is off by a relative `δ`
+  (`schreiner_duration_close`): under `2^-44` bar here.
+
+So a covered leg adds at most its budget (`loopRamp_close`).
+
 ## Remaining work
 
-Depth changes on a rebreather loop: a loop leg is cut where the loop changes
-character, at computed boundaries, and each piece's duration is rounded from
-the leg's pace. A tighter sensitivity constant than the worst-case `4900`.
+A rebreather loop leg that crosses a boundary where the loop changes character:
+Rust cuts it at the computed boundary, up to about `2^-46` bar from the real
+one, and the pieces' durations follow. Legs and holds within `2^-30` bar of a
+boundary. A tighter sensitivity constant than the worst-case `4900`.
 Oxygen accumulation (`powf`) remains a separate obligation.

@@ -63,7 +63,8 @@ rounding model of them; it does not read the Rust code.
   real tensions is short of its allowance by at most
   `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two microbar for a planned dive of
   a thousand segments, fifty for ten hours sampled every second. A dive given
-  as a list of stays, moves and rebreather loop holds is covered the same way,
+  as a list of stays, moves and rebreather loop holds and depth changes is
+  covered the same way,
   each segment adding its own budget: about `6·10^-5` bar for a thousand stays
   and a hundred moves. Everything about the computed run is derived except
   that the model accepted every update, which its validation enforces.
@@ -116,11 +117,12 @@ Each theorem states its own.
 
 ## What is open
 
-- **Depth changes on a rebreather loop under rounding.** Loop holds are
-  covered, except within `2^-30` bar of a boundary where the loop changes
-  character. A loop leg is cut at computed boundaries with rounded piece
-  durations, which is not analysed. Kani containment for general Schreiner
-  ramps also still times out; the Lean error bound covers them instead.
+- **Rebreather loop legs across a boundary under rounding.** Loop holds and
+  depth changes are covered while they stay in one regime, at least `2^-30`
+  bar from a boundary where the loop changes character. A leg that crosses
+  one is cut at the computed boundary, which is not analysed. Kani containment
+  for general Schreiner ramps also still times out; the Lean error bound covers
+  them instead.
 - **A tighter whole-dive bound.** The `4900` is a worst-case product of
   sensitivity constants and is not tight.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
