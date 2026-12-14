@@ -10,8 +10,8 @@ covers the sliding-GF ceiling and the bisection that computes it, and
 `DecoSpec/BlendRounding.lean` (3) the coefficient blend,
 `DecoSpec/EndToEnd.lean` (6) the chain from a tissue update to the reported
 ceiling, and `DecoSpec/ReferenceRounding.lean` (3) and
-`DecoSpec/DiveRounding.lean` (9) the reference refresh, inspired pressures and
-a whole dive. None of these assigns physiological meaning to a numerical bound.
+`DecoSpec/DiveRounding.lean` (10) the reference refresh, inspired pressures and
+a whole dive, and `DecoSpec/SchreinerRounding.lean` (12) depth changes. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -267,8 +267,45 @@ blend's and the allowance's sensitivity to tensions; it is not tight. Taken from
 Kani, as before: computed tensions stay in `[0, 7.5]` and each computed decay is
 at most one.
 
+## Depth changes
+
+`DecoSpec/SchreinerRounding.lean` (12 theorems) covers transits. The Schreiner
+kernel computes its decay as `exp2(-t/h)`, as the Haldane kernel does, so the
+same exp2 certificate covers both (`binary64_decay_error`).
+
+- The rounded kernel, `A + R(t - 1/k) - (A - P - R/k) e` with `k = LN_2 / h`,
+  is within `(16 + 2W) δe + (W + 16)/2^45` bar of the real Schreiner solution,
+  where `W ≥ |R| h` and `δe` is the decay's error (`fpSchreiner_error`). The
+  expression cancels terms of size `|R|/k`, so the bound grows with the ramp's
+  steepness: it is stated, not hidden. Rust's `LN_2` is libm's `exp2P1`, whose
+  distance from `ln 2` is already certified. With the exp2 decay, one transit
+  is within `(W + 16)/2^44` bar (`binary64_schreiner_update_close`).
+- The rounded rate `fraction · (end - start) / t` is off by at most `2^-40 / t`;
+  the water vapour subtracted from both ends cancels exactly (`fpRate_error`).
+- A real transit is `A (1 - E) + P E + R (t - (1 - E)/k)`, and the rate's
+  coefficient lies in `[0, t]`. So it never amplifies a difference in its
+  starting tension or inspired pressure, and a rate error costs at most the
+  duration times it (`schreiner_close`).
+- Each kind of segment therefore moves the difference between computed and real
+  tensions by at most the larger of it and the inspired pressure's `2^-41`,
+  plus its own budget: `1/(4·10^12)` for a constant-depth segment
+  (`constant_step_close`) and `(W + 16)/2^44 + 2^-40` for a transit
+  (`transit_step_close`), which is at most `1/(8·10^9)` bar for ramps up to
+  3 bar a minute (`transit_budget`).
+- For a dive of both kinds of segment whose budgets sum to at most
+  `δ - 2^-41 ≤ 2^-20`, at the ceiling the model reports, and at every deeper
+  pressure up to 16 bar, the real model is short of its allowance by at most
+  `2^-30 + 4900 δ` bar (`fpDive_ceiling_steps`). A thousand constant-depth
+  segments and a hundred transits come to about `6·10^-5` bar.
+
+Transits are at least `2^-40` minutes long and at most `2^40`. As a transit's
+duration approaches zero for a fixed pressure change its rate, and with it the
+bound, grows without limit; the model keeps such transits finite but they are
+not covered here. Rebreather loop legs use the same kernel on an equivalent gas
+built from the setpoint; that construction's rounding is not covered.
+
 ## Remaining work
 
-Updates other than constant depth (Schreiner ramps, rebreather loops) under
-rounding, and a tighter sensitivity constant than the worst-case `4900`. Oxygen
-accumulation (`powf`) remains a separate obligation.
+The rounding of a rebreather loop's equivalent gas, and a tighter sensitivity
+constant than the worst-case `4900`. Oxygen accumulation (`powf`) remains a
+separate obligation.
