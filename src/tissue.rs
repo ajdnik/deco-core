@@ -401,6 +401,9 @@ fn decay_all(tensions: &mut [f64; COMPARTMENTS], table: &GasTable, p_alv: f64, t
 }
 
 /// Scalar moving-pressure kernel, shared with numerical verification.
+///
+/// The decay `e^(-kt)` is computed as `2^(-t/halftime)`, as the Haldane kernel
+/// does, so one certified exponential (`exp2`) serves both.
 pub(crate) fn schreiner_tension(
     initial: f64,
     inspired_start: f64,
@@ -409,7 +412,7 @@ pub(crate) fn schreiner_tension(
     half_time: f64,
 ) -> f64 {
     let k = LN_2 / half_time;
-    let e = math::exp(-k * duration);
+    let e = math::exp2(-duration / half_time);
     inspired_start + rate * (duration - 1.0 / k) - (inspired_start - initial - rate / k) * e
 }
 

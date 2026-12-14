@@ -14,11 +14,6 @@ pub(crate) fn exp2(x: f64) -> f64 {
     libm::exp2(x)
 }
 
-/// `e^x`.
-pub(crate) fn exp(x: f64) -> f64 {
-    libm::exp(x)
-}
-
 /// `x^y`, used only by the OTU exponent.
 pub(crate) fn powf(x: f64, y: f64) -> f64 {
     libm::pow(x, y)
