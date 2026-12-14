@@ -42,10 +42,19 @@ transitivity; together with the tails this gives a nonincreasing limit on all
 finite pressures at or above 0.5 bar.
 
 The node harness runs by default. The ten segment harnesses exceed the
-default 5-minute per-harness timeout and sit under `cfg(kani_expensive)`,
-outside the passing inventory, so monotonicity is not yet established by the
-default suite. Run them with
+default 5-minute per-harness timeout, even restricted to adjacent pairs of
+binary64 values, and sit under `cfg(kani_expensive)` outside the passing
+inventory. Run them with
 `RUSTFLAGS="--cfg kani_expensive" cargo kani --harness cns_limit_monotone_segment_0`.
+
+Monotonicity is instead proved under the binary64 rounding model, in
+`DecoSpec/CnsMonotone.lean` (1 theorem). Within a segment the limit is
+`m0 + (m1 - m0) * ((p - p0) / (p1 - p0))` with every operation rounded; each
+step is monotone under nearest rounding, the span is positive and the table
+falls, so the rounded limit never rises with pressure (`fpCnsInterp_antitone`).
+With the exact nodes from Kani, the limit is nonincreasing over the whole
+table. As with the other rounding results, the operation sequence is matched to
+the Rust code by reading.
 
 ## Remaining implementation obligations
 
