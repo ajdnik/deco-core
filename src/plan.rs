@@ -1126,7 +1126,10 @@ pub(crate) fn next_trial(minutes: u32, max_stop: u32) -> Result<u32, PlanError> 
 /// and did not. That is the first clearing minute whenever waiting longer
 /// never makes a stop harder to leave, reached within `2 * clog2(max_stop) + 2`
 /// trials: see `holdSearch_first_clearing` in
-/// `verification/lean/DecoSpec/HoldSearch.lean`.
+/// `verification/lean/DecoSpec/HoldSearch.lean`. Waiting is proved never to
+/// make a stop harder to leave, beyond a sub-nanobar resolution, when every
+/// compartment is off-gassing with fixed coefficients (`stopCeiling_settles`
+/// in `verification/lean/DecoSpec/StopCeiling.lean`).
 ///
 /// This is only the arithmetic. The planner runs the trials and spends the
 /// budget, which keeps every fallible step in the planner loop itself.

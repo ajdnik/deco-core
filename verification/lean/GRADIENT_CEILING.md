@@ -2,8 +2,11 @@
 
 `DecoSpec/GradientCeiling.lean` adds 17 public real-number theorems. They specify
 the implemented GF interpolation policy, tension-weighted coefficients, and the
-algebra of a constant-GF ceiling. They do not prove the floating-point bisection
-search correct or assign physiological meaning to a numerical bound.
+algebra of a constant-GF ceiling. `DecoSpec/CeilingSearch.lean` (15 theorems)
+covers the sliding-GF ceiling and the bisection that computes it, and
+`DecoSpec/StopCeiling.lean` (10) shows waiting at a stop does not raise it. None
+of these covers floating-point rounding or assigns physiological meaning to a
+numerical bound.
 
 ## Gradient factors
 
@@ -85,11 +88,62 @@ coefficients in `[0,16]`; the call-site precondition proves the normalized heliu
 weight lies in `[0,1]`. This is a containment contract, not yet a Rust-to-real
 error bound.
 
+## The sliding-GF ceiling search
+
+`compartment_ceiling` in `src/model.rs` bisects `[0, tension]` thirty times for
+the lowest pressure at which the compartment is within its allowance, with the
+gradient factor sliding from GF Low at the reference to GF High at the surface
+(`slidingAllowed`). Over the reals:
+
+- The allowance is **not** monotone in pressure in general
+  (`slidingAllowed_not_monotone`). With a shallow reference and a wide GF
+  spread, a stop just below the surface can allow less than the surface.
+- On the sliding stretch it is a downward-curving quadratic
+  (`slidingAllowed_chord`): it lies above the chord between any two points.
+- The planner keeps the reference at or below every compartment's GF Low
+  ceiling (`refresh_gradient_reference`), so the reference pressure itself is
+  within the allowance (`reference_covers`). With that and the curvature, the
+  safe pressures are upward closed (`slidingAllowed_upward_closed`):
+  everything deeper than a safe pressure is safe, so "the ceiling" is well
+  defined. This needs `0 <= GF Low <= GF High <= 1` and `0 < b <= 1`.
+- The bisection keeps a safe upper end and an unsafe (or zero) lower end, and
+  halves the bracket each step (`ceilingBisect_spec`). So the computed ceiling
+  is safe, everything deeper is safe, and no safe pressure from zero up is more
+  than `tension / 2^30` shallower: under a nanobar
+  (`compartmentCeiling_spec`). The starting upper end, the tension itself, is
+  safe whenever `a >= 0` (`slidingAllowed_at_tension`).
+
+That the planner's reference satisfies the covering condition after every
+update is by inspection of `refresh_gradient_reference`: it only deepens to
+the deepest GF Low ceiling, or is cleared, when the condition is vacuous.
+
+## Waiting at a stop
+
+`DecoSpec/StopCeiling.lean` proves the property the stop search assumes
+(see [HOLD_SEARCH.md](HOLD_SEARCH.md)), in the case where it holds:
+
+- An off-gassing compartment's tension only falls (`haldane_antitone_offgas`).
+- A lower tension never raises the computed ceiling by more than the
+  resolution (`compartmentCeiling_settles`).
+- Clearing the reference, which the model does once the diver could surface,
+  never raises it by more than the resolution either (`clearedReference_lenient`).
+- So with every compartment off-gassing or at equilibrium, coefficients fixed
+  and the reference unchanged or cleared, the model's ceiling at any later time
+  of a stop is at most its earlier value plus `M / 2^30` for tensions up to `M`
+  (`stopCeiling_settles`). A stop clear by more than that stays clear
+  (`stop_stays_clear`).
+
+Not covered: compartments still taking on gas, and mixes whose
+helium/nitrogen proportions in the tissue shift during the stop, which moves
+the blended `a` and `b`. Empirically neither seems to matter. A sweep of 7,866
+stops (trimix bottom mixes from 21/35 to 10/70, 40 to 90 m, 10 to 45 minutes,
+with and without decompression gases, four GF settings, holding minute by
+minute) never saw the ceiling rise during a hold, including the 6,917 stops
+where some compartment was still on-gassing. That is test evidence, not a
+proof.
+
 ## Remaining work
 
-The constant-GF theorem holds `gf` fixed. The production ascent ceiling can use
-a pressure-dependent GF and a bounded bisection search; it needs separate
-root/bracket invariants, floating-point error analysis, and conservative rounding
-arguments. The blend range theorem likewise needs a floating-point refinement
-covering tiny and extreme gas tensions. Oxygen accumulation/recovery and
-whole-model preservation remain separate obligations.
+Floating-point refinement of the ceiling bisection and of the blend, covering
+tiny and extreme gas tensions. Oxygen accumulation/recovery and whole-model
+preservation remain separate obligations.

@@ -46,9 +46,14 @@ The bound is close to tight. Over every clearing threshold, the most trials
 taken are 18 under the default 600-minute cap (bound 22) and 28 under
 `MAX_STOP_MINUTES` = 20160 (bound 32).
 
-Whether a longer hold really is never harder to leave is a property of the
-tissue model, not of the search, and is not proved. Without it the Kani step
-harness still shows the search returns a hold that clears with one minute less
-tried and found not to.
+Whether a longer hold is never harder to leave is a property of the tissue
+model, not of the search. `DecoSpec/StopCeiling.lean` proves it, up to the
+ceiling bisection's sub-nanobar resolution, when every compartment is
+off-gassing with fixed coefficients (see
+[GRADIENT_CEILING.md](GRADIENT_CEILING.md#waiting-at-a-stop)); a stop clear by
+more than that resolution stays clear. Beyond that case it is supported by a
+sweep of trimix stops, not proved. Without it the Kani step harness still shows
+the search returns a hold that clears with one minute less tried and found not
+to.
 The model's correspondence with the Rust code is by inspection; the Kani step
 harness and the unit tests in `src/plan.rs` check the implementation.
