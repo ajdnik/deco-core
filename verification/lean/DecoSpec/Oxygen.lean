@@ -19,7 +19,7 @@ noncomputable def cnsRecovery (current elapsed : ℝ) : ℝ :=
 theorem oxygen_threshold_unchanged (cns otu pressure duration limit : ℝ)
     (hp : pressure ≤ 1 / 2) :
     cnsCharge cns pressure duration limit = cns ∧ otuCharge otu pressure duration = otu := by
-  simp only [cnsCharge, otuCharge, if_pos hp, and_self]
+  simp only [cnsCharge, otuCharge, ite_eq_left hp, and_self]
 
 theorem cnsCharge_nondecreasing (current pressure duration limit : ℝ)
     (ht : 0 ≤ duration) (hl : 0 < limit) : current ≤ cnsCharge current pressure duration limit := by

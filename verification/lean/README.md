@@ -18,8 +18,15 @@ lake build
 python3 check_axioms.py
 ```
 
-Lean and mathlib are pinned to v4.19.0; `lake-manifest.json` locks the dependency
+Lean and mathlib are pinned to v4.36.0; `lake-manifest.json` locks the dependency
 commits. This deliberately uses a fixed release, not a floating latest version.
+
+Binary64 proofs work with literal powers such as `2^-1074` and the largest
+finite value. Lean limits how far it evaluates and unifies those, so the
+theorems that need it raise `exponentiation.threshold` or `maxRecDepth` with a
+scoped `set_option ... in` and a comment, rather than for the whole project.
+`lakefile.toml` turns off the `constructorNameAsVariable` linter, which fails on
+those powers; it only checks variable names.
 The independent `Mathematical specification` CI job runs the same build and audit.
 The repository ruleset requires its `lean` job to pass before a merge to `main`.
 Warnings are errors, so a `sorry` fails the build. There are no custom axioms.

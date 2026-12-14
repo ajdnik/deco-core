@@ -49,7 +49,7 @@ theorem exp2_table_from_taylor (c t : ℝ) (hc : |c| ≤ 3 / 5)
   have htail : |Real.exp (c * logTwoCenter) - exp2TableTaylor c| ≤ 1 / 10 ^ 24 := by
     calc |Real.exp (c * logTwoCenter) - exp2TableTaylor c|
           ≤ |c * logTwoCenter| ^ 20 * (21 / (2432902008176640000 * 20)) := by
-            simpa [exp2TableTaylor] using he
+            simpa [exp2TableTaylor, Nat.factorial] using he
          _ ≤ (1 / 2) ^ 20 * (21 / (2432902008176640000 * 20)) :=
            mul_le_mul_of_nonneg_right (pow_le_pow_left₀ (abs_nonneg _) hx 20) (by norm_num)
          _ ≤ 1 / 10 ^ 24 := by norm_num

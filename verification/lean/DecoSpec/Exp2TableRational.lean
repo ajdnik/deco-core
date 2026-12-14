@@ -27,10 +27,10 @@ theorem binary64DecodeQ_cast (negative : Bool) (exponent fraction : ℕ) :
   · have h1 : (2 : ℝ) ^ (-1074 : ℤ) = 2 ^ (1 : ℕ) / 2 ^ 1075 := by
       rw [show (-1074 : ℤ) = ((1 : ℕ) : ℤ) - 1075 by norm_num]
       exact hpow 1
-    simp only [he, if_true, h1]
-    cases negative <;> simp only [Bool.false_eq_true, if_true, if_false] <;> push_cast <;> ring
-  · simp only [he, if_false, hpow]
-    cases negative <;> simp only [Bool.false_eq_true, if_true, if_false] <;> push_cast <;> ring
+    simp only [he, ite_true, h1]
+    cases negative <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> push_cast <;> ring
+  · simp only [he, ite_false, hpow]
+    cases negative <;> simp only [Bool.false_eq_true, ite_true, ite_false] <;> push_cast <;> ring
 
 /-- Rational counterpart of `logTwoCenter`. -/
 def logTwoQ : ℚ := 693147180559945309417232 / 10 ^ 24

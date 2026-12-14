@@ -40,7 +40,7 @@ theorem exp2Index_lt (k : ℤ) : exp2Index k < 256 := by
 /-- `k/256` splits into the table node and the power-of-two scale. -/
 theorem exp2_index_scale (k : ℤ) :
     (k : ℝ) / 256 = exp2Scale k + ((exp2Index k : ℝ) - 128) / 256 := by
-  have hd := Int.ediv_add_emod (k + 128) 256
+  have hd := Int.mul_ediv_add_emod (k + 128) 256
   have h0 := Int.emod_nonneg (k + 128) (by norm_num : (256 : ℤ) ≠ 0)
   have hi : ((exp2Index k : ℤ)) = (k + 128) % 256 := by
     unfold exp2Index
@@ -60,7 +60,7 @@ theorem binary64_large_grid (v : ℝ) (hv : Binary64Value v) (hlarge : 2 ^ 44 �
   have hm' : |(m : ℝ)| < 2 ^ 53 := by exact_mod_cast hm
   have he : -8 ≤ e := by
     by_contra h
-    push_neg at h
+    push Not at h
     have h2 : (2 : ℝ) ^ e ≤ 2 ^ (-9 : ℤ) :=
       zpow_le_zpow_right₀ (by norm_num) (by omega)
     have hp : (0 : ℝ) < 2 ^ e := zpow_pos (by norm_num) _
@@ -145,7 +145,7 @@ theorem exp2_reduction_exact (x uf z0 : ℝ) (k : ℤ) (hxv : Binary64Value x)
     have hm' : |(m : ℝ)| < 2 ^ 53 := by exact_mod_cast hm
     have he : -61 ≤ e := by
       by_contra h
-      push_neg at h
+      push Not at h
       have h2 : (2 : ℝ) ^ e ≤ 2 ^ (-62 : ℤ) :=
         zpow_le_zpow_right₀ (by norm_num) (by omega)
       have hp : (0 : ℝ) < 2 ^ e := zpow_pos (by norm_num) _
@@ -208,7 +208,7 @@ theorem exp2_offset_rounding (z0 eps z : ℝ) (hz0 : |z0| ≤ 1 / 512)
     refine herr.trans (le_of_eq ?_)
     norm_num
   refine ⟨h1, ?_⟩
-  have ht := abs_add (z - (z0 - eps)) (z0 - eps)
+  have ht := abs_add_le (z - (z0 - eps)) (z0 - eps)
   rw [sub_add_cancel] at ht
   have : 1 / 2 ^ 62 + (1 / 512 + 1 / 2 ^ 39) ≤ (1 : ℝ) / 500 := by norm_num
   linarith
@@ -216,6 +216,10 @@ theorem exp2_offset_rounding (z0 eps z : ℝ) (hz0 : |z0| ≤ 1 / 512)
 theorem exp_int_mul_log_two (j : ℤ) : Real.exp (j * Real.log 2) = (2 : ℝ) ^ j := by
   rw [mul_comm, ← Real.rpow_def_of_pos (by norm_num : (0 : ℝ) < 2), Real.rpow_intCast]
 
+-- `binary64Max` and 2^-1074 are past Lean's default limits on evaluating and
+-- unifying literal powers.
+set_option exponentiation.threshold 1100 in
+set_option maxRecDepth 20000 in
 /-- Scaling a core result that is accurate for the reduced argument. -/
 theorem exp2_scaled_accuracy (x z0 eps z c core result : ℝ) (j : ℤ)
     (hx : x = j + (c - eps) + z0) (hc : |c| ≤ 3 / 5) (hz : |z| ≤ 1 / 500)
@@ -259,7 +263,7 @@ theorem exp2_scaled_accuracy (x z0 eps z c core result : ℝ) (j : ℤ)
     calc E ≤ Real.exp (Real.log 2) := Real.exp_le_exp.mpr hy1
          _ = 2 := Real.exp_log (by norm_num)
   have hcoreb : |core| ≤ 3 := by
-    have ht := abs_add (core - E) E
+    have ht := abs_add_le (core - E) E
     rw [sub_add_cancel, abs_of_pos (Real.exp_pos _)] at ht
     have : (3 : ℝ) / 10 ^ 13 ≤ 1 := by norm_num
     linarith
@@ -332,7 +336,7 @@ theorem binary64_exp2_central_accuracy (rnd : ℝ → ℝ)
       linarith
     have hk0 : k ≤ 0 := by
       by_contra h
-      push_neg at h
+      push Not at h
       have : (1 : ℝ) ≤ k := by exact_mod_cast h
       linarith
     unfold exp2Scale
@@ -344,6 +348,10 @@ theorem binary64_exp2_central_accuracy (rnd : ℝ → ℝ)
   have hsplit := exp2_index_scale k
   linarith
 
+-- `binary64Max` and 2^-1074 are past Lean's default limits on evaluating and
+-- unifying literal powers.
+set_option exponentiation.threshold 1100 in
+set_option maxRecDepth 20000 in
 /-- The scaled central output is never negative. -/
 theorem binary64_exp2_central_nonneg (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31)
     (x s uf z0 z computed : ℝ) (k : ℤ) (hxv : Binary64Value x) (hx0 : -1075 < x) (hx1 : x ≤ 0)

@@ -60,7 +60,7 @@ theorem gradientFactor_pressure_antitone (low high p q first surface : ℝ)
     have hc : unitClamp ((first - q) / (first - surface)) ≤
         unitClamp ((first - p) / (first - surface)) :=
       max_le_max_left 0 (min_le_min_left 1 hfrac)
-    exact add_le_add_left (mul_le_mul_of_nonneg_left hc (sub_nonneg.mpr hgf)) low
+    exact add_le_add_right (mul_le_mul_of_nonneg_left hc (sub_nonneg.mpr hgf)) low
   · rfl
 
 /-- Coefficients are tension-weighted; the zero-total case uses nitrogen. -/
@@ -75,7 +75,7 @@ in the implementation while retaining the same real formula. -/
 theorem blendedCoefficient_normalized (n he aN aHe : ℝ) (ht : 0 < n + he) :
     blendedCoefficient n he aN aHe = aN + (aHe - aN) * (he / (n + he)) := by
   unfold blendedCoefficient
-  rw [if_pos ht]
+  rw [ite_eq_left ht]
   field_simp
   ring
 
@@ -157,6 +157,6 @@ theorem allowedTension_gf_monotone (a b pressure low high : ℝ)
     (hgf : low ≤ high) (hallow : pressure ≤ a + pressure / b) :
     allowedTension a b low pressure ≤ allowedTension a b high pressure := by
   unfold allowedTension
-  exact add_le_add_left (mul_le_mul_of_nonneg_right hgf (sub_nonneg.mpr hallow)) _
+  exact add_le_add_right (mul_le_mul_of_nonneg_right hgf (sub_nonneg.mpr hallow)) _
 
 end DecoSpec

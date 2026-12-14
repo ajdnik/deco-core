@@ -23,7 +23,7 @@ breathed at the ambient pressure less the setpoint. -/
 theorem loopInert_band (ambient vapour setpoint oxygen : ℝ)
     (hlow : setpoint + vapour < ambient) (hhigh : ambient < setpoint / oxygen + vapour) :
     loopInert ambient vapour setpoint oxygen = (ambient - setpoint) - vapour := by
-  rw [loopInert, if_neg (not_le.mpr hlow), if_neg (not_le.mpr hhigh)]
+  rw [loopInert, ite_eq_right (not_le.mpr hlow), ite_eq_right (not_le.mpr hhigh)]
   ring
 
 /-- At the shallow cut the band formula has already fallen to zero. -/
@@ -59,10 +59,10 @@ theorem loopInert_monotone (a b vapour setpoint oxygen : ℝ)
   · have hb1 : ¬b ≤ setpoint + vapour := fun h => ha1 (hab.trans h)
     by_cases ha2 : setpoint / oxygen + vapour ≤ a
     · have hb2 : setpoint / oxygen + vapour ≤ b := ha2.trans hab
-      simp only [loopInert, if_neg ha1, if_neg hb1, if_pos ha2, if_pos hb2]
+      simp only [loopInert, ite_eq_right ha1, ite_eq_right hb1, ite_eq_left ha2, ite_eq_left hb2]
       exact mul_le_mul_of_nonneg_left (by linarith) (by linarith)
     · by_cases hb2 : setpoint / oxygen + vapour ≤ b
-      · simp only [loopInert, if_neg ha1, if_neg hb1, if_neg ha2, if_pos hb2]
+      · simp only [loopInert, ite_eq_right ha1, ite_eq_right hb1, ite_eq_right ha2, ite_eq_left hb2]
         -- Short of the deep cut the diluent alone would not reach the setpoint.
         have h1 : oxygen * (a - vapour) < setpoint := by
           have hlt : a - vapour < setpoint / oxygen := by linarith [not_le.mp ha2]
@@ -72,7 +72,7 @@ theorem loopInert_monotone (a b vapour setpoint oxygen : ℝ)
         have h2 : (1 - oxygen) * (a - vapour) ≤ (1 - oxygen) * (b - vapour) :=
           mul_le_mul_of_nonneg_left (by linarith) (by linarith)
         nlinarith [h1, h2]
-      · simp only [loopInert, if_neg ha1, if_neg hb1, if_neg ha2, if_neg hb2]
+      · simp only [loopInert, ite_eq_right ha1, ite_eq_right hb1, ite_eq_right ha2, ite_eq_right hb2]
         linarith
 
 /-- The two cuts join the pieces up: the inert pressure has no step at either
@@ -86,11 +86,9 @@ theorem loopInert_continuous (vapour setpoint oxygen : ℝ)
   · refine Continuous.if_le (f := fun _ => setpoint / oxygen + vapour) (g := fun a => a)
       (by fun_prop) (by fun_prop) continuous_const continuous_id ?_
     intro a ha
-    simp only at ha
     rw [← ha]
     exact loopInert_diluent_cut vapour setpoint oxygen (ne_of_gt ho0)
   · intro a ha
-    simp only at ha
     subst ha
     split_ifs with h
     · -- The diluent alone reaches the setpoint at the shallow cut only when the

@@ -4,6 +4,9 @@ import DecoSpec.Binary64
 off-by-one changes in the exponent bias, hidden bit and subnormal convention. -/
 namespace DecoSpec
 
+-- The subnormal checks evaluate powers up to 2^1074, past the default limit.
+set_option exponentiation.threshold 1100
+
 example : binary64Decode false 0 0 = 0 := by norm_num [binary64Decode]
 example : binary64Decode true 0 0 = 0 := by norm_num [binary64Decode]
 

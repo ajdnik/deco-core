@@ -27,6 +27,9 @@ def Exp2Output (rnd : ℝ → ℝ) (x computed : ℝ) : Prop :=
     Binary64Nearest (binary64Exp2Core rnd (exp2TableValue (exp2Index k)) z *
       (2 : ℝ) ^ exp2Scale k) computed)
 
+-- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
+set_option exponentiation.threshold 1100 in
+set_option maxRecDepth 20000 in
 /-- One bound for the Haldane kernel over every finite, nonpositive exp2
 argument, whichever region of libm's exp2 it falls in. -/
 theorem binary64_haldane_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd 31)

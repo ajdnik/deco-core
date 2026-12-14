@@ -7,11 +7,11 @@ namespace DecoSpec
 
 theorem abs_add_four_le (a b c d : ℝ) :
     |a + b + c + d| ≤ |a| + |b| + |c| + |d| := by
-  linarith [abs_add (a + b + c) d, abs_add (a + b) c, abs_add a b]
+  linarith [abs_add_le (a + b + c) d, abs_add_le (a + b) c, abs_add_le a b]
 
 theorem abs_add_five_le (a b c d e : ℝ) :
     |a + b + c + d + e| ≤ |a| + |b| + |c| + |d| + |e| := by
-  linarith [abs_add (a + b + c + d) e, abs_add_four_le a b c d]
+  linarith [abs_add_le (a + b + c + d) e, abs_add_four_le a b c d]
 
 /-- The Haldane exponent `-t/h` is nonpositive for nonnegative time and half-time. -/
 theorem haldane_argument_nonpos (t halfTime : ℝ) (ht : 0 ≤ t) (hh : 0 ≤ halfTime) :

@@ -31,7 +31,7 @@ theorem haldane_equilibrium (pressure k t : ℝ) :
 
 theorem schreiner_initial (initial start rate k : ℝ) :
     schreiner initial start rate k 0 = initial := by
-  simp only [schreiner, mul_zero, Real.exp_zero, sub_zero, zero_sub, mul_one]
+  simp only [schreiner, mul_zero, Real.exp_zero, zero_sub, mul_one]
   ring
 
 theorem schreiner_stationary (initial start k t : ℝ) :
@@ -64,24 +64,25 @@ theorem haldane_containment (initial inspired k t : ℝ)
 private theorem decay_derivative (k t : ℝ) :
     HasDerivAt (fun s : ℝ => Real.exp (-k * s))
       (-k * Real.exp (-k * t)) t := by
-  convert ((hasDerivAt_id t).const_mul (-k)).exp using 1; simp; ring
+  exact ((hasDerivAt_id t).const_mul (-k)).exp.congr_deriv
+    (show Real.exp (-k * t) * (-k * 1) = _ by ring)
 
 /-- The constant-pressure expression satisfies the tissue uptake ODE. -/
 theorem haldane_ode (initial inspired k t : ℝ) :
     HasDerivAt (haldane initial inspired k)
       (k * (inspired - haldane initial inspired k t)) t := by
-  convert (hasDerivAt_const t inspired).add
-    ((decay_derivative k t).const_mul (initial - inspired)) using 1;
-    simp [haldane]; ring
+  exact ((hasDerivAt_const t inspired).add
+    ((decay_derivative k t).const_mul (initial - inspired))).congr_deriv
+    (by unfold haldane; ring)
 
 /-- The moving-pressure expression satisfies the linear-ramp uptake ODE. -/
 theorem schreiner_ode (initial start rate k t : ℝ) (hk : k ≠ 0) :
     HasDerivAt (schreiner initial start rate k)
       (k * (start + rate * t - schreiner initial start rate k t)) t := by
-  convert ((hasDerivAt_const t start).add
+  exact (((hasDerivAt_const t start).add
     (((hasDerivAt_id t).sub_const (1 / k)).const_mul rate)).sub
-    ((decay_derivative k t).const_mul (start - initial - rate / k)) using 1;
-    simp [schreiner]; field_simp; ring
+    ((decay_derivative k t).const_mul (start - initial - rate / k))).congr_deriv
+    (by unfold schreiner; field_simp; ring)
 
 /-- The real decay rate corresponding to a half-time. -/
 noncomputable def decayRate (halfTime : ℝ) : ℝ := Real.log 2 / halfTime
