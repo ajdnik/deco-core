@@ -12,7 +12,14 @@ computes it are folds over that list, path for path:
 * a move runs the Schreiner kernel from its start to its end pressure, and
   falls back to the stay path when the two computed ambient pressures are
   equal, as `transit_unchecked` does;
-* a segment of no duration changes nothing.
+* a segment of no duration changes nothing;
+* a hold on a rebreather loop runs the Haldane kernel on the loop's
+  equivalent gas: oxygen, the plain diluent, or the diluent's inert gas at the
+  ambient pressure less the setpoint (`hold_loop_unchecked`), within `2^-37`
+  bar of the real inspired pressure (`loop_inspired_close`). A hold within
+  `2^-30` bar of a boundary where the loop changes character is outside the
+  domain, since rounding there can pick the other side. Depth changes on the
+  loop are not covered.
 
 libm's exp2 is a function `exp2c` that satisfies the certificate
 (`Exp2Output`) and Kani's upper bound of one at every finite, nonpositive
@@ -30,6 +37,8 @@ a gas with the given oxygen and helium fractions, for a duration in minutes. -/
 inductive Segment
   | stay (depth o2 he t : ℝ)
   | move (depth₁ depth₂ o2 he t : ℝ)
+  /-- A hold on a rebreather loop at setpoint `sp`, diluent `o2`/`he`. -/
+  | loopStay (depth sp o2 he t : ℝ)
 
 /-- One inert gas's fraction of a mix, `helium` selecting which. -/
 noncomputable def realFraction (helium : Bool) (o2 he : ℝ) : ℝ :=
@@ -45,6 +54,18 @@ noncomputable def realAmbient (surface mpb depth : ℝ) : ℝ := surface + depth
 noncomputable def realInspired (surface mpb : ℝ) (helium : Bool) (o2 he depth : ℝ) : ℝ :=
   realFraction helium o2 he * (realAmbient surface mpb depth - 627 / 10000)
 
+/-- The inert pressure of one gas a rebreather loop delivers at a depth, with
+setpoint `sp` and a diluent of oxygen fraction `o2` and helium fraction `he`:
+none below `sp + 0.0627`, the plain diluent at or above `sp/o2 + 0.0627`, and
+in between the diluent's inert gas in its own proportions, breathed at the
+ambient pressure less the setpoint (`loopInert`). -/
+noncomputable def realLoopInspired (surface mpb sp : ℝ) (helium : Bool) (o2 he depth : ℝ) : ℝ :=
+  if realAmbient surface mpb depth ≤ sp + 627 / 10000 then 0
+  else if 0 < o2 ∧ sp / o2 + 627 / 10000 ≤ realAmbient surface mpb depth then
+    realInspired surface mpb helium o2 he depth
+  else (if helium then he / (1 - o2) else (1 - o2 - he) / (1 - o2)) *
+    (realAmbient surface mpb depth - sp - 627 / 10000)
+
 /-- One segment of the real model, for one inert gas in a compartment of
 half-time `h`. -/
 noncomputable def realStep (surface mpb h : ℝ) (helium : Bool) : Segment → ℝ → ℝ
@@ -53,6 +74,7 @@ noncomputable def realStep (surface mpb h : ℝ) (helium : Bool) : Segment → �
     schreiner T (realInspired surface mpb helium o2 he d₁)
       (realFraction helium o2 he * (realAmbient surface mpb d₂ - realAmbient surface mpb d₁) / t)
       (decayRate h) t
+  | .loopStay d sp o2 he t, T => haldane T (realLoopInspired surface mpb sp helium o2 he d) (decayRate h) t
 
 /-- `constant_depth_unchecked` for one gas, at a computed ambient pressure. -/
 noncomputable def fpStay (rnd exp2c : ℝ → ℝ) (vapour h : ℝ) (helium : Bool) (o2 he a t T : ℝ) :
@@ -61,6 +83,19 @@ noncomputable def fpStay (rnd exp2c : ℝ → ℝ) (vapour h : ℝ) (helium : Bo
     binary64Interpolation rnd T (fpInspired rnd vapour (fpFraction rnd helium o2 he) a)
       (exp2c (rnd (-t / h)))
   else T
+
+/-- A hold on the loop as Rust computes it (`hold_loop_unchecked` and
+`Rebreather::drive_at`): oxygen, the plain diluent, or an equivalent gas of no
+oxygen and the diluent's helium share, breathed at the ambient pressure less
+the setpoint. -/
+noncomputable def fpLoopStay (rnd exp2c : ℝ → ℝ) (vapour surface mpb h : ℝ) (helium : Bool)
+    (sp o2 he d t T : ℝ) : ℝ :=
+  if rnd (fpNitrogenFraction rnd o2 he + he) ≤ 0 ∨ fpAmbient rnd surface d mpb ≤ rnd (sp + vapour)
+  then fpStay rnd exp2c vapour h helium 1 0 (fpAmbient rnd surface d mpb) t T
+  else if 0 < o2 ∧ rnd (rnd (sp / o2) + vapour) ≤ fpAmbient rnd surface d mpb then
+    fpStay rnd exp2c vapour h helium o2 he (fpAmbient rnd surface d mpb) t T
+  else fpStay rnd exp2c vapour h helium 0 (rnd (he / rnd (fpNitrogenFraction rnd o2 he + he)))
+    (rnd (fpAmbient rnd surface d mpb - sp)) t T
 
 /-- One segment as Rust computes it, for one inert gas. -/
 noncomputable def fpStep (rnd exp2c : ℝ → ℝ) (vapour surface mpb h : ℝ) (helium : Bool) :
@@ -78,6 +113,7 @@ noncomputable def fpStep (rnd exp2c : ℝ → ℝ) (vapour surface mpb h : ℝ) 
               rnd (fpAmbient rnd surface d₁ mpb - vapour))) / t))
           t h (exp2c (rnd (-t / h)))
     else T
+  | .loopStay d sp o2 he t, T => fpLoopStay rnd exp2c vapour surface mpb h helium sp o2 he d t T
 
 /-- Run a list of segments from a starting tension. -/
 def runDive (step : Segment → ℝ → ℝ) : List Segment → ℝ → ℝ
@@ -94,6 +130,16 @@ tensions. `W0` bounds every move's steepness. -/
 noncomputable def segmentBudget (W0 : ℝ) : Segment → ℝ
   | .stay .. => 1 / (4 * 10 ^ 12)
   | .move .. => (W0 + 656) / 2 ^ 44 + 1 / 2 ^ 40
+  | .loopStay .. => 1 / (4 * 10 ^ 12) + 1 / 2 ^ 37
+
+/-- The domain of a loop hold: a setpoint in `[1/10, 3]` bar, a diluent of at most
+half oxygen and either at least 5% oxygen or none, and a depth at least `2^-30`
+bar from either boundary where the loop changes character. -/
+def LoopHoldOK (surface mpb sp o2 he d : ℝ) : Prop :=
+  0 ≤ d / mpb ∧ d / mpb ≤ 14 ∧ 1 / 10 ≤ sp ∧ sp ≤ 3 ∧ 0 ≤ he ∧ Binary64Value he ∧ o2 + he ≤ 1 ∧
+    (o2 = 0 ∨ (1 / 20 ≤ o2 ∧ o2 ≤ 1 / 2)) ∧
+    1 / 2 ^ 30 ≤ |realAmbient surface mpb d - (sp + 627 / 10000)| ∧
+    (0 < o2 → 1 / 2 ^ 30 ≤ |realAmbient surface mpb d - (sp / o2 + 627 / 10000)|)
 
 /-- The domain a segment must lie in: depths within 14 bar of the surface, a
 valid gas, a duration up to `2^40` minutes (a move at least `2^-40`), real
@@ -108,6 +154,9 @@ def SegmentOK (surface mpb W0 : ℝ) : Segment → Prop
       (∀ helium, realInspired surface mpb helium o2 he d₁ ≤ 37 / 5 ∧
         realInspired surface mpb helium o2 he d₂ ≤ 37 / 5) ∧
       |realAmbient surface mpb d₂ - realAmbient surface mpb d₁| * 640 ≤ W0 * t
+  | .loopStay d sp o2 he t =>
+    LoopHoldOK surface mpb sp o2 he d ∧ 0 ≤ t ∧ t ≤ 2 ^ 40 ∧
+      ∀ helium, realLoopInspired surface mpb sp helium o2 he d ≤ 37 / 5
 
 theorem segmentBudget_nonneg (W0 : ℝ) (hW0 : 0 ≤ W0) (s : Segment) : 0 ≤ segmentBudget W0 s := by
   cases s <;> simp only [segmentBudget] <;> positivity
@@ -196,6 +245,254 @@ theorem stay_close (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     have : (0 : ℝ) ≤ 1 / (4 * 10 ^ 12) := by positivity
     linarith
 
+/-- `fpInspired_error` with a fraction off by up to `2^-42` and a driving pressure
+off by up to `4·2^-47`, as a rebreather loop's equivalent gas has: the result
+is within `2^-37` bar. -/
+theorem fpInspired_error_loose (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (vapour fc fr ac ar : ℝ) (hvap : |vapour - 627 / 10000| ≤ 1 / 2 ^ 56)
+    (hfc0 : 0 ≤ fc) (hf : |fc - fr| ≤ 1 / 2 ^ 42) (hfr1 : fr ≤ 1)
+    (ha : |ac - ar| ≤ 4 / 2 ^ 47) (har0 : 627 / 10000 + 1 / 2 ^ 30 ≤ ar) (har1 : ar ≤ 16) :
+    0 ≤ fpInspired rnd vapour fc ac ∧
+      |fpInspired rnd vapour fc ac - fr * (ar - 627 / 10000)| ≤ 1 / 2 ^ 37 := by
+  have e := fun x hx => rnd_error_64 rnd (2 ^ 60) x hr (by norm_num) hx
+  have hdom : ∀ x : ℝ, |x| ≤ 64 → |x| ≤ 2 ^ 60 := fun x hx => hx.trans (by norm_num)
+  have hva := abs_le.mp hvap
+  have haa := abs_le.mp ha
+  have hsmall : (4 : ℝ) / 2 ^ 47 + 1 / 2 ^ 56 ≤ 1 / 2 ^ 30 := by norm_num
+  have hbd : |ac - vapour| ≤ 64 := by rw [abs_le]; constructor <;> linarith
+  have r1 := e (ac - vapour) hbd
+  set B := rnd (ac - vapour)
+  have hB0 : 0 ≤ B := nearest_ge_of_representable _ _ _ binary64Value_zero (by linarith)
+    (hr _ (hdom _ hbd))
+  set Br := ar - 627 / 10000
+  have hBr0 : 0 ≤ Br := by simp only [Br]; linarith
+  have hBr1 : Br ≤ 16 := by simp only [Br]; linarith
+  have hB : |B - Br| ≤ 6 / 2 ^ 47 := by
+    have hid : B - Br = (B - (ac - vapour)) + (ac - ar) - (vapour - 627 / 10000) := by
+      simp only [Br]; ring
+    rw [hid]
+    have := abs_sub ((B - (ac - vapour)) + (ac - ar)) (vapour - 627 / 10000)
+    have := abs_add_le (B - (ac - vapour)) (ac - ar)
+    have : (1 : ℝ) / 2 ^ 56 ≤ 1 / 2 ^ 47 := by norm_num
+    linarith
+  have hfc1 : fc ≤ 2 := by linarith [(abs_le.mp hf).2, show (1 : ℝ) / 2 ^ 42 ≤ 1 by norm_num]
+  have hBb : B ≤ 17 := by linarith [(abs_le.mp hB).2, show (6 : ℝ) / 2 ^ 47 ≤ 1 by norm_num]
+  have hprod : |fc * B| ≤ 64 := by
+    rw [abs_of_nonneg (mul_nonneg hfc0 hB0)]; nlinarith
+  have r2 := e (fc * B) hprod
+  refine ⟨nearest_ge_of_representable _ _ _ binary64Value_zero (mul_nonneg hfc0 hB0)
+    (hr _ (hdom _ hprod)), ?_⟩
+  unfold fpInspired
+  have hid : rnd (fc * B) - fr * Br = (rnd (fc * B) - fc * B) + fc * (B - Br) + (fc - fr) * Br := by
+    ring
+  rw [hid]
+  have h1 : |fc * (B - Br)| ≤ 2 * (6 / 2 ^ 47) := by
+    rw [abs_mul, abs_of_nonneg hfc0]; exact mul_le_mul hfc1 hB (abs_nonneg _) (by norm_num)
+  have h2 : |(fc - fr) * Br| ≤ 1 / 2 ^ 42 * 16 := by
+    rw [abs_mul, abs_of_nonneg hBr0]; exact mul_le_mul hf hBr1 hBr0 (by positivity)
+  have := abs_add_le ((rnd (fc * B) - fc * B) + fc * (B - Br)) ((fc - fr) * Br)
+  have := abs_add_le (rnd (fc * B) - fc * B) (fc * (B - Br))
+  have : (1 : ℝ) / 2 ^ 47 + 2 * (6 / 2 ^ 47) + 1 / 2 ^ 42 * 16 ≤ 1 / 2 ^ 37 := by norm_num
+  linarith
+
+-- A long case analysis; it needs more than the default elaboration budget.
+set_option maxHeartbeats 2000000 in
+/-- On a loop hold the computed regime is the real one, and the computed inspired
+pressure is within `2^-37` bar of the real one. -/
+theorem loop_inspired_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
+    (vapour surface mpb : ℝ) (helium : Bool) (sp o2 he d : ℝ)
+    (hvap : |vapour - 627 / 10000| ≤ 1 / 2 ^ 56) (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 2)
+    (hok : LoopHoldOK surface mpb sp o2 he d) :
+    ∃ o2' he' a', (∀ exp2c h t T, fpLoopStay rnd exp2c vapour surface mpb h helium sp o2 he d t T =
+        fpStay rnd exp2c vapour h helium o2' he' a' t T) ∧
+      0 ≤ fpInspired rnd vapour (fpFraction rnd helium o2' he') a' ∧
+      0 ≤ realLoopInspired surface mpb sp helium o2 he d ∧
+      |fpInspired rnd vapour (fpFraction rnd helium o2' he') a' -
+        realLoopInspired surface mpb sp helium o2 he d| ≤ 1 / 2 ^ 37 := by
+  obtain ⟨hd0, hd1, hsp0, hsp1, hhe, hhev, hsum, ho, hsep1, hsep2⟩ := hok
+  have e := fun x hx => rnd_error_64 rnd (2 ^ 60) x hr (by norm_num) hx
+  have hdom : ∀ x : ℝ, |x| ≤ 64 → |x| ≤ 2 ^ 60 := fun x hx => hx.trans (by norm_num)
+  have hva := abs_le.mp hvap
+  have ho0 : 0 ≤ o2 := by
+    rcases ho with h | h
+    · rw [h]
+    · linarith [h.1]
+  have ho1 : o2 ≤ 1 / 2 := by
+    rcases ho with h | h
+    · rw [h]; norm_num
+    · linarith [h.2]
+  set A := realAmbient surface mpb d
+  have hA : 1 / 2 ≤ A ∧ A ≤ 16 := by simp only [A, realAmbient]; constructor <;> linarith
+  have hAdef : A = surface + d / mpb := rfl
+  have hamb := fpAmbient_error rnd hr surface d mpb hs0 hs1 hd0 hd1
+  set a := fpAmbient rnd surface d mpb
+  have haa := abs_le.mp hamb
+  -- The diluent's inert fraction, computed: within `3·2^-47` of `1 - o2 ≥ 1/2`.
+  obtain ⟨hn0, hn⟩ := fpNitrogenFraction_error rnd hr o2 he ho0 hhe hsum
+  set n2 := fpNitrogenFraction rnd o2 he
+  have hni : |n2 + he| ≤ 64 := by
+    have := abs_le.mp hn; rw [abs_le]; constructor <;> linarith
+  have ri := e (n2 + he) hni
+  set inert := rnd (n2 + he)
+  have hinert : |inert - (1 - o2)| ≤ 3 / 2 ^ 47 := by
+    have hid : inert - (1 - o2) = (inert - (n2 + he)) + (n2 - (1 - o2 - he)) := by ring
+    rw [hid]; have := abs_add_le (inert - (n2 + he)) (n2 - (1 - o2 - he)); linarith
+  have hinert0 : ¬ inert ≤ 0 := by
+    have := (abs_le.mp hinert).1; have : (3 : ℝ) / 2 ^ 47 ≤ 1 / 4 := by norm_num
+    intro h; linarith
+  -- The shallow boundary, computed.
+  have hc1 := e (sp + vapour) (by rw [abs_le]; constructor <;> linarith)
+  have hc1' := abs_le.mp hc1
+  have hsepabs := abs_le.mp (le_refl |A - (sp + 627 / 10000)|)
+  have hgap : (2 : ℝ) / 2 ^ 47 + 1 / 2 ^ 47 + 1 / 2 ^ 56 < 1 / 2 ^ 30 := by norm_num
+  by_cases hox : A ≤ sp + 627 / 10000
+  · -- Real oxygen: so computed oxygen too; nothing inert is breathed.
+    have hA' : A ≤ sp + 627 / 10000 - 1 / 2 ^ 30 := by
+      rw [abs_of_nonpos (by linarith)] at hsep1; linarith
+    have hcomp : a ≤ rnd (sp + vapour) := by linarith
+    refine ⟨1, 0, a, fun exp2c h t T => ?_, ?_, ?_, ?_⟩
+    · unfold fpLoopStay; rw [ite_eq_left (Or.inr hcomp)]
+    · have h0 : fpFraction rnd helium 1 0 = 0 := by
+        cases helium <;> simp only [fpFraction, fpNitrogenFraction, ite_true, Bool.false_eq_true,
+          ite_false, add_zero]
+        rw [binary64_nearest_exact _ _ binary64Value_one (hr 1 (by norm_num)), sub_self,
+          binary64_nearest_exact _ _ binary64Value_zero (hr 0 (by norm_num))]
+      rw [h0, fpInspired, zero_mul, binary64_nearest_exact _ _ binary64Value_zero (hr 0 (by norm_num))]
+    · simp only [realLoopInspired, A] at hox ⊢; rw [ite_eq_left hox]
+    · have h0 : fpFraction rnd helium 1 0 = 0 := by
+        cases helium <;> simp only [fpFraction, fpNitrogenFraction, ite_true, Bool.false_eq_true,
+          ite_false, add_zero]
+        rw [binary64_nearest_exact _ _ binary64Value_one (hr 1 (by norm_num)), sub_self,
+          binary64_nearest_exact _ _ binary64Value_zero (hr 0 (by norm_num))]
+      have hre : realLoopInspired surface mpb sp helium o2 he d = 0 := by
+        simp only [realLoopInspired, A] at hox ⊢; rw [ite_eq_left hox]
+      rw [h0, fpInspired, zero_mul, binary64_nearest_exact _ _ binary64Value_zero (hr 0 (by norm_num)),
+        hre, sub_self, abs_zero]
+      positivity
+  · have hA' : sp + 627 / 10000 + 1 / 2 ^ 30 ≤ A := by
+      rw [abs_of_nonneg (by linarith)] at hsep1; linarith
+    have hcomp : ¬ (inert ≤ 0 ∨ a ≤ rnd (sp + vapour)) := by
+      rintro (h | h)
+      · exact hinert0 h
+      · linarith
+    have hreal1 : realLoopInspired surface mpb sp helium o2 he d =
+        if 0 < o2 ∧ sp / o2 + 627 / 10000 ≤ A then realInspired surface mpb helium o2 he d
+        else (if helium then he / (1 - o2) else (1 - o2 - he) / (1 - o2)) *
+          (A - sp - 627 / 10000) := by
+      simp only [realLoopInspired, A]; rw [ite_eq_right hox]
+    -- The deep boundary, computed, when the diluent has oxygen.
+    have hdeep : 0 < o2 → (sp / o2 + 627 / 10000 ≤ A ↔
+        rnd (rnd (sp / o2) + vapour) ≤ a) := by
+      intro hop
+      have ho' : 1 / 20 ≤ o2 := by
+        rcases ho with h | h
+        · linarith
+        · exact h.1
+      have hq : sp / o2 ≤ 60 := by rw [div_le_iff₀ hop]; linarith
+      have hq0 : 0 ≤ sp / o2 := div_nonneg (by linarith) hop.le
+      have rq := e (sp / o2) (by rw [abs_of_nonneg hq0]; linarith)
+      have rc := e (rnd (sp / o2) + vapour) (by
+        have := abs_le.mp rq; rw [abs_le]; constructor <;> linarith)
+      have rqa := abs_le.mp rq
+      have rca := abs_le.mp rc
+      have hs2 := hsep2 hop
+      constructor
+      · intro h
+        rw [abs_of_nonneg (by linarith)] at hs2
+        linarith
+      · intro h
+        by_contra hlt
+        push Not at hlt
+        rw [abs_of_neg (by linarith)] at hs2
+        linarith
+    by_cases hdil : 0 < o2 ∧ sp / o2 + 627 / 10000 ≤ A
+    · -- Real plain diluent: so computed plain diluent.
+      have hcomp2 : 0 < o2 ∧ rnd (rnd (sp / o2) + vapour) ≤ a :=
+        ⟨hdil.1, (hdeep hdil.1).mp hdil.2⟩
+      obtain ⟨-, -, -, -, -, hAr0, hAc0, hAc⟩ :=
+        segment_inspired rnd hr vapour surface mpb helium o2 he d hvap hs0 hs1 hd0 hd1 ho0 hhe hsum
+      refine ⟨o2, he, a, fun exp2c h t T => ?_, hAc0, ?_, ?_⟩
+      · unfold fpLoopStay; rw [ite_eq_right hcomp, ite_eq_left hcomp2]
+      · rw [hreal1, ite_eq_left hdil]; exact hAr0
+      · rw [hreal1, ite_eq_left hdil]
+        exact hAc.trans (by norm_num)
+    · -- Real in between: so computed in between, on the equivalent gas.
+      have hcomp2 : ¬ (0 < o2 ∧ rnd (rnd (sp / o2) + vapour) ≤ a) := by
+        rintro ⟨hop, h⟩; exact hdil ⟨hop, (hdeep hop).mpr h⟩
+      -- The helium share of the diluent's inert gas.
+      have hin0 : 1 / 4 ≤ inert := by
+        have := (abs_le.mp hinert).1; have : (3 : ℝ) / 2 ^ 47 ≤ 1 / 4 := by norm_num
+        linarith
+      have hheI : he ≤ inert := nearest_ge_of_representable _ _ _ hhev (by linarith)
+        (hr _ (hdom _ hni))
+      have hq : |he / inert| ≤ 64 := by
+        rw [abs_of_nonneg (div_nonneg hhe (by linarith))]
+        rw [div_le_iff₀ (by linarith)]; linarith
+      have rs := e (he / inert) hq
+      set share := rnd (he / inert)
+      have hsv : Binary64Value share := (hr _ (hdom _ hq)).1
+      have hs0' : 0 ≤ share := nearest_ge_of_representable _ _ _ binary64Value_zero
+        (div_nonneg hhe (by linarith)) (hr _ (hdom _ hq))
+      have hs1' : share ≤ 1 := nearest_le_of_representable _ _ _ binary64Value_one
+        ((div_le_one (by linarith)).mpr hheI) (hr _ (hdom _ hq))
+      have hI : 0 < 1 - o2 := by linarith
+      have hshare : |share - he / (1 - o2)| ≤ 16 / 2 ^ 47 := by
+        have hdiff : |he / inert - he / (1 - o2)| ≤ 15 / 2 ^ 47 := by
+          rw [div_sub_div _ _ (by linarith) (ne_of_gt hI), abs_div,
+            abs_of_pos (mul_pos (by linarith) hI), div_le_iff₀ (mul_pos (by linarith) hI)]
+          rw [show he * (1 - o2) - inert * he = he * ((1 - o2) - inert) by ring, abs_mul,
+            abs_of_nonneg hhe, abs_sub_comm]
+          have h1 : he * |inert - (1 - o2)| ≤ 1 * (3 / 2 ^ 47) :=
+            mul_le_mul (by linarith) hinert (abs_nonneg _) (by norm_num)
+          have hin : 9 / 20 ≤ inert := by
+            have := (abs_le.mp hinert).1; have : (3 : ℝ) / 2 ^ 47 ≤ 1 / 20 := by norm_num
+            linarith
+          have h2 : 1 / 5 ≤ inert * (1 - o2) := by nlinarith
+          have h3 : (1 : ℝ) * (3 / 2 ^ 47) ≤ 15 / 2 ^ 47 * (1 / 5) := by norm_num
+          have h4 : 15 / 2 ^ 47 * (1 / 5) ≤ 15 / 2 ^ 47 * (inert * (1 - o2)) :=
+            mul_le_mul_of_nonneg_left h2 (by positivity)
+          linarith
+        have := abs_sub_le share (he / inert) (he / (1 - o2))
+        linarith
+      have hshr1 : he / (1 - o2) ≤ 1 := (div_le_one hI).mpr (by linarith)
+      have hshr0 : 0 ≤ he / (1 - o2) := div_nonneg hhe hI.le
+      -- The driving pressure, ambient less the setpoint.
+      have hdr := e (a - sp) (by rw [abs_le]; constructor <;> linarith)
+      have hdrive : |rnd (a - sp) - (A - sp)| ≤ 4 / 2 ^ 47 := by
+        have := abs_sub_le (rnd (a - sp)) (a - sp) (A - sp)
+        rw [show a - sp - (A - sp) = a - A by ring] at this
+        have : |a - A| ≤ 2 / 2 ^ 47 := by rw [hAdef]; exact hamb
+        linarith
+      -- Per gas: the computed fraction of the equivalent gas.
+      have hfrac : 0 ≤ fpFraction rnd helium 0 share ∧
+          |fpFraction rnd helium 0 share -
+            (if helium then he / (1 - o2) else (1 - o2 - he) / (1 - o2))| ≤ 1 / 2 ^ 42 ∧
+          (if helium then he / (1 - o2) else (1 - o2 - he) / (1 - o2)) ≤ 1 ∧
+          0 ≤ (if helium then he / (1 - o2) else (1 - o2 - he) / (1 - o2)) := by
+        cases helium with
+        | true =>
+          simp only [fpFraction, ite_true]
+          exact ⟨hs0', hshare.trans (by norm_num), hshr1, hshr0⟩
+        | false =>
+          simp only [fpFraction, fpNitrogenFraction, Bool.false_eq_true, ite_false, zero_add]
+          rw [binary64_nearest_exact _ _ hsv (hr _ (hdom _ (by rw [abs_of_nonneg hs0']; linarith)))]
+          have hn2r : (1 - o2 - he) / (1 - o2) = 1 - he / (1 - o2) := by field_simp
+          rw [hn2r]
+          have h1 := e (1 - share) (by rw [abs_le]; constructor <;> linarith)
+          refine ⟨nearest_ge_of_representable _ _ _ binary64Value_zero (by linarith)
+            (hr _ (hdom _ (by rw [abs_le]; constructor <;> linarith))), ?_, by linarith, by linarith⟩
+          have := abs_sub_le (rnd (1 - share)) (1 - share) (1 - he / (1 - o2))
+          rw [show 1 - share - (1 - he / (1 - o2)) = -(share - he / (1 - o2)) by ring, abs_neg] at this
+          have : (1 : ℝ) / 2 ^ 47 + 16 / 2 ^ 47 ≤ 1 / 2 ^ 42 := by norm_num
+          linarith
+      obtain ⟨hfc0, hfc, hfr1, hfr0⟩ := hfrac
+      obtain ⟨hAc0, hAc⟩ := fpInspired_error_loose rnd hr vapour _ _ (rnd (a - sp)) (A - sp) hvap
+        hfc0 hfc hfr1 hdrive (by linarith) (by linarith)
+      refine ⟨0, share, rnd (a - sp), fun exp2c h t T => ?_, hAc0, ?_, ?_⟩
+      · unfold fpLoopStay; rw [ite_eq_right hcomp, ite_eq_right hcomp2]
+      · rw [hreal1, ite_eq_right hdil]; exact mul_nonneg hfr0 (by linarith)
+      · rw [hreal1, ite_eq_right hdil, show A - sp - 627 / 10000 = (A - sp) - 627 / 10000 by ring]
+        exact hAc
 -- 2^-1074 and binary64Max are past Lean's default limits on literal powers.
 set_option exponentiation.threshold 1100 in
 set_option maxRecDepth 20000 in
@@ -355,6 +652,28 @@ theorem step_close (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
       simp only [segmentBudget]
       have : (W0 + 640 + 16) / 2 ^ 44 = (W0 + 656) / 2 ^ 44 := by ring
       linarith
+  | loopStay d sp o2 he t =>
+    obtain ⟨hloop, ht0, ht1, hins⟩ := hok
+    obtain ⟨o2', he', a', heq, hAc0, hAr0, hAc⟩ :=
+      loop_inspired_close rnd hr vapour surface mpb helium sp o2 he d hvap hs0 hs1 hloop
+    set Ac := fpInspired rnd vapour (fpFraction rnd helium o2' he') a'
+    set Ar := realLoopInspired surface mpb sp helium o2 he d
+    have hAr1 := hins helium
+    have hAc1 : Ac ≤ 15 / 2 := by
+      linarith [(abs_le.mp hAc).2, show (1 : ℝ) / 2 ^ 37 ≤ 1 / 10 by norm_num]
+    have hfp : fpStep rnd exp2c vapour surface mpb h helium (.loopStay d sp o2 he t) C =
+        fpStay rnd exp2c vapour h helium o2' he' a' t C := heq exp2c h t C
+    obtain ⟨hv, hb⟩ := stay_close rnd exp2c hr hexp2 vapour h helium o2' he' a' t C R Ac Ar hh0 ht0
+      ht1 rfl hAc0 hAc1 hC hC0 hC1
+    have hcont := haldane_containment R Ar (decayRate h) t hk.le ht0
+    refine ⟨hfp ▸ hv, ?_, le_trans (le_min hR0 hAr0) hcont.1, le_trans hcont.2 (max_le hR1 hAr1)⟩
+    rw [hfp]
+    simp only [segmentBudget]
+    have hm : max |C - R| |Ac - Ar| ≤ max |C - R| (1 / 2 ^ 41) + 1 / 2 ^ 37 := by
+      have h1 : |C - R| ≤ max |C - R| (1 / 2 ^ 41) := le_max_left _ _
+      have h2 : (0 : ℝ) ≤ max |C - R| (1 / 2 ^ 41) := le_trans (abs_nonneg _) h1
+      exact max_le (by linarith) (by linarith)
+    exact hb.trans (by linarith)
 
 /-- A whole run, for one gas: the computed tension is a binary64 value in
 `[0, 7.5]` (nonnegative because the model accepted every update), within
