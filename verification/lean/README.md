@@ -6,7 +6,7 @@ For a one-page summary of what is verified and on what it rests, see
 This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
 gradient factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
-It has **248 kernel-checked public theorems**; each topic's document below
+It has **285 kernel-checked public theorems**; each topic's document below
 lists its own. The specification does not claim that the Rust floating-point
 implementation equals the real-number model.
 
