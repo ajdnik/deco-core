@@ -4,6 +4,7 @@ Mathlib.Analysis.SpecialFunctions.Log.Basic
 Mathlib.Analysis.SpecialFunctions.Log.Deriv
 Mathlib.Analysis.SpecialFunctions.Pow.Real
 Mathlib.Data.Nat.Log
+Mathlib.MeasureTheory.Integral.IntervalIntegral.FundThmCalculus
 Mathlib.Tactic.FieldSimp
 Mathlib.Tactic.Linarith
 Mathlib.Tactic.Positivity

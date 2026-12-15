@@ -26,3 +26,6 @@ import DecoSpec.SchreinerRounding
 import DecoSpec.DiveModel
 import DecoSpec.CnsMonotone
 import DecoSpec.LoopRamp
+import DecoSpec.LoopIntegral
+import DecoSpec.LoopLeg
+import DecoSpec.DiveRun

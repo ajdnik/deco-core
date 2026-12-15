@@ -65,7 +65,7 @@ steepness: the kernel cancels terms of size `|R|/k ≈ 1.44 |R| h`. -/
 theorem fpSchreiner_error_and_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (ln2 initial start rate t h decay W δe : ℝ)
     (hln : |ln2 - Real.log 2| ≤ 1 / 2 ^ 54)
-    (hP0 : 0 ≤ initial) (hP1 : initial ≤ 16) (hA0 : 0 ≤ start) (hA1 : start ≤ 16)
+    (hA0 : -1 ≤ start) (hA1 : start ≤ 16) (hAP : |start - initial| ≤ 16)
     (hh0 : 1 ≤ h) (hh1 : h ≤ 640) (ht : 0 ≤ t) (ht1 : t ≤ 2 ^ 40) (hRt : |rate| * t ≤ 16)
     (hW : |rate| * h ≤ W) (hW1 : W ≤ 2 ^ 20)
     (he : |decay - Real.exp (-(decayRate h) * t)| ≤ δe) (hδ : δe ≤ 1 / 2 ^ 40) :
@@ -226,13 +226,15 @@ theorem fpSchreiner_error_and_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rn
     linarith
   -- `A + m1`.
   have hs1b : |start + m1| ≤ 33 + 2 * W := by
-    have := abs_add_le start m1; rw [abs_of_nonneg hA0] at this; linarith
+    have := abs_add_le start m1
+    have : |start| ≤ 16 := by rw [abs_le]; constructor <;> linarith
+    linarith
   have r5 := er (start + m1) (hs1b.trans (by
     have : (33 : ℝ) + 2 * 2 ^ 20 ≤ 2 ^ 60 := by norm_num
     linarith))
   set s1 := rnd (start + m1)
   -- `A - P`, `R / kc`, and their difference.
-  have ha1b : |start - initial| ≤ 16 := by rw [abs_le]; constructor <;> linarith
+  have ha1b : |start - initial| ≤ 16 := hAP
   have r6 := er (start - initial) (ha1b.trans (by norm_num))
   set a1 := rnd (start - initial)
   have hrkc : |rate / kc - rate * K| ≤ |rate| * K / 2 ^ 48 := by
@@ -416,7 +418,8 @@ theorem fpSchreiner_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60)
     |fpSchreiner rnd ln2 initial start rate t h decay -
       schreiner initial start rate (decayRate h) t| ≤
       (16 + 2 * W) * δe + (W + 16) / 2 ^ 45 :=
-  (fpSchreiner_error_and_value rnd hr ln2 initial start rate t h decay W δe hln hP0 hP1 hA0 hA1
+  (fpSchreiner_error_and_value rnd hr ln2 initial start rate t h decay W δe hln (by linarith) hA1
+    (by rw [abs_le]; constructor <;> linarith)
     hh0 hh1 ht ht1 hRt hW hW1 he hδ).2
 
 -- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.

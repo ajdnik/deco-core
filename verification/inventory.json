@@ -604,7 +604,7 @@
     {
       "id": "moving-schreiner",
       "status": "open",
-      "acceptance": "General implementation correctness and numerical error bounds, including short transits and cancellation. Done in Lean: an error bound for the rounded kernel with its dependence on ramp steepness stated (verification/lean/DecoSpec/SchreinerRounding.lean). Done in Lean: rebreather loop depth changes that stay in one regime, with the rounded equivalent gas, cut test and pace (verification/lean/DecoSpec/DiveModel.lean, loopRamp_close). Open: Kani containment for general ramps, which times out; loop legs across a regime boundary."
+      "acceptance": "General implementation correctness and numerical error bounds, including short transits and cancellation. Done in Lean: an error bound for the rounded kernel with its dependence on ramp steepness stated (verification/lean/DecoSpec/SchreinerRounding.lean). Done in Lean: rebreather loop depth changes, across regime boundaries or not, against the exact tissue equation along the loop's inspired pressure (verification/lean/DecoSpec/LoopLeg.lean, loopLeg_close). Open: Kani containment for general ramps, which times out; loop legs ending within 2^-30 bar of a regime boundary."
     },
     {
       "id": "physiological-real-specification",

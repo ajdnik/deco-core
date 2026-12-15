@@ -117,13 +117,12 @@ Each theorem states its own.
 
 ## What is open
 
-- **Rebreather loop legs near or across a boundary under rounding.** Loop
-  holds are covered at any depth. Depth changes are covered while they stay in
-  one regime, at least `2^-30` bar from a boundary where the loop changes
-  character. A leg that crosses one is cut at the computed boundary, which is
-  not analysed. Kani containment
-  for general Schreiner ramps also still times out; the Lean error bound covers
-  them instead.
+- **Rebreather loop legs that end next to a boundary under rounding.** Loop
+  holds are covered at any depth, and depth changes whether or not they cross a
+  boundary where the loop changes character, as long as each end is at least
+  `2^-30` bar from both boundaries and the leg is no faster than 128 bar a
+  minute. Kani containment for general Schreiner ramps also still times out;
+  the Lean error bound covers them instead.
 - **A tighter whole-dive bound.** The `4900` is a worst-case product of
   sensitivity constants and is not tight.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
