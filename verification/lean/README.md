@@ -6,7 +6,7 @@ For a one-page summary of what is verified and on what it rests, see
 This standalone Lean 4 project covers compartment kinetics, binary64 rounding,
 gradient factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
-It has **248 kernel-checked public theorems**; each topic's document below
+It has **289 kernel-checked public theorems**; each topic's document below
 lists its own. The specification does not claim that the Rust floating-point
 implementation equals the real-number model.
 
@@ -121,7 +121,8 @@ the rounded GF reference, to the reported ceiling.
 [LOOP.md](LOOP.md) specifies the inert gas a rebreather loop delivers, its
 continuity, and why a loop depth change integrates exactly.
 [HOLD_SEARCH.md](HOLD_SEARCH.md) specifies the planner's stop search and proves
-it finds the first clearing minute within a logarithmic number of trials.
+it finds the first clearing minute within a logarithmic number of trials, and
+that the planner loop ends within a number of steps linear in the depth.
 [OXYGEN.md](OXYGEN.md) specifies accumulation, the pressure threshold, CNS
 recovery bounds, the 90-minute half-time and segment composition. Nonlinear libm
 accuracy and floating-point refinement of these clocks remain open.

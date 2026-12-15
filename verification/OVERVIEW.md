@@ -37,7 +37,9 @@ rounding model of them; it does not read the Rust code.
   search returns the first clearing minute within `2 ⌈log₂ cap⌉ + 2` trials.
   Waiting is proved never to raise the ceiling, up to the bisection's
   resolution, when every compartment is off-gassing with fixed coefficients;
-  beyond that case it is a regression test. ([HOLD_SEARCH.md](lean/HOLD_SEARCH.md))
+  beyond that case it is a regression test. Given that, the planner loop
+  surfaces or reports a stop too long within `(d + 1) (4 ⌈log₂ cap⌉ + 8)`
+  steps from stop depth `d`. ([HOLD_SEARCH.md](lean/HOLD_SEARCH.md#the-planner-loop))
 - **Oxygen and loops.** CNS and OTU charging and recovery, the CNS limit past
   the NOAA table, and the inert pressure a rebreather loop delivers. The CNS
   table limit never rises with pressure, under binary64 rounding.
@@ -61,11 +63,11 @@ rounding model of them; it does not read the Rust code.
   coefficient blend and the rounded ceiling search: at the ceiling the model
   reports, and at every deeper pressure up to 16 bar, the real model on the
   real tensions is short of its allowance by at most
-  `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two microbar for a planned dive of
-  a thousand segments, fifty for ten hours sampled every second. A dive given
+  `2^-30 + 140 (2^-41 + N/(4·10^12))` bar: under `4·10^-8` bar for a planned
+  dive of a thousand segments, two microbar for ten hours sampled every second. A dive given
   as a list of stays, moves and rebreather loop holds and depth changes is
   covered the same way,
-  each segment adding its own budget: about `6·10^-5` bar for a thousand stays
+  each segment adding its own budget: about `2·10^-6` bar for a thousand stays
   and a hundred moves. Everything about the computed run is derived except
   that the model accepted every update, which its validation enforces.
   ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-dive-as-a-list-of-segments)) ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
@@ -111,26 +113,30 @@ gate rather than pass.
 **Domains.** The rounding results hold on the model's working domain: tissue
 and ambient pressures up to 16 bar (7.5 bar per inert gas), a surface pressure
 of at least half a bar, the published ZH-L16 coefficients (the bounds used
-contain every table entry with margin), gradient factors in `[0, 1]`, and a
+contain every table entry with margin, and a compartment's helium and nitrogen
+coefficients differ by at most `1/2` in `a` and `1/10` in `b`, checked against
+the tables), gradient factors in `[0, 1]`, and a
 compartment that has breathed air (total tension at least a quarter bar).
 Each theorem states its own.
 
 ## What is open
 
-- **Rebreather loop legs near or across a boundary under rounding.** Loop
-  holds are covered at any depth. Depth changes are covered while they stay in
-  one regime, at least `2^-30` bar from a boundary where the loop changes
-  character. A leg that crosses one is cut at the computed boundary, which is
-  not analysed. Kani containment
-  for general Schreiner ramps also still times out; the Lean error bound covers
-  them instead.
-- **A tighter whole-dive bound.** The `4900` is a worst-case product of
-  sensitivity constants and is not tight.
+- **Rebreather loop legs that end next to a boundary under rounding.** Loop
+  holds are covered at any depth, and depth changes whether or not they cross a
+  boundary where the loop changes character, as long as each end is at least
+  `2^-30` bar from both boundaries and the leg is no faster than 128 bar a
+  minute. Kani containment for general Schreiner ramps also still times out;
+  the Lean error bound covers them instead.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
-- **Whole-model state.** That actual numerical updates keep every compartment
-  valid, and that the real validator accepts every valid snapshot.
-- **The planner loop.** Termination for arbitrary configurations, multiple
-  stops and gas switches, and continuous ascent clearance.
+- **Whole-model state.** Every public update is proved atomic in Kani: it
+  commits only a copy the validator accepted, and an error leaves the model
+  bit for bit unchanged. Open: that valid updates in the model's domain always
+  pass the real validator, and that it accepts every valid snapshot.
+- **The planner loop.** Termination is proved for a model of the step machine
+  through any number of stops and gas switches, given that waiting and
+  ascending do not raise the ceiling, which is proved only for off-gassing
+  compartments. Continuous ascent clearance, and the correspondence of the
+  model with the Rust code beyond inspection, remain open.
 - **A proved Rust-to-Lean link**, for example by extracting Lean from the Rust
   code, which would make the rounding results unconditional.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not

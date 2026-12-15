@@ -65,7 +65,7 @@ steepness: the kernel cancels terms of size `|R|/k ≈ 1.44 |R| h`. -/
 theorem fpSchreiner_error_and_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (ln2 initial start rate t h decay W δe : ℝ)
     (hln : |ln2 - Real.log 2| ≤ 1 / 2 ^ 54)
-    (hP0 : 0 ≤ initial) (hP1 : initial ≤ 16) (hA0 : 0 ≤ start) (hA1 : start ≤ 16)
+    (hA0 : -1 ≤ start) (hA1 : start ≤ 16) (hAP : |start - initial| ≤ 16)
     (hh0 : 1 ≤ h) (hh1 : h ≤ 640) (ht : 0 ≤ t) (ht1 : t ≤ 2 ^ 40) (hRt : |rate| * t ≤ 16)
     (hW : |rate| * h ≤ W) (hW1 : W ≤ 2 ^ 20)
     (he : |decay - Real.exp (-(decayRate h) * t)| ≤ δe) (hδ : δe ≤ 1 / 2 ^ 40) :
@@ -226,13 +226,15 @@ theorem fpSchreiner_error_and_value (rnd : ℝ → ℝ) (hr : RoundsNearestOn rn
     linarith
   -- `A + m1`.
   have hs1b : |start + m1| ≤ 33 + 2 * W := by
-    have := abs_add_le start m1; rw [abs_of_nonneg hA0] at this; linarith
+    have := abs_add_le start m1
+    have : |start| ≤ 16 := by rw [abs_le]; constructor <;> linarith
+    linarith
   have r5 := er (start + m1) (hs1b.trans (by
     have : (33 : ℝ) + 2 * 2 ^ 20 ≤ 2 ^ 60 := by norm_num
     linarith))
   set s1 := rnd (start + m1)
   -- `A - P`, `R / kc`, and their difference.
-  have ha1b : |start - initial| ≤ 16 := by rw [abs_le]; constructor <;> linarith
+  have ha1b : |start - initial| ≤ 16 := hAP
   have r6 := er (start - initial) (ha1b.trans (by norm_num))
   set a1 := rnd (start - initial)
   have hrkc : |rate / kc - rate * K| ≤ |rate| * K / 2 ^ 48 := by
@@ -416,7 +418,8 @@ theorem fpSchreiner_error (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60)
     |fpSchreiner rnd ln2 initial start rate t h decay -
       schreiner initial start rate (decayRate h) t| ≤
       (16 + 2 * W) * δe + (W + 16) / 2 ^ 45 :=
-  (fpSchreiner_error_and_value rnd hr ln2 initial start rate t h decay W δe hln hP0 hP1 hA0 hA1
+  (fpSchreiner_error_and_value rnd hr ln2 initial start rate t h decay W δe hln (by linarith) hA1
+    (by rw [abs_le]; constructor <;> linarith)
     hh0 hh1 ht ht1 hRt hW hW1 he hδ).2
 
 -- 2^-1074 is past Lean's default limits on evaluating and unifying literal powers.
@@ -680,12 +683,13 @@ between computed and real tensions: `constant_step_close` gives
 `(W + 16)/2^44 + ρ` for a transit. With the per-segment budgets summing to at
 most `δ - 2^-41`, at the ceiling the model reports for compartment `i`, and at
 every deeper pressure up to 16 bar, the real model on the real tensions falls
-short of its allowance by at most `2^-30 + 4900 δ` bar. -/
+short of its allowance by at most `2^-30 + 140 δ` bar. -/
 theorem fpDive_ceiling_steps (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (low high surface aN aHe bN bHe δ : ℝ) (N : ℕ) (nC hC nR hR εN εH : ℕ → ℝ)
     (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
     (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
     (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hda : |aHe - aN| ≤ 1 / 2) (hdb : |bHe - bN| ≤ 1 / 10)
     (hs : Binary64Value surface) (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16)
     -- Each segment's budget, from `constant_step_close` or `transit_step_close`.
     (h0N : nC 0 = nR 0) (h0H : hC 0 = hR 0)
@@ -713,7 +717,7 @@ theorem fpDive_ceiling_steps (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd (nC N) (hC N) aN aHe)
       (fpBlend rnd (nC N) (hC N) bN bHe) (rnd (nC N + hC N))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR N + hR N - (1 / 2 ^ 30 + 4900 * δ) ≤
+      nR N + hR N - (1 / 2 ^ 30 + 140 * δ) ≤
         slidingAllowed low high first surface (blendedCoefficient (nR N) (hR N) aN aHe)
           (blendedCoefficient (nR N) (hR N) bN bHe) p := by
   intro first c p hcp hp16
@@ -739,7 +743,7 @@ theorem fpDive_ceiling_steps (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 
       Finset.sum_nonneg (fun j hj => hεN j (Finset.mem_range.mp hj))
     positivity) hδN
   exact fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe (nR N) (hR N)
-    (nC N) (hC N) δ hl0 hlh hh1 haN haHe hbN hbHe hfv hs hs0 hs1 hf0 hf1 hnR hhR hτ hvN hvH
+    (nC N) (hC N) δ hl0 hlh hh1 haN haHe hbN hbHe hda hdb hfv hs hs0 hs1 hf0 hf1 hnR hhR hτ hvN hvH
     hCN.1 (by linarith [hCN.2]) hCH.1 (by linarith [hCH.2]) hδ0 hδ1 (heN.trans hδN)
     (heH.trans hδH) href p hcp hp16
 

@@ -12,9 +12,10 @@ covers the sliding-GF ceiling and the bisection that computes it, and
 ceiling, and `DecoSpec/ReferenceRounding.lean` (3) and
 `DecoSpec/DiveRounding.lean` (10) the reference refresh, inspired pressures and
 a whole dive, `DecoSpec/SchreinerRounding.lean` (13) depth changes,
-`DecoSpec/LoopRamp.lean` (4) the pieces of a rebreather loop leg, and
-`DecoSpec/DiveModel.lean` (15) a dive as a list of segments, including
-rebreather loop holds and depth changes. None of these assigns physiological meaning to a numerical bound.
+`DecoSpec/DiveModel.lean` (9) and `DecoSpec/DiveRun.lean` (4) a dive as a
+list of segments, including rebreather loop holds and depth changes, with
+`DecoSpec/LoopRamp.lean` (4), `DecoSpec/LoopIntegral.lean` (11) and
+`DecoSpec/LoopLeg.lean` (28) for the loop's depth changes. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
 
@@ -213,7 +214,7 @@ the real tensions with the real blend:
 
 - If the computed tensions are within `δ` of the real ones, then at the
   ceiling the model computes, and at every deeper pressure up to 16 bar, the
-  real allowance falls short of the real tension by at most `2^-30 + 4900 δ`
+  real allowance falls short of the real tension by at most `2^-30 + 140 δ`
   bar (`fpCeiling_safe_of_close`).
 - One rounded Haldane update at constant depth, of any finite length, is
   within `1/(4·10^12)` bar of the real one (`binary64_haldane_update_close`).
@@ -223,13 +224,17 @@ the real tensions with the real blend:
   exponent error is matched by a correspondingly small decay
   (`division_decay_sharp`).
 - So after one update, the real model is short of its allowance by at most
-  `3 · 10^-9` bar at and below the reported ceiling
+  `10^-9` bar at and below the reported ceiling
   (`fpCeiling_after_update`).
 
 Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
 coefficients (`a` in `[1/5, 9/5]`, `b` in `[21/50, 49/50]`; the tables span
-`[0.2327, 1.7424]` and `[0.4245, 0.9653]`), and a reference covering the
+`[0.2327, 1.7424]` and `[0.4245, 0.9653]`), a compartment's helium and nitrogen
+coefficients differing by at most `1/2` in `a` and `1/10` in `b` (every
+published pair does: at most `0.4825` and `0.0808`;
+`check_rounding_contracts.py` checks both against `src/tables.rs`), and a
+reference covering the
 computed state to within `2^-31` bar. Taken from Kani, as elsewhere: computed
 tensions are nonnegative (the `containment_*` harnesses) and the computed decay
 is at most one (`exp2_nonpositive_polynomial_range`).
@@ -259,14 +264,17 @@ update to a dive of many:
 - So for a dive of `N ≤ 3·10^6` constant-depth segments of any length, at the
   ceiling the model reports and at every deeper pressure up to 16 bar, the real
   model on the real tensions is short of its allowance by at most
-  `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar (`fpDive_ceiling`), with the
-  reference the model refreshes in f64. That is two microbar for a planned dive
-  of a thousand segments (`dive_error_budget`) and fifty microbar for ten hours
-  sampled every second (`dive_error_budget_per_second`).
+  `2^-30 + 140 (2^-41 + N/(4·10^12))` bar (`fpDive_ceiling`), with the
+  reference the model refreshes in f64. That is under `4·10^-8` bar for a
+  planned dive of a thousand segments (`dive_error_budget`) and two microbar
+  for ten hours sampled every second (`dive_error_budget_per_second`).
 
 The error grows with the number of segments, not their length: each rounded
-update adds its own small error. The `4900` is a worst-case product of the
-blend's and the allowance's sensitivity to tensions; it is not tight. Taken from
+update adds its own small error. The `140` is the allowance's sensitivity to
+`b` (at most `16/(2/5)^2 = 100` up to 16 bar) times the blend's sensitivity to
+tensions (at most `1/10 · 3/(6/25)` per unit of tension error), plus the
+smaller terms for `a` and the total; it is a worst case over pressures up to
+16 bar. Taken from
 Kani, as before: computed tensions stay in `[0, 7.5]` and each computed decay is
 at most one.
 
@@ -298,8 +306,8 @@ same exp2 certificate covers both (`binary64_decay_error`).
 - For a dive of both kinds of segment whose budgets sum to at most
   `δ - 2^-41 ≤ 2^-20`, at the ceiling the model reports, and at every deeper
   pressure up to 16 bar, the real model is short of its allowance by at most
-  `2^-30 + 4900 δ` bar (`fpDive_ceiling_steps`). A thousand constant-depth
-  segments and a hundred transits come to about `6·10^-5` bar.
+  `2^-30 + 140 δ` bar (`fpDive_ceiling_steps`). A thousand constant-depth
+  segments and a hundred transits come to about `2·10^-6` bar.
 
 Transits are at least `2^-40` minutes long and at most `2^40`. As a transit's
 duration approaches zero for a fixed pressure change its rate, and with it the
@@ -309,8 +317,8 @@ built from the setpoint; they are covered as segments below.
 
 ## A dive as a list of segments
 
-`DecoSpec/DiveModel.lean` (15 theorems) states the dive the way the library's
-API takes it: a list of segments, each a stay at a depth, a move between two
+`DecoSpec/DiveModel.lean` and `DecoSpec/DiveRun.lean` state the dive the way the
+library's API takes it: a list of segments, each a stay at a depth, a move between two
 depths, or a hold or depth change on a rebreather loop, on a gas, for a
 duration. The real
 model and the model as Rust computes it are both folds over the list, path for
@@ -323,13 +331,15 @@ Kani's upper bound of one.
   plus the segment's budget, and keeps the real tension in `[0, 7.4]`
   (`step_close`). The budgets are `1/(4·10^12)` bar for a stay,
   `(W0 + 656)/2^44 + 2^-40` for a move no steeper than `W0`,
-  `1/(4·10^12) + 2^-37` for a loop hold, and `(W0 + 5138)/2^44 + 2^-36` for a
-  loop depth change. `W0` is at most `2^20 - 8192`.
+  `1/(4·10^12) + 2^-37` for a loop hold, and
+  `3 ((W0 + 5137)/2^44 + 2^-37 + 25·2^-47) + 2^-40 + 2^-37` for a loop depth
+  change. `W0` is at most `2^20 - 8192`, and the incoming difference at most
+  `1/40` bar.
 - By induction over the list, the computed tensions are binary64 values in
   `[0, 7.5]` and within `2^-41 + Σ budget` of the real ones (`run_close`).
 - So for both inert gases of a compartment, at the ceiling the model reports
   after the dive, and at every deeper pressure up to 16 bar, the real model is
-  short of its allowance by at most `2^-30 + 4900 (2^-41 + Σ budget)` bar
+  short of its allowance by at most `2^-30 + 140 (2^-41 + Σ budget)` bar
   (`fpDive_model_ceiling`).
 
 What this derives that `fpDive_ceiling_steps` assumed: the per-segment error
@@ -352,31 +362,54 @@ computed driving pressure stays at least the computed water vapour, because the
 computed ambient is a binary64 value past the rounded boundary
 (`fpInspired_error_near`).
 
+### Depth changes on the loop
+
 A depth change on the loop is modelled as `ramp_loop_unchecked` runs it: a hold
 when the computed span is zero, otherwise cut at every computed boundary
-strictly inside the leg, each piece running at the leg's pace as a transit on
-the equivalent gas at the regime of its rounded midpoint. The covered legs are
-those whose real ends lie in one regime, each at least `2^-30` bar from both
-boundaries (`LoopClear`), spanning at least `2^-16` bar (about 0.15 mm) over `2^-39` to `2^39`
-minutes. Then no computed boundary lies inside the leg, so Rust takes it as one
-piece, and the piece's computed regime is the real one (`loop_drive_at`). Three
-effects are bounded on top of an open-circuit transit:
+strictly inside the leg (`fpLoopRamp`), each piece running at the leg's pace as
+a transit on the equivalent gas at the regime of its rounded midpoint
+(`fpLoopPiece`). The real leg breathes the loop's inspired pressure along the
+linear depth change, the exact solution of the tissue equation
+`P(T) = x e^(-kT) + ∫ k e^(-k(T-s)) I(s) ds` (`tensionRun`), which is
+continuous across the boundaries. No cutting is assumed of it.
 
-- the equivalent gas's fraction and shifted ambient pressures carry larger
-  rounding errors, `2^-42` and `4·2^-47`, so the transit's pressure change is
-  computed to within `2^-37` bar (`fpRate_error_loose`, `transitAt_close`);
-- the duration, rounded through the pace in minutes per bar, is within `t/2^50`
-  of `t` (`loop_duration_close`), whatever the span;
-- over a fixed pressure change `Δ`, the real Schreiner result moves by at most
-  `(2|A - P| + 3|Δ|) δ` when the duration is off by a relative `δ`
-  (`schreiner_duration_close`): under `2^-44` bar here.
+`DecoSpec/LoopIntegral.lean` states that solution: for a linear input it is the
+Schreiner equation (`tensionRun_linear`); a run splits at any time
+(`tensionRun_split`); two runs whose inputs stay within `ε` end within the
+larger of `ε` and their starting difference (`tensionRun_close`); and a run
+whose input is affine between two breakpoints, played `c` times as slowly, ends
+within `30 M |c - 1|` of the original (`tensionRun_rescale`).
 
-So a covered leg adds at most its budget (`loopRamp_close`).
+`DecoSpec/LoopLeg.lean` bounds the computed leg against the real one, for legs
+whose ends are each at least `2^-30` bar from both boundaries (`LoopClear`),
+spanning at least `2^-16` bar at no more than 128 bar a minute, for at most
+`2^38` minutes, crossing boundaries or not (`loopLeg_close`):
+
+- Rust's walk over the boundaries is the chain of pieces through the
+  boundaries ahead (`loopRamp_fold`), and every pair of consecutive breakpoints
+  is at least `2^-31` bar apart with no computed boundary between them
+  (`chain_legPair`).
+- On a piece, the regime taken at the rounded midpoint is a regime whose range
+  each point of the piece is within `9·2^-47` bar of (`piece_regime_slack`,
+  `loop_drive_any`), so its line is within that of the real inspired pressure
+  (`piece_form`). The real inspired pressure is a minimum and maximum of lines
+  (`realLoopAt_eq_minmax`), so it rises with the ambient pressure no faster than
+  it (`realLoopAt_mono_lip`).
+- Each piece's rounded transit is within `(W + 5136)/2^44 + 2^-37` of the real
+  Schreiner update on its line, even when its driving pressure starts just
+  below water vapour on a computed boundary (`loopPiece_close`).
+- The pieces' durations sum to the pace times the distance to within `2^-50`
+  (`chainDur_close`), so a computed point is within `16·2^-47` bar of where the
+  real leg is at the same time on the computed clock (`leg_position`). Each
+  piece then adds at most `(W0 + 5137)/2^44 + 2^-37 + 25·2^-47`
+  (`loopChain_step`, `loopChain_close`).
+- The computed clock runs within `2^-48` of the real one; the real inspired
+  pressure is affine between the times the real leg crosses the boundaries
+  (`realLeg_rescale`), which costs at most `2^-40`.
 
 ## Remaining work
 
-A rebreather loop leg that crosses a boundary where the loop changes character:
-Rust cuts it at the computed boundary, up to about `2^-46` bar from the real
-one, and the pieces' durations follow. Legs within `2^-30` bar of a boundary.
-A tighter sensitivity constant than the worst-case `4900`.
+Rebreather loop legs whose ends lie within `2^-30` bar of a boundary where the
+loop changes character, or faster than 128 bar a minute: there a computed piece
+can be too short or too quick for the rate's rounding analysis.
 Oxygen accumulation (`powf`) remains a separate obligation.
