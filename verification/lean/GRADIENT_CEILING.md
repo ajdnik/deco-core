@@ -214,7 +214,7 @@ the real tensions with the real blend:
 
 - If the computed tensions are within `δ` of the real ones, then at the
   ceiling the model computes, and at every deeper pressure up to 16 bar, the
-  real allowance falls short of the real tension by at most `2^-30 + 4900 δ`
+  real allowance falls short of the real tension by at most `2^-30 + 140 δ`
   bar (`fpCeiling_safe_of_close`).
 - One rounded Haldane update at constant depth, of any finite length, is
   within `1/(4·10^12)` bar of the real one (`binary64_haldane_update_close`).
@@ -224,13 +224,17 @@ the real tensions with the real blend:
   exponent error is matched by a correspondingly small decay
   (`division_decay_sharp`).
 - So after one update, the real model is short of its allowance by at most
-  `3 · 10^-9` bar at and below the reported ceiling
+  `10^-9` bar at and below the reported ceiling
   (`fpCeiling_after_update`).
 
 Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
 coefficients (`a` in `[1/5, 9/5]`, `b` in `[21/50, 49/50]`; the tables span
-`[0.2327, 1.7424]` and `[0.4245, 0.9653]`), and a reference covering the
+`[0.2327, 1.7424]` and `[0.4245, 0.9653]`), a compartment's helium and nitrogen
+coefficients differing by at most `1/2` in `a` and `1/10` in `b` (every
+published pair does: at most `0.4825` and `0.0808`;
+`check_rounding_contracts.py` checks both against `src/tables.rs`), and a
+reference covering the
 computed state to within `2^-31` bar. Taken from Kani, as elsewhere: computed
 tensions are nonnegative (the `containment_*` harnesses) and the computed decay
 is at most one (`exp2_nonpositive_polynomial_range`).
@@ -260,14 +264,17 @@ update to a dive of many:
 - So for a dive of `N ≤ 3·10^6` constant-depth segments of any length, at the
   ceiling the model reports and at every deeper pressure up to 16 bar, the real
   model on the real tensions is short of its allowance by at most
-  `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar (`fpDive_ceiling`), with the
-  reference the model refreshes in f64. That is two microbar for a planned dive
-  of a thousand segments (`dive_error_budget`) and fifty microbar for ten hours
-  sampled every second (`dive_error_budget_per_second`).
+  `2^-30 + 140 (2^-41 + N/(4·10^12))` bar (`fpDive_ceiling`), with the
+  reference the model refreshes in f64. That is under `4·10^-8` bar for a
+  planned dive of a thousand segments (`dive_error_budget`) and two microbar
+  for ten hours sampled every second (`dive_error_budget_per_second`).
 
 The error grows with the number of segments, not their length: each rounded
-update adds its own small error. The `4900` is a worst-case product of the
-blend's and the allowance's sensitivity to tensions; it is not tight. Taken from
+update adds its own small error. The `140` is the allowance's sensitivity to
+`b` (at most `16/(2/5)^2 = 100` up to 16 bar) times the blend's sensitivity to
+tensions (at most `1/10 · 3/(6/25)` per unit of tension error), plus the
+smaller terms for `a` and the total; it is a worst case over pressures up to
+16 bar. Taken from
 Kani, as before: computed tensions stay in `[0, 7.5]` and each computed decay is
 at most one.
 
@@ -299,8 +306,8 @@ same exp2 certificate covers both (`binary64_decay_error`).
 - For a dive of both kinds of segment whose budgets sum to at most
   `δ - 2^-41 ≤ 2^-20`, at the ceiling the model reports, and at every deeper
   pressure up to 16 bar, the real model is short of its allowance by at most
-  `2^-30 + 4900 δ` bar (`fpDive_ceiling_steps`). A thousand constant-depth
-  segments and a hundred transits come to about `6·10^-5` bar.
+  `2^-30 + 140 δ` bar (`fpDive_ceiling_steps`). A thousand constant-depth
+  segments and a hundred transits come to about `2·10^-6` bar.
 
 Transits are at least `2^-40` minutes long and at most `2^40`. As a transit's
 duration approaches zero for a fixed pressure change its rate, and with it the
@@ -332,7 +339,7 @@ Kani's upper bound of one.
   `[0, 7.5]` and within `2^-41 + Σ budget` of the real ones (`run_close`).
 - So for both inert gases of a compartment, at the ceiling the model reports
   after the dive, and at every deeper pressure up to 16 bar, the real model is
-  short of its allowance by at most `2^-30 + 4900 (2^-41 + Σ budget)` bar
+  short of its allowance by at most `2^-30 + 140 (2^-41 + Σ budget)` bar
   (`fpDive_model_ceiling`).
 
 What this derives that `fpDive_ceiling_steps` assumed: the per-segment error
@@ -404,6 +411,5 @@ spanning at least `2^-16` bar at no more than 128 bar a minute, for at most
 
 Rebreather loop legs whose ends lie within `2^-30` bar of a boundary where the
 loop changes character, or faster than 128 bar a minute: there a computed piece
-can be too short or too quick for the rate's rounding analysis. A tighter
-sensitivity constant than the worst-case `4900`.
+can be too short or too quick for the rate's rounding analysis.
 Oxygen accumulation (`powf`) remains a separate obligation.

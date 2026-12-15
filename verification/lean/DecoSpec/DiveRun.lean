@@ -292,7 +292,7 @@ theorem run_close (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
 compartment from its stored tensions, then a ceiling, all in binary64: at the
 ceiling the model reports, and at every deeper pressure up to 16 bar, the real
 model on the real tensions falls short of its allowance by at most
-`2^-30 + 4900 δ` bar, for `δ = 2^-41 + Σ budget`. The GF reference is the one
+`2^-30 + 140 δ` bar, for `δ = 2^-41 + Σ budget`. The GF reference is the one
 the model refreshes in f64. -/
 theorem fpDive_model_ceiling (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (hexp2 : Exp2Certified rnd exp2c)
@@ -303,6 +303,7 @@ theorem fpDive_model_ceiling (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd
     (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
     (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
     (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hda : |aHe - aN| ≤ 1 / 2) (hdb : |bHe - bN| ≤ 1 / 10)
     (hhN : 1 ≤ hN ∧ hN ≤ 640) (hhHe : 1 ≤ hHe ∧ hHe ≤ 640)
     (hW0 : 0 ≤ W0) (hW1 : W0 ≤ 2 ^ 20 - 8192)
     -- The dive: every segment in the domain, with budgets summing to at most `2^-20 - 2^-41`.
@@ -338,7 +339,7 @@ theorem fpDive_model_ceiling (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
       (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR + hR - (1 / 2 ^ 30 + 4900 * (1 / 2 ^ 41 + (segs.map (segmentBudget W0)).sum)) ≤
+      nR + hR - (1 / 2 ^ 30 + 140 * (1 / 2 ^ 41 + (segs.map (segmentBudget W0)).sum)) ≤
         slidingAllowed low high first surface (blendedCoefficient nR hR aN aHe)
           (blendedCoefficient nR hR bN bHe) p := by
   intro nC hC nR hR first c p hcp hp16
@@ -364,7 +365,7 @@ theorem fpDive_model_ceiling (rnd exp2c : ℝ → ℝ) (hr : RoundsNearestOn rnd
         (hlh.trans hh1) hTm ham hbm r hrr hsf i
       rwa [hTi, hai, hbi] at this
   exact fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe nR hR nC hC _
-    hl0 hlh hh1 haN haHe hbN hbHe hfv hs hs0 (by linarith) hf0 hf1 hRN0 hRH0 hτ hvN hvH
+    hl0 hlh hh1 haN haHe hbN hbHe hda hdb hfv hs hs0 (by linarith) hf0 hf1 hRN0 hRH0 hτ hvN hvH
     hCN0 (by linarith) hCH0 (by linarith) (by
       have : 0 ≤ (segs.map (segmentBudget W0)).sum :=
         List.sum_nonneg (fun x hx => by

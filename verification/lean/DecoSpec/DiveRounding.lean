@@ -19,9 +19,9 @@ reference is refreshed and the ceiling is computed, all in f64.
 * `fpDive_ceiling`: with `εA = 2^-41` and `εl = 1/(4·10^12)`, at the ceiling
   the model reports after `N ≤ 3·10^6` segments of any length, and at every
   deeper pressure up to 16 bar, the real model on the real tensions is short of
-  its allowance by at most `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two
-  microbar after a thousand segments, fifty after ten hours sampled every
-  second. The GF reference is the one the model refreshes in f64.
+  its allowance by at most `2^-30 + 140 (2^-41 + N/(4·10^12))` bar: under
+  `4·10^-8` bar after a thousand segments, two microbar after ten hours
+  sampled every second. The GF reference is the one the model refreshes in f64.
 
 The error grows with the number of segments, not their length, because each
 rounded update adds its own small error. Taken from Kani, as elsewhere: the
@@ -216,7 +216,7 @@ theorem exp2Output_decay_bounds (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2
 /-- A dive of `N ≤ 3·10^6` constant-depth segments, then a ceiling, all in
 binary64. At the ceiling the model reports for compartment `i`, and at every
 deeper pressure up to 16 bar, the real model on the real tensions falls short
-of its allowance by at most `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar. The GF
+of its allowance by at most `2^-30 + 140 (2^-41 + N/(4·10^12))` bar. The GF
 reference is the one the model refreshes in f64 from its computed state. -/
 theorem fpDive_ceiling (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (low high surface mpb vapour aN aHe bN bHe hN hHe : ℝ) (N : ℕ)
@@ -225,6 +225,7 @@ theorem fpDive_ceiling (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
     (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
     (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hda : |aHe - aN| ≤ 1 / 2) (hdb : |bHe - bN| ≤ 1 / 10)
     (hhN : 1 ≤ hN) (hhHe : 1 ≤ hHe)
     (hs : Binary64Value surface) (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 2)
     (hvap : |vapour - 627 / 10000| ≤ 1 / 2 ^ 56)
@@ -270,7 +271,7 @@ theorem fpDive_ceiling (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd (nC N) (hC N) aN aHe)
       (fpBlend rnd (nC N) (hC N) bN bHe) (rnd (nC N + hC N))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR N + hR N - (1 / 2 ^ 30 + 4900 * (1 / 2 ^ 41 + N / (4 * 10 ^ 12))) ≤
+      nR N + hR N - (1 / 2 ^ 30 + 140 * (1 / 2 ^ 41 + N / (4 * 10 ^ 12))) ≤
         slidingAllowed low high first surface (blendedCoefficient (nR N) (hR N) aN aHe)
           (blendedCoefficient (nR N) (hR N) bN bHe) p := by
   intro first c p hcp hp16
@@ -382,30 +383,30 @@ theorem fpDive_ceiling (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     have : (1 : ℝ) / 2 ^ 41 + 3 * 10 ^ 6 / (4 * 10 ^ 12) ≤ 1 / 2 ^ 20 := by norm_num
     linarith
   have hgen := fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe (nR N) (hR N)
-    (nC N) (hC N) (1 / 2 ^ 41 + N / (4 * 10 ^ 12)) hl0 hlh hh1 haN haHe hbN hbHe hfv hs hs0
+    (nC N) (hC N) (1 / 2 ^ 41 + N / (4 * 10 ^ 12)) hl0 hlh hh1 haN haHe hbN hbHe hda hdb hfv hs hs0
     (by linarith) hf0 hf1 hbN'.1 hbH'.1 hτ hvN hvH (hCN N le_rfl).1 (by linarith [(hCN N le_rfl).2])
     (hCH N le_rfl).1 (by linarith [(hCH N le_rfl).2]) (by positivity) hδ
     (heN.trans (le_of_eq (by ring))) (heH.trans (le_of_eq (by ring))) href p hcp hp16
   exact hgen
 
 /-- The bound of `fpDive_ceiling` for a planned dive of at most a thousand
-segments: two microbar. -/
+segments: under `4·10^-8` bar. -/
 theorem dive_error_budget (N : ℕ) (hN : N ≤ 1000) :
-    1 / 2 ^ 30 + 4900 * (1 / 2 ^ 41 + (N : ℝ) / (4 * 10 ^ 12)) ≤ 2 / 10 ^ 6 := by
+    1 / 2 ^ 30 + 140 * (1 / 2 ^ 41 + (N : ℝ) / (4 * 10 ^ 12)) ≤ 4 / 10 ^ 8 := by
   have : (N : ℝ) ≤ 1000 := by exact_mod_cast hN
   have : (N : ℝ) / (4 * 10 ^ 12) ≤ 1000 / (4 * 10 ^ 12) :=
     div_le_div_of_nonneg_right this (by norm_num)
-  have : (1 : ℝ) / 2 ^ 30 + 4900 * (1 / 2 ^ 41 + 1000 / (4 * 10 ^ 12)) ≤ 2 / 10 ^ 6 := by norm_num
+  have : (1 : ℝ) / 2 ^ 30 + 140 * (1 / 2 ^ 41 + 1000 / (4 * 10 ^ 12)) ≤ 4 / 10 ^ 8 := by norm_num
   linarith
 
 /-- The bound of `fpDive_ceiling` for ten hours sampled every second (36,000
-updates): fifty microbar. -/
+updates): two microbar. -/
 theorem dive_error_budget_per_second (N : ℕ) (hN : N ≤ 36000) :
-    1 / 2 ^ 30 + 4900 * (1 / 2 ^ 41 + (N : ℝ) / (4 * 10 ^ 12)) ≤ 5 / 10 ^ 5 := by
+    1 / 2 ^ 30 + 140 * (1 / 2 ^ 41 + (N : ℝ) / (4 * 10 ^ 12)) ≤ 2 / 10 ^ 6 := by
   have : (N : ℝ) ≤ 36000 := by exact_mod_cast hN
   have : (N : ℝ) / (4 * 10 ^ 12) ≤ 36000 / (4 * 10 ^ 12) :=
     div_le_div_of_nonneg_right this (by norm_num)
-  have : (1 : ℝ) / 2 ^ 30 + 4900 * (1 / 2 ^ 41 + 36000 / (4 * 10 ^ 12)) ≤ 5 / 10 ^ 5 := by
+  have : (1 : ℝ) / 2 ^ 30 + 140 * (1 / 2 ^ 41 + 36000 / (4 * 10 ^ 12)) ≤ 2 / 10 ^ 6 := by
     norm_num
   linarith
 

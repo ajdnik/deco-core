@@ -12,10 +12,10 @@ with the real blend:
 * `fpCeiling_safe_of_close`: if the computed tensions are within `δ` of the
   real ones, then at the computed ceiling, and at every deeper pressure up to
   16 bar, the real allowance falls short of the real tension by at most
-  `2^-30 + 4900 δ`.
+  `2^-30 + 140 δ`.
 * `fpCeiling_after_update`: for one update at constant depth of any length,
   the Haldane rounding bound gives `δ = 1/(4·10^12)`, so the real model is
-  short by at most `3 · 10^-9` bar at and below the reported ceiling.
+  short by at most `10^-9` bar at and below the reported ceiling.
 
 Inputs: per-gas pressures up to 7.5 bar, a real total tension of at least a
 quarter bar (true of any compartment that has breathed air), the published
@@ -82,13 +82,16 @@ private theorem blend_in_range (n he x y lo hi : ℝ) (hn : 0 ≤ n) (hh : 0 ≤
   exact ⟨le_trans (le_min hx0 hy0) h.1, le_trans h.2 (max_le hx1 hy1)⟩
 
 /-- If the computed tensions are within `δ` of the real ones, the ceiling the
-model computes from them is safe for the real model up to `2^-30 + 4900 δ` bar
-of supersaturation, at the ceiling and at every deeper pressure up to 16 bar. -/
+model computes from them is safe for the real model up to `2^-30 + 140 δ` bar
+of supersaturation, at the ceiling and at every deeper pressure up to 16 bar,
+for a compartment whose helium and nitrogen coefficients differ by at most
+`1/2` in `a` and `1/10` in `b`, as every published pair does. -/
 theorem fpCeiling_safe_of_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (low high first surface aN aHe bN bHe nR hR nC hC δ : ℝ)
     (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
     (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
     (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hda : |aHe - aN| ≤ 1 / 2) (hdb : |bHe - bN| ≤ 1 / 10)
     (hf : Binary64Value first) (hs : Binary64Value surface)
     (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16) (hf0 : 0 ≤ first) (hf1 : first ≤ 16)
     (hnR : 0 ≤ nR) (hhR : 0 ≤ hR) (hτ : 1 / 4 ≤ nR + hR)
@@ -100,7 +103,7 @@ theorem fpCeiling_safe_of_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
       (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR + hR - (1 / 2 ^ 30 + 4900 * δ) ≤
+      nR + hR - (1 / 2 ^ 30 + 140 * δ) ≤
         slidingAllowed low high first surface (blendedCoefficient nR hR aN aHe)
           (blendedCoefficient nR hR bN bHe) p := by
   intro c p hcp hp16
@@ -133,26 +136,26 @@ theorem fpCeiling_safe_of_close (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2
   have hspec := (fpCompartmentCeiling_spec rnd low high first surface aC bC (rnd (nC + hC)) hr
     hl0 hlh hh1 haC0 haC1 hbC0 hbC1 hf hs hs0 hs1 hf0 hf1 hTv hT0 hT16 href).2.1 p hcp
   -- The real blends of the computed and real tensions are close.
-  have hτC : 1 / 8 ≤ nC + hC := by
+  have hτC : 6 / 25 ≤ nC + hC := by
     have := (abs_le.mp hn).1; have := (abs_le.mp hh).1
-    have : δ ≤ 1 / 16 := hδ1.trans (by norm_num)
+    have : δ ≤ 1 / 200 := hδ1.trans (by norm_num)
     linarith
-  have hclose_a := blendedCoefficient_close nC hC nR hR aN aHe δ (1 / 8) hnR hhR (by norm_num)
+  have hclose_a := blendedCoefficient_close nC hC nR hR aN aHe δ (6 / 25) hnR hhR (by norm_num)
     hτC (by linarith) hn hh
-  have hclose_b := blendedCoefficient_close nC hC nR hR bN bHe δ (1 / 8) hnR hhR (by norm_num)
+  have hclose_b := blendedCoefficient_close nC hC nR hR bN bHe δ (6 / 25) hnR hhR (by norm_num)
     hτC (by linarith) hn hh
-  have hda : |aHe - aN| ≤ 2 := by rw [abs_le]; constructor <;> linarith
-  have hdb : |bHe - bN| ≤ 2 := by rw [abs_le]; constructor <;> linarith
-  have hea : |aC - blendedCoefficient nR hR aN aHe| ≤ 1 / 2 ^ 43 + 48 * δ := by
+  -- Each compartment's helium and nitrogen coefficients differ by at most `1/2`
+  -- in `a` and `1/10` in `b`, so a small change in the mix moves the blend little.
+  have hea : |aC - blendedCoefficient nR hR aN aHe| ≤ 1 / 2 ^ 43 + 25 / 4 * δ := by
     have := abs_sub_le aC (blendedCoefficient nC hC aN aHe) (blendedCoefficient nR hR aN aHe)
-    have : |aHe - aN| * (3 * δ / (1 / 8)) ≤ 2 * (24 * δ) := by
-      rw [show 3 * δ / (1 / 8) = 24 * δ by ring]
+    have : |aHe - aN| * (3 * δ / (6 / 25)) ≤ 1 / 2 * (25 / 2 * δ) := by
+      rw [show 3 * δ / (6 / 25) = 25 / 2 * δ by ring]
       exact mul_le_mul hda le_rfl (by positivity) (by norm_num)
     linarith
-  have heb : |bC - blendedCoefficient nR hR bN bHe| ≤ 1 / 2 ^ 43 + 48 * δ := by
+  have heb : |bC - blendedCoefficient nR hR bN bHe| ≤ 1 / 2 ^ 43 + 5 / 4 * δ := by
     have := abs_sub_le bC (blendedCoefficient nC hC bN bHe) (blendedCoefficient nR hR bN bHe)
-    have : |bHe - bN| * (3 * δ / (1 / 8)) ≤ 2 * (24 * δ) := by
-      rw [show 3 * δ / (1 / 8) = 24 * δ by ring]
+    have : |bHe - bN| * (3 * δ / (6 / 25)) ≤ 1 / 10 * (25 / 2 * δ) := by
+      rw [show 3 * δ / (6 / 25) = 25 / 2 * δ by ring]
       exact mul_le_mul hdb le_rfl (by positivity) (by norm_num)
     linarith
   have hp0 : 0 ≤ p := by
@@ -355,6 +358,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
     (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
     (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
     (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hda : |aHe - aN| ≤ 1 / 2) (hdb : |bHe - bN| ≤ 1 / 10)
     (hf : Binary64Value first) (hs : Binary64Value surface)
     (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16) (hf0 : 0 ≤ first) (hf1 : first ≤ 16)
     (hnI : 0 ≤ nI ∧ nI ≤ 15 / 2) (hnA : 0 ≤ nA ∧ nA ≤ 15 / 2)
@@ -378,7 +382,7 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd nC hC aN aHe)
       (fpBlend rnd nC hC bN bHe) (rnd (nC + hC))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR + hR - 3 / 10 ^ 9 ≤
+      nR + hR - 1 / 10 ^ 9 ≤
         slidingAllowed low high first surface (blendedCoefficient nR hR aN aHe)
           (blendedCoefficient nR hR bN bHe) p := by
   intro nC hC nR hR c p hcp hp16
@@ -415,10 +419,10 @@ theorem fpCeiling_after_update (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 
   have hhCv := binary64Interpolation_value rnd hr hI hA dHe (habs _ hhI.1 hhI.2) (habs _ hhA.1 hhA.2)
     (hdec hHe argHe dHe hhHe hdivHe hexpHe).1 (hdec hHe argHe dHe hhHe hdivHe hexpHe).2
   have hgen := fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe nR hR nC hC
-    (1 / (4 * 10 ^ 12)) hl0 hlh hh1 haN haHe hbN hbHe hf hs hs0 hs1 hf0 hf1 hnR0 hhR0 hτ hnCv hhCv
+    (1 / (4 * 10 ^ 12)) hl0 hlh hh1 haN haHe hbN hbHe hda hdb hf hs hs0 hs1 hf0 hf1 hnR0 hhR0 hτ hnCv hhCv
     hnC0 (by linarith [(abs_le.mp hcloseN).2]) hhC0 (by linarith [(abs_le.mp hcloseH).2])
     (by norm_num) (by norm_num) hcloseN hcloseH href p hcp hp16
-  have : (1 : ℝ) / 2 ^ 30 + 4900 * (1 / (4 * 10 ^ 12)) ≤ 3 / 10 ^ 9 := by norm_num
+  have : (1 : ℝ) / 2 ^ 30 + 140 * (1 / (4 * 10 ^ 12)) ≤ 1 / 10 ^ 9 := by norm_num
   linarith
 
 end DecoSpec
