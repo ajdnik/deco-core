@@ -560,6 +560,174 @@
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 77
+    },
+    "verification::model_state::record_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_pressure_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_transit_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_transit from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_transit_pressure_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_transit_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::surface_interval_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::surface_interval from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::surface_interval_on_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::surface_interval_on from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::surface_interval_at_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::surface_interval_at from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_loop_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_loop from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_loop_pressure_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_loop_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_loop_transit_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_loop_transit from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::record_loop_transit_pressure_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::record_loop_transit_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
+    },
+    "verification::model_state::set_environment_is_atomic": {
+      "source": "src/verification/model_state.rs",
+      "domain": "DecoModel::set_environment from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "stubs": [
+        "DecoModel::validate, marked_valid",
+        "DecoModel::hold_unchecked, scramble_hold",
+        "DecoModel::ramp_unchecked, scramble_ramp",
+        "DecoModel::hold_loop_unchecked, scramble_loop_hold",
+        "DecoModel::ramp_loop_unchecked, scramble_loop_ramp",
+        "DecoModel::refresh_gradient_reference, scramble_refresh"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 15
     }
   },
   "excluded_experiments": {
@@ -594,7 +762,7 @@
     {
       "id": "whole-model",
       "status": "open",
-      "acceptance": "Actual numerical updates preserve valid state across all compartments; actual numerical failures preserve original state."
+      "acceptance": "Actual numerical updates preserve valid state across all compartments; actual numerical failures preserve original state. Done in Kani: every public update of DecoModel commits only a validated copy, and a failed update leaves the model bit for bit unchanged (src/verification/model_state.rs, with the numerical work stubbed). Open: that valid updates in the model's domain always pass the validator."
     },
     {
       "id": "snapshot-restoration",

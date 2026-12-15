@@ -128,8 +128,10 @@ Each theorem states its own.
   minute. Kani containment for general Schreiner ramps also still times out;
   the Lean error bound covers them instead.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
-- **Whole-model state.** That actual numerical updates keep every compartment
-  valid, and that the real validator accepts every valid snapshot.
+- **Whole-model state.** Every public update is proved atomic in Kani: it
+  commits only a copy the validator accepted, and an error leaves the model
+  bit for bit unchanged. Open: that valid updates in the model's domain always
+  pass the real validator, and that it accepts every valid snapshot.
 - **The planner loop.** Termination is proved for a model of the step machine
   through any number of stops and gas switches, given that waiting and
   ascending do not raise the ceiling, which is proved only for off-gassing

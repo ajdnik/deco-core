@@ -50,8 +50,8 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
-All 68 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 181 satisfied reachability covers. The audited
+All 80 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 205 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the `math::lerp` function contract (`-Z function-contracts`) reused by the
 composed GF and blend harnesses.
@@ -78,6 +78,21 @@ The state-transition tranche adds:
 | `snapshot_rejects_unknown_version` | Every version other than 1 returns UnsupportedVersion | Otherwise initial model snapshot |
 | `snapshot_rejects_invalid_reference` | Nonfinite or below-surface references reject | Otherwise initial model snapshot |
 | `surface_snapshot_roundtrip` | Restore/snapshot preserves all fields and floating-point bits | Initial model snapshot; actual validation, unwind 65 |
+
+The atomic-update tranche (`src/verification/model_state.rs`) adds one harness
+per public fallible update of `DecoModel`: `record`, `record_pressure`,
+`record_transit`, `record_transit_pressure`, `surface_interval`,
+`surface_interval_on`, `surface_interval_at`, `record_loop`,
+`record_loop_pressure`, `record_loop_transit`, `record_loop_transit_pressure`
+and `set_environment` (`<name>_is_atomic`). Each starts from an arbitrary model
+state at a sea-level saltwater site with arbitrary input bits. The numerical
+update and the gradient-reference refresh are replaced by stubs free to leave
+the working copy in any state, and the validator by one that accepts exactly the
+states carrying a marker. Property: an error leaves the model bit for bit as it
+was, and a success leaves it untouched or in a state the validator accepted.
+This is the update's plumbing, not its numbers; that valid updates pass the real
+validator is still open. Moving a commit ahead of its validation fails these
+harnesses.
 
 The three early-rejection proofs now cover arbitrary representable model states,
 which includes every valid loaded state. This uses verification-only Arbitrary
