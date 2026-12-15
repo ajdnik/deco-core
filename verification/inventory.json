@@ -619,7 +619,7 @@
     {
       "id": "planner",
       "status": "open",
-      "acceptance": "Actual-loop termination, multiple stops/gas switches, failure after buffer prefix, and continuous ascent clearance."
+      "acceptance": "Actual-loop termination, multiple stops/gas switches, failure after buffer prefix, and continuous ascent clearance. Done in Lean: termination of a model of the step machine within (d + 1)(2 searchFuel cap + 4) steps through stops and gas switches, given that waiting and ascending do not raise the ceiling (verification/lean/DecoSpec/PlannerLoop.lean, planner_terminates)."
     },
     {
       "id": "hosted-ci",

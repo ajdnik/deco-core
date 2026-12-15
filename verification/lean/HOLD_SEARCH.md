@@ -57,3 +57,34 @@ the search returns a hold that clears with one minute less tried and found not
 to.
 The model's correspondence with the Rust code is by inspection; the Kani step
 harness and the unit tests in `src/plan.rs` check the implementation.
+
+## The planner loop
+
+`DecoSpec/PlannerLoop.lean` (4 theorems) models `AscentPlanner::step` as a
+machine over its three phases, with the tissue model as an oracle: the leg it
+plans up from a depth, whether the ceiling there is at or above the next stop
+up, a gas switch's least time, whether a trial hold clears, and the model after
+a stop. Depths are positions on the stop grid. On arriving, the planner
+surfaces, searches for a stop if the ceiling is deeper than the next stop up,
+holds a gas switch's least time, or travels on; a settled stop holds the longer
+of the found length and the switch time. Each step is one iteration of the
+planner's budget.
+
+`planner_terminates`: from travel at grid depth `d`, the planner surfaces or
+reports a stop past the cap within `(d + 1) (2 searchFuel cap + 4)` steps,
+through any number of stops and gas switches, given
+
+- a longer hold is never harder to leave (as for the search above);
+- a leg never ends deeper than it started;
+- a leg that does not go up needs a stop: the ceiling on arrival is deeper than
+  the next stop up;
+- the leg right after a stop goes up.
+
+The last three hold when waiting and ascending do not raise the ceiling, proved
+for off-gassing compartments in `DecoSpec/StopCeiling.lean`; beyond that case
+they are assumptions. Without the third, `plan_leg` can cap a leg at the
+diver's depth when the ceiling on arrival would be deeper than the start, and
+the planner would repeat that step until its budget runs out. A sweep of 2,400
+dives (air, nitrox and trimix with decompression gases, ascent rates from 0.2 to
+60 m a minute) found no such step. With the default 600-minute cap the bound is
+`48 (d + 1)` steps, so the default budget of 10,000 covers 208 stop depths.
