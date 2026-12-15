@@ -117,10 +117,11 @@ Each theorem states its own.
 
 ## What is open
 
-- **Rebreather loop legs across a boundary under rounding.** Loop holds and
-  depth changes are covered while they stay in one regime, at least `2^-30`
-  bar from a boundary where the loop changes character. A leg that crosses
-  one is cut at the computed boundary, which is not analysed. Kani containment
+- **Rebreather loop legs near or across a boundary under rounding.** Loop
+  holds are covered at any depth. Depth changes are covered while they stay in
+  one regime, at least `2^-30` bar from a boundary where the loop changes
+  character. A leg that crosses one is cut at the computed boundary, which is
+  not analysed. Kani containment
   for general Schreiner ramps also still times out; the Lean error bound covers
   them instead.
 - **A tighter whole-dive bound.** The `4900` is a worst-case product of

@@ -13,7 +13,7 @@ ceiling, and `DecoSpec/ReferenceRounding.lean` (3) and
 `DecoSpec/DiveRounding.lean` (10) the reference refresh, inspired pressures and
 a whole dive, `DecoSpec/SchreinerRounding.lean` (13) depth changes,
 `DecoSpec/LoopRamp.lean` (4) the pieces of a rebreather loop leg, and
-`DecoSpec/DiveModel.lean` (13) a dive as a list of segments, including
+`DecoSpec/DiveModel.lean` (15) a dive as a list of segments, including
 rebreather loop holds and depth changes. None of these assigns physiological meaning to a numerical bound.
 
 ## Gradient factors
@@ -309,7 +309,7 @@ built from the setpoint; they are covered as segments below.
 
 ## A dive as a list of segments
 
-`DecoSpec/DiveModel.lean` (13 theorems) states the dive the way the library's
+`DecoSpec/DiveModel.lean` (15 theorems) states the dive the way the library's
 API takes it: a list of segments, each a stay at a depth, a move between two
 depths, or a hold or depth change on a rebreather loop, on a gas, for a
 duration. The real
@@ -342,17 +342,22 @@ A loop hold breathes oxygen, the plain diluent, or the diluent's inert gas in
 its own proportions at the ambient pressure less the setpoint. The computed
 regime agrees with the real one, and the computed inspired pressure is within
 `2^-37` bar of the real one (`loop_inspired_close`), for setpoints of 0.1 to 3
-bar and diluents of at most half oxygen with either 5% or more oxygen or none.
-A hold within `2^-30` bar (about `10^-8` m) of a boundary where the loop
-changes character is outside the domain: there rounding can pick the other
-side, and that case is not analysed.
+bar and diluents of at most half oxygen with either 5% or more oxygen or none,
+at any depth. Within about `5·2^-47` bar of a boundary where the loop changes
+character, rounding can pick the regime on the other side. The regimes meet
+continuously at each boundary, with slopes of at most one, so the formula of a
+regime taken up to `ε` bar outside its range is within `ε` bar of the real
+inspired pressure (`loop_regime_gap`). Just past the shallow boundary the
+computed driving pressure stays at least the computed water vapour, because the
+computed ambient is a binary64 value past the rounded boundary
+(`fpInspired_error_near`).
 
 A depth change on the loop is modelled as `ramp_loop_unchecked` runs it: a hold
 when the computed span is zero, otherwise cut at every computed boundary
 strictly inside the leg, each piece running at the leg's pace as a transit on
 the equivalent gas at the regime of its rounded midpoint. The covered legs are
 those whose real ends lie in one regime, each at least `2^-30` bar from both
-boundaries, spanning at least `2^-16` bar (about 0.15 mm) over `2^-39` to `2^39`
+boundaries (`LoopClear`), spanning at least `2^-16` bar (about 0.15 mm) over `2^-39` to `2^39`
 minutes. Then no computed boundary lies inside the leg, so Rust takes it as one
 piece, and the piece's computed regime is the real one (`loop_drive_at`). Three
 effects are bounded on top of an open-circuit transit:
@@ -372,6 +377,6 @@ So a covered leg adds at most its budget (`loopRamp_close`).
 
 A rebreather loop leg that crosses a boundary where the loop changes character:
 Rust cuts it at the computed boundary, up to about `2^-46` bar from the real
-one, and the pieces' durations follow. Legs and holds within `2^-30` bar of a
-boundary. A tighter sensitivity constant than the worst-case `4900`.
+one, and the pieces' durations follow. Legs within `2^-30` bar of a boundary.
+A tighter sensitivity constant than the worst-case `4900`.
 Oxygen accumulation (`powf`) remains a separate obligation.
