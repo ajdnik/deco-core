@@ -29,3 +29,4 @@ import DecoSpec.LoopRamp
 import DecoSpec.LoopIntegral
 import DecoSpec.LoopLeg
 import DecoSpec.DiveRun
+import DecoSpec.PlannerLoop

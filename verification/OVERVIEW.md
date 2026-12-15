@@ -37,7 +37,9 @@ rounding model of them; it does not read the Rust code.
   search returns the first clearing minute within `2 ⌈log₂ cap⌉ + 2` trials.
   Waiting is proved never to raise the ceiling, up to the bisection's
   resolution, when every compartment is off-gassing with fixed coefficients;
-  beyond that case it is a regression test. ([HOLD_SEARCH.md](lean/HOLD_SEARCH.md))
+  beyond that case it is a regression test. Given that, the planner loop
+  surfaces or reports a stop too long within `(d + 1) (4 ⌈log₂ cap⌉ + 8)`
+  steps from stop depth `d`. ([HOLD_SEARCH.md](lean/HOLD_SEARCH.md#the-planner-loop))
 - **Oxygen and loops.** CNS and OTU charging and recovery, the CNS limit past
   the NOAA table, and the inert pressure a rebreather loop delivers. The CNS
   table limit never rises with pressure, under binary64 rounding.
@@ -128,8 +130,11 @@ Each theorem states its own.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
 - **Whole-model state.** That actual numerical updates keep every compartment
   valid, and that the real validator accepts every valid snapshot.
-- **The planner loop.** Termination for arbitrary configurations, multiple
-  stops and gas switches, and continuous ascent clearance.
+- **The planner loop.** Termination is proved for a model of the step machine
+  through any number of stops and gas switches, given that waiting and
+  ascending do not raise the ceiling, which is proved only for off-gassing
+  compartments. Continuous ascent clearance, and the correspondence of the
+  model with the Rust code beyond inspection, remain open.
 - **A proved Rust-to-Lean link**, for example by extracting Lean from the Rust
   code, which would make the rounding results unconditional.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
