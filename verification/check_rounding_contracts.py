@@ -47,6 +47,27 @@ def check_interpolation(initial, inspired, decay):
     assert abs(Q(result) - exact) <= ARITHMETIC_BUDGET, (initial, inspired, decay)
 
 
+def table(source, name, key):
+    body = re.search(r"pub static " + name + r": GasTable = GasTable \{(.*?)\n\};", source, re.S)
+    assert body, f"Expected the table {name}"
+    values = re.search(r"\b" + key + r":\s*\[([0-9.,\s]*)\]", body.group(1))
+    return [Q(value.strip()) for value in values.group(1).split(",") if value.strip()]
+
+
+def check_coefficient_hypotheses(source):
+    """The coefficient ranges and per-compartment differences the Lean ceiling
+    theorems assume (`fpCeiling_safe_of_close`), for each variant's pair."""
+    pairs = [("ZH_L16A_N2", "ZH_L16A_HE"), ("ZH_L16C_N2", "ZH_L16_HE")]
+    for nitrogen, helium in pairs:
+        a_n, a_he = table(source, nitrogen, "a"), table(source, helium, "a")
+        b_n, b_he = table(source, nitrogen, "b"), table(source, helium, "b")
+        assert len(a_n) == len(a_he) == len(b_n) == len(b_he) == 16
+        for values, lo, hi in [(a_n + a_he, Q(1, 5), Q(9, 5)), (b_n + b_he, Q(21, 50), Q(49, 50))]:
+            assert all(lo <= value <= hi for value in values), (nitrogen, helium)
+        assert all(abs(x - y) <= Q(1, 2) for x, y in zip(a_he, a_n)), (nitrogen, helium)
+        assert all(abs(x - y) <= Q(1, 10) for x, y in zip(b_he, b_n)), (nitrogen, helium)
+
+
 def main():
     rng = random.Random(SEED)
     pressures = [-0.0, 0.0, from_bits(1), from_bits(0x0010000000000000),
@@ -84,6 +105,7 @@ def main():
             assert math.isfinite(actual) and actual <= 0.0
             assert abs(Q(actual) - exact) <= budget
             division_count += 1
+    check_coefficient_hypotheses(source)
     print(f"Checked {count} interpolation cases and {division_count} division cases with exact rationals.")
     print("Sampled contract checks only; no universal Rust/IEEE or libm error proof.")
 

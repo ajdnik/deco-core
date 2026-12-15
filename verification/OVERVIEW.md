@@ -61,11 +61,11 @@ rounding model of them; it does not read the Rust code.
   coefficient blend and the rounded ceiling search: at the ceiling the model
   reports, and at every deeper pressure up to 16 bar, the real model on the
   real tensions is short of its allowance by at most
-  `2^-30 + 4900 (2^-41 + N/(4·10^12))` bar: two microbar for a planned dive of
-  a thousand segments, fifty for ten hours sampled every second. A dive given
+  `2^-30 + 140 (2^-41 + N/(4·10^12))` bar: under `4·10^-8` bar for a planned
+  dive of a thousand segments, two microbar for ten hours sampled every second. A dive given
   as a list of stays, moves and rebreather loop holds and depth changes is
   covered the same way,
-  each segment adding its own budget: about `6·10^-5` bar for a thousand stays
+  each segment adding its own budget: about `2·10^-6` bar for a thousand stays
   and a hundred moves. Everything about the computed run is derived except
   that the model accepted every update, which its validation enforces.
   ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-dive-as-a-list-of-segments)) ([GRADIENT_CEILING.md](lean/GRADIENT_CEILING.md#a-whole-dive))
@@ -111,7 +111,9 @@ gate rather than pass.
 **Domains.** The rounding results hold on the model's working domain: tissue
 and ambient pressures up to 16 bar (7.5 bar per inert gas), a surface pressure
 of at least half a bar, the published ZH-L16 coefficients (the bounds used
-contain every table entry with margin), gradient factors in `[0, 1]`, and a
+contain every table entry with margin, and a compartment's helium and nitrogen
+coefficients differ by at most `1/2` in `a` and `1/10` in `b`, checked against
+the tables), gradient factors in `[0, 1]`, and a
 compartment that has breathed air (total tension at least a quarter bar).
 Each theorem states its own.
 
@@ -123,8 +125,6 @@ Each theorem states its own.
   `2^-30` bar from both boundaries and the leg is no faster than 128 bar a
   minute. Kani containment for general Schreiner ramps also still times out;
   the Lean error bound covers them instead.
-- **A tighter whole-dive bound.** The `4900` is a worst-case product of
-  sensitivity constants and is not tight.
 - **Oxygen accumulation under rounding**, which needs a libm `pow` certificate.
 - **Whole-model state.** That actual numerical updates keep every compartment
   valid, and that the real validator accepts every valid snapshot.

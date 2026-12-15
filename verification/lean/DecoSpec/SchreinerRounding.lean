@@ -683,12 +683,13 @@ between computed and real tensions: `constant_step_close` gives
 `(W + 16)/2^44 + ρ` for a transit. With the per-segment budgets summing to at
 most `δ - 2^-41`, at the ceiling the model reports for compartment `i`, and at
 every deeper pressure up to 16 bar, the real model on the real tensions falls
-short of its allowance by at most `2^-30 + 4900 δ` bar. -/
+short of its allowance by at most `2^-30 + 140 δ` bar. -/
 theorem fpDive_ceiling_steps (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 60))
     (low high surface aN aHe bN bHe δ : ℝ) (N : ℕ) (nC hC nR hR εN εH : ℕ → ℝ)
     (hl0 : 0 ≤ low) (hlh : low ≤ high) (hh1 : high ≤ 1)
     (haN : 1 / 5 ≤ aN ∧ aN ≤ 9 / 5) (haHe : 1 / 5 ≤ aHe ∧ aHe ≤ 9 / 5)
     (hbN : 21 / 50 ≤ bN ∧ bN ≤ 49 / 50) (hbHe : 21 / 50 ≤ bHe ∧ bHe ≤ 49 / 50)
+    (hda : |aHe - aN| ≤ 1 / 2) (hdb : |bHe - bN| ≤ 1 / 10)
     (hs : Binary64Value surface) (hs0 : 1 / 2 ≤ surface) (hs1 : surface ≤ 16)
     -- Each segment's budget, from `constant_step_close` or `transit_step_close`.
     (h0N : nC 0 = nR 0) (h0H : hC 0 = hR 0)
@@ -716,7 +717,7 @@ theorem fpDive_ceiling_steps (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 
     let c := fpCompartmentCeiling rnd low high first surface (fpBlend rnd (nC N) (hC N) aN aHe)
       (fpBlend rnd (nC N) (hC N) bN bHe) (rnd (nC N + hC N))
     ∀ p, c ≤ p → p ≤ 16 →
-      nR N + hR N - (1 / 2 ^ 30 + 4900 * δ) ≤
+      nR N + hR N - (1 / 2 ^ 30 + 140 * δ) ≤
         slidingAllowed low high first surface (blendedCoefficient (nR N) (hR N) aN aHe)
           (blendedCoefficient (nR N) (hR N) bN bHe) p := by
   intro first c p hcp hp16
@@ -742,7 +743,7 @@ theorem fpDive_ceiling_steps (rnd : ℝ → ℝ) (hr : RoundsNearestOn rnd (2 ^ 
       Finset.sum_nonneg (fun j hj => hεN j (Finset.mem_range.mp hj))
     positivity) hδN
   exact fpCeiling_safe_of_close rnd hr low high first surface aN aHe bN bHe (nR N) (hR N)
-    (nC N) (hC N) δ hl0 hlh hh1 haN haHe hbN hbHe hfv hs hs0 hs1 hf0 hf1 hnR hhR hτ hvN hvH
+    (nC N) (hC N) δ hl0 hlh hh1 haN haHe hbN hbHe hda hdb hfv hs hs0 hs1 hf0 hf1 hnR hhR hτ hvN hvH
     hCN.1 (by linarith [hCN.2]) hCH.1 (by linarith [hCH.2]) hδ0 hδ1 (heN.trans hδN)
     (heH.trans hδH) href p hcp hp16
 
