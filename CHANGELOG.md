@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.1](https://github.com/ajdnik/deco-core/compare/deco-core-v0.3.0...deco-core-v0.3.1) (2026-12-15)
+
+
+### Refactoring
+
+* compute the Schreiner decay with exp2 and bound transits under rounding ([#48](https://github.com/ajdnik/deco-core/issues/48)) ([14f8be4](https://github.com/ajdnik/deco-core/commit/14f8be473650896f1fd9461558c544d91051cbfa))
+
 ## [0.3.0](https://github.com/ajdnik/deco-core/compare/deco-core-v0.2.1...deco-core-v0.3.0) (2026-12-13)
 
 
