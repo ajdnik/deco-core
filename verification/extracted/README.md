@@ -23,8 +23,17 @@ gives.
 | `portion` | `portionFx`, for a share of at most one | `portion_spec` |
 | `to_share` | `toShare` | `to_share_spec` |
 | `divide_by_share` | `divideByShare`, held at `i64::MAX` | `divide_by_share_spec` |
+| `decay_series` | `decaySeries` | `decay_series_spec` |
+| `uptake` | `uptakeFx` | `uptake_spec` |
+| `HalfTime::uptake` | `uptakeOf` | `half_time_uptake_spec` |
+| `ramp_series` | `rampSeries` | `ramp_series_spec` |
+| `HalfTime::ramp_uptake` | `rampOf` | `half_time_ramp_uptake_spec` |
 
-They are in `DecoModel/Verification/`: `Kernels.lean` and `Division.lean`.
+The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
+number it was given (`from_millis_spec`).
+
+They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
+`Uptake.lean` and `Ramp.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
