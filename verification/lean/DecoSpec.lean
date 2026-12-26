@@ -26,3 +26,10 @@ import DecoSpec.FixedCeiling
 import DecoSpec.FixedCeilingTight
 import DecoSpec.FixedModel
 import DecoSpec.FixedOxygen
+import DecoSpec.FixedLog
+import DecoSpec.FixedExp
+import DecoSpec.FixedOxygenLimit
+import DecoSpec.FixedOxygenClock
+import DecoSpec.FixedOxygenDose
+import DecoSpec.FixedOxygenRun
+import DecoSpec.FixedOxygenDive

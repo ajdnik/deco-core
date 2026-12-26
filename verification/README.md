@@ -321,8 +321,8 @@ Lean prove the real-number properties these implementations are held to.
    and failures after a written prefix; connect the proved resource guards to
    complete loop execution. Continuous transit clearance needs a separate
    argument beyond endpoint checks.
-3. Refinement: error bounds for the CNS and OTU clocks, and a proved link
-   between the Rust integer operations and their Lean model.
+3. Refinement: a proved link between the Rust integer operations and their Lean
+   model.
 
 Keep parity tests and fuzzing alongside proofs. Record useful counterexamples as
 regression tests; never weaken assumptions just to obtain a passing result

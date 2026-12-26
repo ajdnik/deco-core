@@ -26,7 +26,9 @@ milliseconds. A "64-bit fraction" is a count of `2^-64`.
 | `FixedCeiling` | `blend`, `compartment_ceiling`, `refresh_gradient_reference` | The reported ceiling is safe (`ceilingFx_safe`), and the reference covers every compartment to within `2^-26` bar (`refreshFx_covers`) |
 | `FixedCeilingTight` | the same search | The reported ceiling is not needlessly deep (`ceilingFx_tight`) |
 | `FixedModel` | the chain | `dive_ceiling`, below |
-| `FixedOxygen` | `decay_cns_unchecked` and the CNS table lookup in `src/oxygen.rs` | See [OXYGEN.md](OXYGEN.md) |
+| `FixedLog`, `FixedExp` | `log2`, `exp2` | Within `17/16` steps of `2^-56`, and `2^-33` plus one part in `2^60` (`log2Fx_error`, `exp2Fx_error`) |
+| `FixedOxygen`, `FixedOxygenLimit`, `FixedOxygenClock`, `FixedOxygenDose` | `src/oxygen.rs` | Every limit within a millisecond, every dose within `2^-30` units a minute; see [OXYGEN.md](OXYGEN.md#in-fixed-point) |
+| `FixedOxygenRun`, `FixedOxygenDive` | `expose_unchecked`, and `charge_slices` in `src/model.rs` | Both oxygen clocks over a dive (`dive_clocks`) |
 
 ## A dive
 
@@ -113,8 +115,8 @@ every quantity towards the deeper answer.
 
 ## Open
 
-- Oxygen units, and the CNS limit past the end of the table: both go through
-  `log2` and `exp2` in `src/fixed.rs`, which have no error bound here. The Rust
-  unit tests hold them to high-precision reference values.
-- Accumulation of the oxygen clocks over a dive.
+- How far charging the oxygen clocks in slices is from charging them continuously
+  along a depth change. That is the method's error, not rounding.
+- The pressure at altitude, `src/environment.rs`, which goes through `log2` and
+  `exp2`: the kernels are bounded, the formula built on them is not.
 - A proved link between the Rust code and these definitions.

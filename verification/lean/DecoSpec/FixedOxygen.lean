@@ -2,12 +2,9 @@ import DecoSpec.FixedPressure
 import DecoSpec.FixedUptake
 import DecoSpec.Oxygen
 
-/-! The CNS clock's recovery and its limit table in fixed point:
-`decay_cns_unchecked` and `interpolate` in `src/oxygen.rs`.
-
-The oxygen units (OTU) and the limit past the table's end go through `log2` and
-`exp2` of a pressure, which these files do not cover; `verification/lean/FIXED.md`
-says how they are checked. -/
+/-! The CNS clock's recovery and one segment of its limit table in fixed point:
+`decay_cns_unchecked` and `interpolate` in `src/oxygen.rs`. `FixedOxygenLimit`
+bounds the error of the whole table. -/
 namespace DecoSpec
 
 -- Literal powers such as `2 ^ 64` unfold deeper than the default allows.

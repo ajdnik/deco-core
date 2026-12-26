@@ -6,7 +6,7 @@ For a one-page summary of what is verified and on what it rests, see
 This standalone Lean 4 project covers compartment kinetics, gradient
 factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
-It has **261 kernel-checked public theorems**; each topic's document below
+It has **336 kernel-checked public theorems**; each topic's document below
 lists its own. It specifies the model over the real numbers, and bounds how far
 the library's fixed-point arithmetic is from it.
 
@@ -107,8 +107,8 @@ continuity, and why a loop depth change integrates exactly.
 it finds the first clearing minute within a logarithmic number of trials, and
 that the planner loop ends within a number of steps linear in the depth.
 [OXYGEN.md](OXYGEN.md) specifies accumulation, the pressure threshold, CNS
-recovery bounds, the 90-minute half-time and segment composition, and bounds the
-fixed-point recovery.
+recovery bounds, the 90-minute half-time and segment composition, and bounds both
+fixed-point clocks over a dive.
 
 ## Relationship to Rust
 
@@ -118,6 +118,5 @@ no verified extraction has been supplied. `../check_fixed_model.py` checks the
 constants and the published coefficients against the Rust source, and the kernels'
 definitions against the Rust test vectors; CI runs it with the proofs.
 
-Next obligations are a proved Rust-to-Lean link, error bounds for `log2` and
-`exp2` and the oxygen clocks built on them, and (where needed) uniqueness and
+Next obligations are a proved Rust-to-Lean link and (where needed) uniqueness and
 asymptotic convergence proofs.

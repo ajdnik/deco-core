@@ -64,7 +64,12 @@ model of the integer operations; it does not read the Rust code.
   each depth change on it at 3 bar a minute.
 - **The ceiling is not needlessly deep**: a pressure the real model allows with
   0.13 microbar to spare is at most 7.5 nanobar shallower.
-- **CNS recovery** in fixed point. ([OXYGEN.md](lean/OXYGEN.md))
+- **The oxygen clocks after a dive.** Over the same slices the model charges, the
+  OTU count is within `2^-30` units a minute of the real formula's, a millionth of
+  a unit in ten hours. The CNS clock is within one part in 2.6 million of what is
+  charged up to 1.6 bar and one in a thousand past it. That covers the logarithm
+  and power kernels, both NOAA tables, the limit past the table, and recovery.
+  ([OXYGEN.md](lean/OXYGEN.md#in-fixed-point))
 
 Details and exact statements: [FIXED.md](lean/FIXED.md).
 
@@ -105,9 +110,8 @@ theorem states its own.
 
 ## What is open
 
-- **Oxygen units, the CNS limit past its table, and accumulation of both clocks**
-  in fixed point. They need error bounds for `log2` and `exp2`; tests hold those
-  to high-precision references.
+- **Charging a depth change in slices.** The oxygen proofs compare with the real
+  formula over the same slices, not with charging it continuously along the way.
 - **Containment of a moving transit in Kani.** The Lean error bound covers it
   instead.
 - **Whole-model state.** Every public update is proved atomic in Kani: it

@@ -215,8 +215,8 @@ search behave as specified. A [Lean specification](https://github.com/ajdnik/dec
 proves the model's mathematics over the reals: tissue kinetics, gradient
 factors and the sliding-GF ceiling, the planner's stop search, oxygen clocks
 and rebreather loops. It also models the library's fixed-point arithmetic
-operation by operation, and bounds how far it can move the reported ceiling after
-a dive, from depth and gas through to the ceiling.
+operation by operation, and bounds how far it can move the reported ceiling and
+the oxygen clocks after a dive, from depth and gas through to the result.
 
 Both run in CI on every pull request and are required to merge. The
 [verification overview](https://github.com/ajdnik/deco-core/blob/main/verification/OVERVIEW.md)

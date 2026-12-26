@@ -124,4 +124,65 @@ theorem invFactorial_sorted : invFactorial.Pairwise (· ≥ ·) := by decide
 
 theorem invFactorial_lt : ∀ c ∈ invFactorial, c < 2 ^ 64 := by decide
 
+/-- `INV_INTEGER`: `1 / (i + 2)`. -/
+def invInteger : List ℕ :=
+  [0x8000000000000000, 0x5555555555555555, 0x4000000000000000, 0x3333333333333333,
+   0x2aaaaaaaaaaaaaab, 0x2492492492492492, 0x2000000000000000, 0x1c71c71c71c71c72,
+   0x199999999999999a, 0x1745d1745d1745d1]
+
+/-- The real coefficients `INV_INTEGER` rounds. -/
+noncomputable def realInvInteger : List ℝ :=
+  [1 / 2, 1 / 3, 1 / 4, 1 / 5, 1 / 6, 1 / 7, 1 / 8, 1 / 9, 1 / 10, 1 / 11]
+
+theorem invInteger_error :
+    List.Forall₂ (fun (c : ℕ) (r : ℝ) => |(c : ℝ) / 2 ^ 64 - r| ≤ 1 / 2 ^ 64)
+      invInteger realInvInteger := by
+  unfold invInteger realInvInteger
+  repeat' first
+    | exact List.Forall₂.nil
+    | refine List.Forall₂.cons (by rw [abs_le]; constructor <;> norm_num) ?_
+
+theorem invInteger_sorted : invInteger.Pairwise (· ≥ ·) := by decide
+
+theorem invInteger_lt : ∀ c ∈ invInteger, c < 2 ^ 64 := by decide
+
+/-- `OTU_EXPONENT`: 0.83. -/
+def otuExponentFx : ℕ := 0xd47ae147ae147ae1
+
+theorem otuExponentFx_error : |(otuExponentFx : ℝ) / 2 ^ 64 - 83 / 100| ≤ 1 / 2 ^ 64 := by
+  unfold otuExponentFx; rw [abs_le]; constructor <;> norm_num
+
+/-- `CNS_FALL_FRACTION`: how many times the CNS limit halves per bar past its
+table, less 14. -/
+def cnsFallFx : ℕ := 0x267ef9bc299eb3c4
+
+/-- `ln (8 / 3)`, from the logarithm series of `8 / 9` and that of two. -/
+theorem log_eight_thirds_certified_bounds :
+    980829253011726236856446 / (10 : ℝ) ^ 24 ≤ Real.log (8 / 3) ∧
+      Real.log (8 / 3) ≤ 980829253011726236856456 / (10 : ℝ) ^ 24 := by
+  have t : |(9⁻¹ : ℝ)| = 9⁻¹ := by rw [abs_of_pos]; norm_num
+  have h := Real.abs_log_sub_add_sum_range_le
+    (show |(9⁻¹ : ℝ)| < 1 by rw [t]; norm_num) 30
+  rw [t] at h
+  have h89 : Real.log (1 - 9⁻¹) = 2 * Real.log (8 / 3) - 3 * Real.log 2 := by
+    have h1 : (1 - 9⁻¹ : ℝ) = (8 / 3) ^ 2 / 2 ^ 3 := by norm_num
+    rw [h1, Real.log_div (by norm_num) (by norm_num), Real.log_pow, Real.log_pow]
+    push_cast; ring
+  rw [h89] at h
+  norm_num1 at h
+  have hb := abs_le.mp h
+  obtain ⟨l1, l2⟩ := log_two_certified_bounds
+  constructor <;> linarith
+
+theorem cnsFallFx_error :
+    |14 + (cnsFallFx : ℝ) / 2 ^ 64 - 10 * Real.log (8 / 3) / Real.log 2| ≤ 1 / 2 ^ 64 := by
+  obtain ⟨l1, l2⟩ := log_two_certified_bounds
+  obtain ⟨e1, e2⟩ := log_eight_thirds_certified_bounds
+  have hL : 0 < Real.log 2 := Real.log_pos (by norm_num)
+  unfold cnsFallFx
+  rw [abs_le]
+  constructor
+  · rw [neg_le_sub_iff_le_add, div_le_iff₀ hL]; norm_num at *; linarith
+  · rw [sub_le_iff_le_add, ← sub_le_iff_le_add', le_div_iff₀ hL]; norm_num at *; linarith
+
 end DecoSpec

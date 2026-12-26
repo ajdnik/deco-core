@@ -32,21 +32,53 @@ the public API's domain are not justified by these specifications.
 
 ## In fixed point
 
-`DecoSpec/FixedOxygen.lean` models two parts of `src/oxygen.rs`; see
-[FIXED.md](FIXED.md) for the number formats.
+The `FixedOxygen*` files model `src/oxygen.rs` in integers; see
+[FIXED.md](FIXED.md) for the number formats. Each bound holds at a real oxygen
+pressure within `2^-38` bar of the stored one, which leaves room for the rounding
+of depth and gas.
 
-- Recovery never raises the clock or takes it below zero
-  (`cnsRecoveryFx_range`). For a clock `c` and `t` milliseconds it is within
-  `2^-41 + c (t + 8) / 2^64` of the real `cnsRecovery` (`cnsRecoveryFx_error`).
-- Within a segment of the table a higher pressure never gives a longer limit, and
-  the limit lies between the segment's two (`cnsInterpFx_antitone`). A segment
-  ends on the table's own entry (`cnsInterpFx_end`), so the limit never rises with
-  pressure along the whole table.
+| Quantity | Computed value is within | Theorem |
+| --- | --- | --- |
+| `log2` | `17/16` steps of `2^-56`, for every nonzero argument | `log2Fx_error` |
+| `exp2` | `2^-33`, plus one part in `2^60`, for powers up to 31 | `exp2Fx_error` |
+| CNS and daily limit tables | 0.6 milliseconds | `publishedLimits_error` |
+| The limit the CNS clock runs against, past the table included | 1 millisecond | `cnsClockLimitFx_error` |
+| One CNS charge | `2^-40`, plus one part in 2.6 million of the charge up to 1.6 bar and one in 1000 past it | `cnsCharge_error` |
+| One recovery of `t` ms from a clock `c` | `2^-41 + c (t + 8) / 2^64` | `cnsRecoveryFx_error` |
+| One OTU dose | `2^-40` units, plus `2^-30` units a minute | `otuDoseFx_error` |
 
-Still open: error bounds for the oxygen units, whose exponent `0.83` goes through
-`log2` and `exp2`, for the limit past the table, which does too, and for charges
-added up over a dive. Tests compare all three with high-precision or
-floating-point references.
+One part in 1000 is the worst case, at the one-second floor: a millisecond of a
+limit that has fallen to a second. At 1.7 bar the limit is still 17 minutes.
+
+Recovery never raises the clock or takes it below zero (`cnsRecoveryFx_range`).
+Within a segment of the table a higher pressure never gives a longer limit, and
+the limit lies between the segment's two (`cnsInterpFx_antitone`).
+
+### Over a dive
+
+`cnsRun_close` and `otuRun_close` take any list of exposures, each an oxygen
+pressure and a duration, and bound the difference after it by the starting
+difference plus the sum of the terms above. Nothing saturates while the real
+clocks stay below `2^22`: 400 million percent, or four million units.
+
+`dive_clocks` does the same for a dive as [FIXED.md](FIXED.md#a-dive) lists it:
+stays, moves, and holds and depth changes on a rebreather loop. It shows that
+every slice the model charges is at an oxygen pressure within `2^-38` bar of the
+real one, and that the slices take the whole of a segment's time
+(`segmentExposures_ok`). For scale, a ten-hour dive adds at most a millionth of a
+unit to the OTU error, and each full CNS clock charged at or below 1.6 bar
+0.00004 percentage points.
+
+Two things to know about the statement:
+
+- **The slices are the method's, not rounding.** A depth change is charged in up
+  to 64 slices, each at its middle pressure. The real clocks in the theorem are
+  charged over the same slices, at the real pressures. How far slicing is from
+  charging continuously is not bounded here; the code puts it at a few percent
+  on a steep leg.
+- **Exactly half a bar is excluded.** There the real CNS clock itself jumps
+  between charging and recovering, so the theorem asks that the stored and the
+  real pressure of each exposure lie on the same side of it.
 
 ## The limit past the table
 
@@ -71,5 +103,5 @@ clock limit(p)  = table(p)                        for p <= 1.6
 
 These are facts about the formula. They do not say the formula describes oxygen
 tolerance: no published table names limits above 1.6 bar, and the continuation
-is an extrapolation. Nor do they bound the error of the fixed-point `exp2` that
-evaluates it.
+is an extrapolation. `cnsClockLimitFx_error` bounds the error of the integer code
+that evaluates it.

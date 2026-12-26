@@ -2,8 +2,8 @@ import DecoSpec.Kinetics
 import Mathlib.Analysis.SpecialFunctions.Pow.Real
 
 /-! Real oxygen-clock specifications. The 0.5 threshold and 0.83 exponent
-describe the implemented formula, not a medical safety theorem. Floating-point
-pow accuracy, table refinement and overflow handling remain separate. -/
+describe the implemented formula, not a medical safety theorem. The `FixedOxygen*`
+files bound how far the computed clocks are from these. -/
 namespace DecoSpec
 
 noncomputable def cnsCharge (current pressure duration limit : ℝ) : ℝ :=
