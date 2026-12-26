@@ -311,6 +311,43 @@ private theorem lagMillis_error (t h : ℕ) (ht : 1 ≤ t) (hh : 0 < h)
     _ = (6 * (t : ℝ) + 53) / S := by ring
     _ ≤ (6 * (t : ℝ) + 60) / S := div_le_div_of_nonneg_right (by linarith) hS0.le
 
+/-- Past a quarter of a half-time the lag is shorter than the duration, so the
+division in `ramp_uptake` gives a share below one. This holds for every duration
+and every half-time that fits a `u32`. -/
+theorem lagMillis_lt (t h : ℕ) (ht : 1 ≤ t) (hh : 0 < h) (hh1 : h < 2 ^ 32)
+    (hbig : 2 ^ 62 ≤ t * reciprocal h) :
+    lagMillis (uptakeOf t h) h < t * 2 ^ 64 := by
+  by_cases ht1 : t ≤ 2 ^ 50
+  · have htp : (0 : ℝ) < t := by exact_mod_cast ht
+    have hhR : (0 : ℝ) < h := by exact_mod_cast hh
+    obtain ⟨herr, hht⟩ := lagMillis_error t h ht hh hbig
+    obtain ⟨hL1, -⟩ := log_two_rough
+    have hx : (1 : ℝ) / 4 ≤ t / h := by
+      rw [le_div_iff₀ hhR]; rw [div_le_iff₀ htp] at hht; linarith
+    have hlag := lag_le (t / h * Real.log 2) (by nlinarith)
+    have ht50 : (t : ℝ) ≤ 2 ^ 50 := by
+      have h := (Nat.cast_le (α := ℝ)).mpr ht1; cast_powers at h; exact h
+    have hε : (6 * (t : ℝ) + 60) / 2 ^ 64 ≤ 1 / 100 := by
+      rw [div_le_iff₀ (by positivity)]
+      calc 6 * (t : ℝ) + 60 ≤ 6 * 2 ^ 50 + 60 := by linarith
+        _ ≤ 1 / 100 * 2 ^ 64 := by norm_num
+    have hMR : (lagMillis (uptakeOf t h) h : ℝ) / t / 2 ^ 64 ≤ 98 / 100 := by
+      linarith [(abs_le.mp herr).2]
+    have h1 : (lagMillis (uptakeOf t h) h : ℝ) < t * 2 ^ 64 := by
+      rw [div_div, div_le_iff₀ (by positivity)] at hMR
+      have : (0 : ℝ) < t * 2 ^ 64 := by positivity
+      linarith
+    have h2 : ((lagMillis (uptakeOf t h) h : ℕ) : ℝ) < ((t * 2 ^ 64 : ℕ) : ℝ) := by
+      cast_powers; exact h1
+    exact Nat.cast_lt.mp h2
+  · -- The lag is at most twice the half-time, which is far less.
+    have h1 : uptakeOf t h * h ≤ 2 ^ 64 * 2 ^ 32 :=
+      Nat.mul_le_mul (uptakeOf_error t h hh).1.le hh1.le
+    have h2 : uptakeOf t h * h * invLn2Fx / 2 ^ 64 ≤ uptakeOf t h * h :=
+      mulFraction_le _ _ (by unfold invLn2Fx; norm_num)
+    unfold lagMillis
+    omega
+
 /-- The computed share of a steady pressure change is within
 `(7 t + 70) / 2^64` of the real one, for any duration up to `2^50` milliseconds
 and any half-time up to `2^26` (eighteen hours). -/
@@ -350,14 +387,7 @@ theorem rampOf_error (t h : ℕ) (ht : 1 ≤ t) (ht1 : t ≤ 2 ^ 50) (hh : 0 < h
     -- The lag in milliseconds is below the duration.
     have hMR : (lagMillis (uptakeOf t h) h : ℝ) / t / 2 ^ 64 ≤ 98 / 100 := by
       linarith [(abs_le.mp herr).2]
-    have hMt : lagMillis (uptakeOf t h) h < t * 2 ^ 64 := by
-      have h1 : (lagMillis (uptakeOf t h) h : ℝ) < t * 2 ^ 64 := by
-        rw [div_div, div_le_iff₀ (by positivity)] at hMR
-        have : (0 : ℝ) < t * 2 ^ 64 := by positivity
-        linarith
-      have h2 : ((lagMillis (uptakeOf t h) h : ℕ) : ℝ) < ((t * 2 ^ 64 : ℕ) : ℝ) := by
-        cast_powers; exact h1
-      exact Nat.cast_lt.mp h2
+    have hMt := lagMillis_lt t h ht hh (hh1.trans_lt (by norm_num)) hsmall
     -- It is at most `2^27` milliseconds, whatever the duration.
     have hM27 : lagMillis (uptakeOf t h) h ≤ 2 ^ 27 * 2 ^ 64 := by
       have hU := (uptakeOf_error t h hh).1

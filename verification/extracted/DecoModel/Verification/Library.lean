@@ -135,4 +135,189 @@ theorem wrapping_shl_spec (x : Std.U64) (s : Std.U32) (h : s.val < 64) :
   unfold core.num.U64.wrapping_shl
   step*
 
+@[step]
+theorem u64_wrapping_sub_spec (x y : Std.U64) (h : y.val ≤ x.val) :
+    core.num.U64.wrapping_sub x y ⦃ r => r.val = x.val - y.val ⦄ := by
+  unfold core.num.U64.wrapping_sub rust_primitives.arithmetic.wrapping_sub_u64
+  have : x.val < 2 ^ 64 := by scalar_tac
+  simp only [WP.spec_ok, U64.wrapping_sub_val_eq]
+  rw [uscalar_size]; omega
+
+/-- Looking up an entry of a constant table. -/
+@[step]
+theorem table_get_spec {n : Std.Usize} (table : Array Std.U64 n) (i : Std.Usize) (h : i.val < n.val) :
+    core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT Std.U64)
+      (Array.to_slice table) i ⦃ r =>
+        ∃ v, r = .Some v ∧ v.val = (table.val.map (·.val)).getD i.val 0 ⦄ := by
+  have hlen : (Array.to_slice table).length = n.val := by simp
+  unfold core.slice.Slice.get
+  simp only
+  unfold core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get
+    rust_primitives.slice.slice_length rust_primitives.slice.slice_index
+  step*
+  refine ⟨_, rfl, ?_⟩
+  have hl : i.val < table.val.length := by simpa using h
+  rw [t_post1]
+  simp [List.getD, List.getElem?_eq_getElem hl]
+
+@[step]
+theorem usize_try_from_u64_spec (x : Std.U64) (h : x.val < 2 ^ 32) :
+    core.Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from x ⦃ r =>
+      ∃ v : Std.Usize, r = .Ok v ∧ v.val = x.val ⦄ := by
+  have hbits : UScalarTy.Usize.numBits = 32 ∨ UScalarTy.Usize.numBits = 64 := by
+    simpa using System.Platform.numBits_eq
+  have hmax : 2 ^ 32 - 1 ≤ (UScalar.cast .U64 core.num.Usize.MAX).val := by
+    rw [UScalar.cast_val_eq]
+    simp only [core.num.Usize.MAX]
+    rcases System.Platform.numBits_eq with h' | h' <;> simp [Usize.max, Usize.numBits, h']
+  unfold core.Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  step*
+  refine ⟨_, rfl, ?_⟩
+  rw [i3_post, UScalar.cast_val_eq]
+  apply Nat.mod_eq_of_lt
+  rcases hbits with h' | h' <;> rw [h'] <;> omega
+
+@[step]
+theorem backward_one_spec (e : Std.Usize) (h : 1 ≤ e.val) :
+    core.Usize.Insts.CoreIterRangeStep.backward_checked e 1#usize ⦃ r =>
+      ∃ i : Std.Usize, r = .Some i ∧ i.val = e.val - 1 ⦄ := by
+  unfold core.Usize.Insts.CoreIterRangeStep.backward_checked
+    core.convert.TryFromUTInfallible.Blanket.try_from
+  simp only [core.convert.From.Blanket.from]
+  unfold core.num.Usize.checked_sub core.num.Usize.overflowing_sub
+    rust_primitives.arithmetic.overflowing_sub_usize
+  step*
+  have h0 : e.val ≠ 0 := by omega
+  simp [uoverflowing_sub, h0]
+  change (e.bv - 1#System.Platform.numBits).toNat = _
+  have hone : (1#System.Platform.numBits).toNat = 1 := by
+    rcases System.Platform.numBits_eq with h' | h' <;> simp [h']
+  rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def, hone]; exact h), hone]
+  rfl
+
+/-- One step of `for i in (s..e).rev()`. -/
+theorem rev_next (s e : Std.Usize) :
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
+        core.Usize.Insts.CoreIterRangeStep) { iter := { start := s, «end» := e } } ⦃ o it =>
+      (e.val ≤ s.val ∧ o = .None) ∨
+      (s.val < e.val ∧ ∃ i : Std.Usize, i.val = e.val - 1 ∧ o = .Some i ∧
+        it = { iter := { start := s, «end» := i } }) ⦄ := by
+  unfold core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+  simp only [core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator]
+  unfold core.IteratorRange.next_back
+  simp only [core.Usize.Insts.CoreCmpPartialOrdUsize, core.mkUPartialOrd]
+  rcases lt_or_ge s.val e.val with h | h
+  · have hc : compare s.val e.val = .lt := compare_lt_iff_lt.mpr h
+    obtain ⟨o, hb, i, ho, hi⟩ := WP.spec_imp_exists (backward_one_spec e (by omega))
+    subst ho
+    simp [hc, hb, h, hi]
+  · have hc : compare s.val e.val ≠ .lt := fun h' => absurd (compare_lt_iff_lt.mp h') (by omega)
+    split <;> simp_all
+
+theorem u64_rmax : U64.rMax = 2 ^ 64 - 1 := by simp [U64.rMax]
+
+theorem u64_max_val : core.num.U64.MAX.val = 2 ^ 64 - 1 := by
+  simp [core.num.U64.MAX, U64.rMax]
+
+@[step]
+theorem u64_wrapping_add_spec (x y : Std.U64) (h : x.val + y.val < 2 ^ 64) :
+    core.num.U64.wrapping_add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold core.num.U64.wrapping_add rust_primitives.arithmetic.wrapping_add_u64
+  simp only [WP.spec_ok, U64.wrapping_add_val_eq]
+  rw [uscalar_size]; exact Nat.mod_eq_of_lt h
+
+@[step]
+theorem u64_wrapping_neg_spec (x : Std.U64) :
+    core.num.U64.wrapping_neg x ⦃ r => r.val = (2 ^ 64 - x.val) % 2 ^ 64 ⦄ := by
+  unfold core.num.U64.wrapping_neg rust_primitives.arithmetic.wrapping_sub_u64
+  simp only [WP.spec_ok, U64.wrapping_sub_val_eq]
+  rw [uscalar_size]; simp
+
+theorem u32_try_from_large_spec (x : Std.U64) (h : ¬ x.val < 2 ^ 32) :
+    core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from x ⦃ r => r = .Err () ⦄ := by
+  have hmax : core.num.U32.MAX.val = 2 ^ 32 - 1 := by simp [core.num.U32.MAX, U32.rMax]
+  unfold core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from
+  step*
+
+@[step]
+theorem u64_overflowing_add_spec (x y : Std.U64) :
+    core.num.U64.overflowing_add x y ⦃ r carry =>
+      r.val = (x.val + y.val) % 2 ^ 64 ∧ carry.toNat = (x.val + y.val) / 2 ^ 64 ⦄ := by
+  have hx : x.val < 2 ^ 64 := by scalar_tac
+  have hy : y.val < 2 ^ 64 := by scalar_tac
+  unfold core.num.U64.overflowing_add rust_primitives.arithmetic.overflowing_add_u64
+  have h := UScalar.overflowing_add_eq x y
+  have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+  dsimp only at h
+  rw [hmax, uscalar_size] at h
+  refine WP.spec_ok _ |>.mpr ?_
+  change (UScalar.overflowing_add x y).1.val = _ ∧ (UScalar.overflowing_add x y).2.toNat = _
+  split at h <;> obtain ⟨h1, h2⟩ := h <;> rw [h2]
+  · rw [Bool.toNat_true]; omega
+  · rw [Bool.toNat_false]; omega
+
+@[step]
+theorem u64_from_bool_spec (b : Bool) :
+    core.U64.Insts.CoreConvertFromBool.from b ⦃ r => r.val = b.toNat ⦄ := by
+  unfold core.U64.Insts.CoreConvertFromBool.from
+  cases b <;> simp
+
+/-! Reading a slice backwards. -/
+
+/-- The values a reversed slice iterator has still to give, last one first. -/
+def remaining (it : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64)) : List ℕ :=
+  List.map (fun x : Std.U64 => x.val) (show Slice Std.U64 from it.iter).val
+
+/-- Bind after a finished step. Used where the slice iterator's type hides
+that it is a slice, which stops the simplifier. -/
+theorem spec_ok_bind {α β : Type} {x : α} {k : α → RustM β} {Q : β → Prop}
+    (h : k x ⦃ Q ⦄) : (do let y ← ok x; k y) ⦃ Q ⦄ :=
+  WP.spec_bind (WP.spec_ok x |>.mpr rfl) fun _ hy => hy ▸ h
+
+theorem seq_len_spec {T : Type} (s : rust_primitives.sequence.Seq T) :
+    rust_primitives.sequence.seq_len s ⦃ n => n.val = (show Slice T from s).val.length ⦄ := by
+  change ok (Slice.len (show Slice T from s)) ⦃ n => n.val = (show Slice T from s).val.length ⦄
+  simp
+
+theorem seq_remove_last_spec (s : Slice Std.U64) (i : Std.Usize)
+    (h : i.val + 1 = s.val.length) :
+    rust_primitives.sequence.seq_remove s i ⦃ r =>
+      s.val = (show Slice Std.U64 from r.2).val ++ [r.1] ⦄ := by
+  delta rust_primitives.sequence.seq_remove
+  simp only
+  have hi : i.val < s.val.length := by omega
+  have hd : s.val.drop (i.val + 1) = [] := List.drop_eq_nil_of_le (by omega)
+  rw [dite_eq_left hi]
+  apply WP.spec_ok _ |>.mpr
+  change s.val = (Slice.from _ _).val ++ [s.val.get ⟨i.val, hi⟩]
+  rw [Slice.from_val, hd, List.append_nil, List.get_eq_getElem, List.take_append_getElem hi,
+    List.take_of_length_le (by omega)]
+
+/-- One step of `for x in slice.iter().rev()`. -/
+theorem slice_rev_next (it : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64)) :
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT Std.U64)
+      it ⦃ r =>
+      (remaining it = [] ∧ r.1 = .None) ∨
+      (∃ x : Std.U64, remaining it = remaining r.2 ++ [x.val] ∧ r.1 = .Some x) ⦄ := by
+  obtain ⟨s⟩ := it
+  unfold core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+  simp only
+  unfold core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT.next_back
+  step with seq_len_spec as ⟨n, hn⟩
+  by_cases h0 : n = 0#usize
+  · simp only [h0, ite_true]
+    have hnil : (show Slice Std.U64 from s).val = [] :=
+      List.length_eq_zero_iff.mp (by rw [← hn, h0]; rfl)
+    refine spec_ok_bind (WP.spec_ok _ |>.mpr ?_)
+    exact .inl ⟨congrArg (List.map _) hnil, rfl⟩
+  · have hpos : n.val ≠ 0 := by scalar_tac
+    simp only [h0, ite_false]
+    step as ⟨i, hi⟩
+    refine WP.spec_bind (seq_remove_last_spec s i (by omega)) fun r hr => ?_
+    refine spec_ok_bind (WP.spec_ok _ |>.mpr ?_)
+    refine .inr ⟨r.1, ?_, rfl⟩
+    exact (congrArg (List.map _) hr).trans (List.map_append ..)
+
 end DecoLink

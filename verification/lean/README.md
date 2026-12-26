@@ -6,7 +6,7 @@ For a one-page summary of what is verified and on what it rests, see
 This standalone Lean 4 project covers compartment kinetics, gradient
 factors, coefficient blending, oxygen clocks, rebreather loops and the
 planner's stop search.
-It has **336 kernel-checked public theorems**; each topic's document below
+It has **337 kernel-checked public theorems**; each topic's document below
 lists its own. It specifies the model over the real numbers, and bounds how far
 the library's fixed-point arithmetic is from it.
 

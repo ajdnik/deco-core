@@ -5,3 +5,5 @@ not a `module`, because `DecoSpec` does not use the module system. -/
 import DecoModel.Verification.Division
 import DecoModel.Verification.Kernels
 import DecoModel.Verification.Library
+import DecoModel.Verification.Ramp
+import DecoModel.Verification.Uptake
