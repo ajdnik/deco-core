@@ -338,4 +338,41 @@ theorem nonnegative_eq (x : Std.I64) (f : deco_core.error.Field) :
   · have h' : ¬ x ≥ 0#i64 := by scalar_tac
     simp only [h, h', ite_false]
 
+theorem fraction_eq_zero (f : deco_core.units.Fraction) :
+    deco_core.units.Fraction.Insts.CoreCmpPartialEqFraction.eq f deco_core.units.Fraction.ZERO =
+      ok (decide (f.val = 0)) := by
+  have h0 : deco_core.units.Fraction.ZERO.val = 0 := by simp [deco_core.units.Fraction.ZERO]
+  unfold deco_core.units.Fraction.Insts.CoreCmpPartialEqFraction.eq
+  congr 1
+  rw [decide_eq_decide, ← h0]
+  exact ⟨fun h => by rw [h], fun h => UScalar.eq_of_val_eq h⟩
+
+theorem bar_eq (p q : deco_core.units.Bar) :
+    deco_core.units.Bar.Insts.CoreCmpPartialEqBar.eq p q = ok (decide (p.val = q.val)) := by
+  unfold deco_core.units.Bar.Insts.CoreCmpPartialEqBar.eq
+  congr 1
+  rw [decide_eq_decide]
+  exact ⟨fun h => by rw [h], fun h => IScalar.eq_of_val_eq h⟩
+
+@[step]
+theorem minutes_min_spec (x y : deco_core.units.Minutes) :
+    core.cmp.Ord.min.default deco_core.units.Minutes.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = min x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.min.default, deco_core.units.Minutes.Insts.CoreCmpOrd.cmp, i64_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
+
+theorem bar_gt_eq (x y : deco_core.units.Bar) :
+    core.cmp.PartialOrd.gt.default deco_core.units.Bar.Insts.CoreCmpPartialOrdBar x y =
+      ok (decide (y.val < x.val)) := by
+  obtain ⟨r, hr, hp⟩ := WP.spec_imp_exists (bar_gt_spec x y)
+  rw [hr, hp]
+
+theorem bar_lt_eq (x y : deco_core.units.Bar) :
+    core.cmp.PartialOrd.lt.default deco_core.units.Bar.Insts.CoreCmpPartialOrdBar x y =
+      ok (decide (x.val < y.val)) := by
+  obtain ⟨r, hr, hp⟩ := WP.spec_imp_exists (bar_lt_spec x y)
+  rw [hr, hp]
+
 end DecoLink

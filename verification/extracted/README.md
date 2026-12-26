@@ -59,6 +59,15 @@ gives.
 | `DecoModel::validate` | Passes exactly when no tension or clock is below zero and no compartment is over 16 bar | `validate_spec` |
 | `DecoModel::record` | `segmentFx` and `segmentExposures` of a stay | `record_spec` |
 | `DecoModel::record_transit` | `segmentFx` and `segmentExposures` of a move, for a duration up to `2^50` ms | `record_transit_spec` |
+| `Rebreather::drive_at` | `loopDrive`, for each inert gas, up to 16 bar | `drive_spec` |
+| `Rebreather::loop_ppo2` | `loopPpo2Fx` | `loop_ppo2_spec` |
+| `leg_pressure_at` | `legPressure` | `leg_pressure_spec` |
+| `leg_time_at`, then `max` | `cutTime`, for a duration up to `2^50` ms | `leg_time_spec` |
+| `hold_loop_unchecked` | `loopHold` | `loop_hold_spec` |
+| `loop_piece_unchecked` | `loopPiece` | `loop_piece_spec` |
+| `ramp_loop_unchecked` | `loopRamp` and `loopLegExposures` | `loop_ramp_spec` |
+| `DecoModel::record_loop`, `record_loop_pressure` | `segmentFx` and `segmentExposures` of a stay on the loop | `record_loop_spec`, `record_loop_pressure_spec` |
+| `DecoModel::record_loop_transit`, `record_loop_transit_pressure` | `segmentFx` and `segmentExposures` of a move on the loop, for a duration up to `2^50` ms | `record_loop_transit_spec`, `record_loop_transit_pressure_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -76,7 +85,7 @@ every mix.
 `expose_spec` excludes nothing: it holds for every pressure, duration and state.
 `accumulate_spec` is for clocks that are not negative, which `validate` checks.
 
-The last two rows are the public calls. They return `Ok` with the model after the
+The `record` rows are the public calls. They return `Ok` with the model after the
 segment, or an error with the model untouched, and the theorems say when each
 happens. They start from a `ModelValid` model, and leave one: what `validate`
 checks, a site as `Environment::new` allows, gradient factors of at most one, and
@@ -85,10 +94,19 @@ by reading. `owesFx`, `surfaceAllowedFx` and `ceilingPressureFx` are defined her
 because `DecoSpec` works one compartment at a time or takes the answer as given.
 `DecoModel::ceiling`, which turns the pressure into a depth, is not linked.
 
+The loop rows are for a `LoopValid` rebreather, as `Rebreather::new` makes one: a
+setpoint above zero and at most 16 bar, and a diluent that is a gas. The code
+holds the pressure where the loop becomes plain diluent at `i64::MAX`, and
+`deepCutFx` does not. No pressure the model accepts can tell the two apart.
+
+`AfterDive.computed` chains the segments of a dive, on open circuit or the loop:
+the tensions are `runDive` of `segmentFx`, and the clocks are `runExposures` over
+all the exposures. The error bounds in `DecoSpec` are about these two.
+
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
-`Slices.lean` and `Model.lean`.
+`Slices.lean`, `Model.lean` and `Loop.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

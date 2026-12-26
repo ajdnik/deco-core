@@ -894,4 +894,56 @@ theorem u32_le_eq (x y : Std.U32) :
   · simp [h]
   · simp [compare_gt_iff_gt.mpr h, not_le.mpr h]
 
+/-- What an array's `into_iter` has still to give. -/
+def pending {T : Type} {N : Std.Usize} (it : core.array.iter.IntoIter T N) : List T :=
+  (show Slice T from it).val
+
+theorem into_iter_spec {T : Type} {N : Std.Usize} (a : Array T N) :
+    core.Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter a ⦃ it =>
+      pending it = a.val ⦄ := by
+  unfold core.Array.Insts.CoreIterTraitsCollectIntoIteratorTIntoIter.into_iter
+    rust_primitives.sequence.seq_from_array
+  refine spec_ok_bind (WP.spec_ok _ |>.mpr ?_)
+  change (Array.to_slice a).val = a.val
+  simp
+
+theorem seq_remove_first_spec {T : Type} (s : Slice T) (x : T) (rest : List T)
+    (h : s.val = x :: rest) :
+    rust_primitives.sequence.seq_remove s 0#usize ⦃ r =>
+      r.1 = x ∧ (show Slice T from r.2).val = rest ⦄ := by
+  delta rust_primitives.sequence.seq_remove
+  simp only
+  have hi : (0#usize : Std.Usize).val < s.val.length := by rw [h]; simp
+  rw [dite_eq_left hi]
+  apply WP.spec_ok _ |>.mpr
+  refine ⟨?_, ?_⟩
+  · simp [h]
+  · change (Slice.from _ _).val = rest
+    rw [Slice.from_val]; simp [h]
+
+/-- One step of `for x in array`. -/
+theorem into_iter_next {T : Type} {N : Std.Usize} (it : core.array.iter.IntoIter T N) :
+    core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next it ⦃ r =>
+      (pending it = [] ∧ r.1 = none) ∨
+        (∃ x, pending it = x :: pending r.2 ∧ r.1 = some x) ⦄ := by
+  unfold core.array.iter.IntoIter.Insts.CoreIterTraitsIteratorIterator.next
+  step with seq_len_spec as ⟨n, hn⟩
+  cases hp : pending it with
+  | nil =>
+    have h0 : n = 0#usize := by
+      apply UScalar.eq_of_val_eq; rw [hn]
+      change (pending it).length = _
+      rw [hp]; simp
+    simp only [h0, ite_true, WP.spec_ok]
+    exact .inl ⟨trivial, trivial⟩
+  | cons x rest =>
+    have h0 : ¬ n = 0#usize := by
+      intro h
+      have : (pending it).length = 0 := by rw [show (pending it).length = n.val from hn.symm, h]; simp
+      rw [hp] at this; simp at this
+    simp only [h0, ite_false]
+    refine WP.spec_bind (seq_remove_first_spec (show Slice T from it) x rest hp) fun r hr => ?_
+    apply WP.spec_ok _ |>.mpr
+    exact .inr ⟨x, by rw [← hr.2]; rfl, by rw [hr.1]⟩
+
 end DecoLink

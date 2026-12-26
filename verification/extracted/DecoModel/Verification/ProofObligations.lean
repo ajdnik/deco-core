@@ -8,6 +8,7 @@ import DecoModel.Verification.Division
 import DecoModel.Verification.Exponential
 import DecoModel.Verification.Kernels
 import DecoModel.Verification.Library
+import DecoModel.Verification.Loop
 import DecoModel.Verification.Model
 import DecoModel.Verification.Oxygen
 import DecoModel.Verification.Ramp
