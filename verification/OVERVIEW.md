@@ -92,7 +92,7 @@ specification and fails unless each depends only on `propext`,
 
 **The Lean definitions stand in for the Rust code.** They are the same integer
 operations in the same order. For the arithmetic kernels, the model's ceiling, the
-oxygen clocks, and stays and moves on open circuit that is
+oxygen clocks, and stays and moves on open circuit or a loop that is
 [proved](extracted/README.md); for the rest it is by reading. What a script can
 compare, `check_fixed_model.py` does, in CI: the constant tables, the published
 coefficients, and the kernels against the Rust unit tests' vectors. There is no
@@ -128,8 +128,8 @@ theorem states its own.
 - **A proved Rust-to-Lean link**, which would make the fixed-point results
   unconditional. [`extracted`](extracted/README.md) translates the Rust code to
   Lean and proves that the arithmetic kernels, the model's ceiling, the
-  oxygen clocks, and stays and moves on open circuit are the definitions in
-  `lean`. Rebreather loops and the planner are still to be linked.
+  oxygen clocks, and stays and moves on open circuit or a rebreather loop are the
+  definitions in `lean`. The planner is still to be linked.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 
