@@ -662,20 +662,8 @@ impl AscentConfig {
         if usize::from(self.setpoint_change_count) > MAX_SETPOINT_CHANGES {
             return Err(crate::Error::InvalidInput(Field::SetpointChange));
         }
-        for (index, change) in self.setpoint_changes.iter().enumerate() {
-            if index < usize::from(self.setpoint_change_count) {
-                crate::error::positive(change.depth.0, Field::SetpointChange)?;
-                crate::error::pressure(change.setpoint, Field::SetpointChange)?;
-            }
-        }
-        // Over the fixed slots, not a slice of the ones in use: a loop whose
-        // length depends on the configuration cannot be bounded under Kani.
-        for (index, zone) in self.rate_zones.iter().enumerate() {
-            if index < usize::from(self.rate_zone_count) {
-                crate::error::positive(zone.depth.0, Field::AscentRateZone)?;
-                crate::error::positive(zone.rate.0, Field::AscentRateZone)?;
-            }
-        }
+        self.check_setpoint_changes()?;
+        self.check_rate_zones()?;
         crate::error::nonnegative(self.min_ppo2.0, Field::MinPpo2)?;
         if self.min_ppo2 > self.max_ppo2 {
             return Err(crate::Error::InvalidInput(Field::MinPpo2));
@@ -689,6 +677,36 @@ impl AscentConfig {
                 && self.max_iterations > 0,
             "accepted settings can make progress"
         );
+        Ok(())
+    }
+
+    /// Check the setpoint changes in use.
+    ///
+    /// Over the fixed slots, not a slice of the ones in use: a loop whose
+    /// length depends on the configuration cannot be bounded under Kani.
+    fn check_setpoint_changes(&self) -> Result<(), crate::Error> {
+        let mut left = self.setpoint_change_count;
+        for change in self.setpoint_changes.iter() {
+            if left > 0 {
+                crate::error::positive(change.depth.0, Field::SetpointChange)?;
+                crate::error::pressure(change.setpoint, Field::SetpointChange)?;
+            }
+            left = left.saturating_sub(1);
+        }
+        Ok(())
+    }
+
+    /// Check the ascent rate zones in use, as
+    /// [`AscentConfig::check_setpoint_changes`] does.
+    fn check_rate_zones(&self) -> Result<(), crate::Error> {
+        let mut left = self.rate_zone_count;
+        for zone in self.rate_zones.iter() {
+            if left > 0 {
+                crate::error::positive(zone.depth.0, Field::AscentRateZone)?;
+                crate::error::positive(zone.rate.0, Field::AscentRateZone)?;
+            }
+            left = left.saturating_sub(1);
+        }
         Ok(())
     }
 }
@@ -1326,55 +1344,58 @@ impl DecoModel {
         let (mut written, mut stop_time) = (0usize, Minutes::ZERO);
         let (mut depth, mut travel_time) =
             return_to_ceiling(&mut probe, from_depth, gases, config, &env)?;
-        // State stays in locals, not a struct of references, and the budget is
-        // spent here rather than in a helper, to keep the Kani planner proofs
-        // tractable. `AscentPlanner::step` drives the same helpers a piece at
-        // a time; driving this loop through it sends those proofs from
-        // seconds to timeouts. The integration tests and the planner fuzz
-        // target hold the two to identical schedules.
+        // The stop whose length is being searched for, if any.
+        let mut searching: Option<Halt> = None;
+        // One loop, with every error returned from it directly, keeps the Kani
+        // planner proofs tractable and lets the source translate to Lean.
+        // `AscentPlanner::step` drives the same helpers a piece at a time;
+        // driving this loop through it sends those proofs from seconds to
+        // timeouts. The integration tests and the planner fuzz target hold the
+        // two to identical schedules.
         // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
         loop {
             spend_iteration(&mut budget)?;
-            let leg = plan_leg(&probe, gases, depth, config, &env)?;
-            probe.record_transit(depth, leg.to, leg.duration, leg.gas)?;
-            travel_time += leg.duration;
-            depth = leg.to;
-            if depth <= Meters::ZERO {
-                break;
-            }
-            // At the stop, switch to the richest gas this depth allows.
-            let stop_gas = usable_gas(gases, depth, depth, config, &env)?;
-            let next_up = next_up(depth, config)?;
-            let mut minutes = config.switch_hold(leg.gas, stop_gas);
-            let breaks = breaks_at(gases, depth, stop_gas, config, &env);
-            if probe.ceiling() > next_up {
-                let mut search = HoldSearch::new();
-                let mut settled = None;
-                for _ in 0..HOLD_SEARCH_TRIALS {
-                    spend_iteration(&mut budget)?;
-                    let trial = Minutes::new(i64::from(search.trial));
-                    let after = probe.ceiling_after_stop(depth, trial, stop_gas, breaks)?;
-                    let cleared = after <= next_up;
-                    settled = search.advance(cleared, config.max_stop_minutes)?;
-                    if settled.is_some() {
-                        break;
-                    }
+            let (halt, minutes) = if let Some(mut halt) = searching.take() {
+                let trial = Minutes::new(i64::from(halt.search.trial));
+                let after = probe.ceiling_after_stop(depth, trial, halt.gas, halt.breaks)?;
+                let (cleared, cap) = (after <= halt.next_up, config.max_stop_minutes);
+                let Some(minutes) = halt.search.advance(cleared, cap)? else {
+                    searching = Some(halt);
+                    continue;
+                };
+                (halt, minutes.max(halt.least))
+            } else {
+                let leg = plan_leg(&probe, gases, depth, config, &env)?;
+                probe.record_transit(depth, leg.to, leg.duration, leg.gas)?;
+                travel_time += leg.duration;
+                depth = leg.to;
+                if depth <= Meters::ZERO {
+                    let totals = totals(&probe, stop_time, travel_time, above)?;
+                    return Ok(AscentSummary::of(written_prefix(out, written), totals));
                 }
-                // The search closes within its trial bound, so this is defensive.
-                minutes = settled.ok_or(PlanError::StopTooLong)?.max(minutes);
-            }
+                // At the stop, switch to the richest gas this depth allows.
+                let gas = usable_gas(gases, depth, depth, config, &env)?;
+                let halt = Halt {
+                    gas,
+                    next_up: next_up(depth, config)?,
+                    least: config.switch_hold(leg.gas, gas),
+                    breaks: breaks_at(gases, depth, gas, config, &env),
+                    search: HoldSearch::new(),
+                };
+                if probe.ceiling() > halt.next_up {
+                    searching = Some(halt);
+                    continue;
+                }
+                (halt, halt.least)
+            };
             if minutes == 0 {
                 continue;
             }
             let duration = Minutes::new(i64::from(minutes));
-            let broken = probe.record_stop(depth, duration, stop_gas, breaks)?;
-            let breath = breaks.map_or(Breath::Open(stop_gas), |b| Breath::Broken(stop_gas, b));
-            let stop = Stop::held(depth, duration, stop_gas, broken, breath);
-            written = write_stop(out, written, stop)?;
+            let broken = probe.record_stop(depth, duration, halt.gas, halt.breaks)?;
+            written = write_stop(out, written, halt.stop(depth, duration, broken))?;
             stop_time += duration;
         }
-        let totals = totals(&probe, stop_time, travel_time, above)?;
-        Ok(AscentSummary::of(written_prefix(out, written), totals))
     }
 
     /// Start an ascent plan to be worked out a step at a time.
@@ -1833,9 +1854,37 @@ fn usable_gas(
     })
 }
 
+/// Where [`DecoModel::plan_ascent`] has halted, and the search for how long.
+#[derive(Clone, Copy)]
+struct Halt {
+    /// The richest gas the depth allows.
+    gas: Gas,
+    /// Where the diver goes when the stop clears.
+    next_up: Meters,
+    /// The minutes a gas switch asks for, zero without one.
+    least: u32,
+    /// The oxygen breaks to take, if any.
+    breaks: Option<Breaks>,
+    /// The search for the shortest hold that clears the stop.
+    search: HoldSearch,
+}
+
+impl Halt {
+    /// The stop held here for `duration`, `broken` of it on the break gas.
+    fn stop(&self, depth: Meters, duration: Minutes, broken: Minutes) -> Stop {
+        let gas = self.gas;
+        let breath = self
+            .breaks
+            .map_or(Breath::Open(gas), |b| Breath::Broken(gas, b));
+        Stop::held(depth, duration, gas, broken, breath)
+    }
+}
+
 /// Store `stop` at index `written` and return the new count.
 fn write_stop(out: &mut [Stop], written: usize, stop: Stop) -> Result<usize, PlanError> {
-    let slot = out.get_mut(written).ok_or(PlanError::BufferTooSmall)?;
+    let Some(slot) = out.get_mut(written) else {
+        return Err(PlanError::BufferTooSmall);
+    };
     *slot = stop;
     let written = written.saturating_add(1);
     debug_assert!(written <= out.len(), "never write past the buffer");

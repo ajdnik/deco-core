@@ -327,6 +327,15 @@ structure plan.AscentConfig where
   break_off_minutes : Std.U32
   break_above_ppo2 : units.Bar
 
+/-- [deco_core::plan::AscentSummary]
+    Source: 'src/plan.rs'
+    Visibility: public -/
+structure plan.AscentSummary where
+  stops : Slice plan.Stop
+  time_to_surface : units.Minutes
+  stop_time : units.Minutes
+  started_above_ceiling : Bool
+
 /-- [deco_core::plan::AscentTotals]
     Source: 'src/plan.rs'
     Visibility: public -/
@@ -398,5 +407,24 @@ structure plan.Leg where
     Visibility: public -/
 @[reducible]
 def plan.LoopAscentPlanner := plan.AscentPlanner
+
+/-- [deco_core::plan::{deco_core::plan::Halt}::stop::{closure}]
+    Source: 'src/plan.rs' -/
+@[reducible]
+def plan.Halt.stop.closure := gas.Gas
+
+/-- [deco_core::plan::Halt]
+    Source: 'src/plan.rs' -/
+structure plan.Halt where
+  gas : _root_.deco_core.gas.Gas
+  next_up : units.Meters
+  least : Std.U32
+  breaks : core.option.Option model.Breaks
+  search : plan.HoldSearch
+
+/-- [deco_core::plan::check_loop_oxygen::{closure}]
+    Source: 'src/plan.rs' -/
+def plan.check_loop_oxygen.closure :=
+  ccr.Rebreather × plan.AscentConfig × environment.Environment
 
 end deco_core

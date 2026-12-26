@@ -16,6 +16,11 @@ include = [
     "deco_core::model::_::record_loop_transit",
     "deco_core::model::_::ceiling",
     "deco_core::plan::_::step",
+    "deco_core::plan::_::validate",
+    "deco_core::model::DecoModel::ascent_planner",
+    "deco_core::model::DecoModel::loop_ascent_planner",
+    "deco_core::model::DecoModel::plan_ascent",
+    "deco_core::model::DecoModel::plan_loop_ascent",
 ]
 
 [tools]
