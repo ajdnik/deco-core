@@ -67,4 +67,5 @@ lake build
 lake env lean Audit.lean
 ```
 
-CI does not run this yet, so nothing but this step keeps the translation current.
+CI does the same on every pull request, and fails if the committed translation is
+not what the source gives.
