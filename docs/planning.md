@@ -140,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
    9 m    2 min  on 50/0
    6 m    4 min  on 100/0
    3 m    6 min  on 100/0
-stop time 14 min, time to surface 18 min
+stop time 14 min, time to surface 19 min
 ```
 
 Two things to read off the schedule:
@@ -204,7 +204,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Gradient factors | Stops | Stop time | Time to surface |
 |---|---|---|---|
 | 100/100 | 3 | 9 min | 14 min |
-| 40/85 | 5 | 14 min | 18 min |
+| 40/85 | 5 | 14 min | 19 min |
 | 30/70 | 6 | 19 min | 24 min |
 
 > **Note:** This comparison changes the factors after the bottom phase was recorded at
@@ -411,7 +411,7 @@ plain diluent at depth.
 **Raising the setpoint.** `with_setpoint_from(depth, setpoint)` runs the loop
 at another setpoint at and shallower than a depth, up to three times over: 1.3
 bar at depth and 1.6 from 6 m is `with_setpoint_from(Meters::new(6),
-Bar::new(1.6))`. The rebreather passed to the planner supplies the diluent and
+Bar::from_millibar(1600))`. The rebreather passed to the planner supplies the diluent and
 the setpoint at depth. A change takes effect from the first stop depth at or
 above the depth given, so the richer setpoint is never run deeper than asked.
 

@@ -31,8 +31,8 @@ fn main() -> Result<(), deco_core::Error> {
     assert_eq!(gf.low(), Fraction::from_percent(40));
     assert_eq!(gf.high(), Fraction::from_percent(85));
 
-    // Percentages are rejected: factors are fractions.
-    assert!(GradientFactors::from_percent(4000, 8500).is_err());
+    // More than all of the allowed gradient is rejected.
+    assert!(GradientFactors::from_percent(40, 101).is_err());
     Ok(())
 }
 ```
@@ -51,9 +51,9 @@ fn main() -> Result<(), deco_core::Error> {
 |---|---|---|
 | `GradientFactors::new(low, high)` | `GradientFactors` | Builds a pair from two `Fraction`s, which cannot be out of range. |
 | `GradientFactors::from_percent(low, high)` | `Result<GradientFactors, Error>` | Builds a pair. Fails with `Error::InvalidInput(Field::GfLow)` or `Field::GfHigh` for a percentage over 100. |
-| `low()` | `f64` | GF Low, applied at the first stop. |
-| `high()` | `f64` | GF High, applied at the surface. |
-| `at(pressure, first_stop, surface)` | `f64` | The factor in force at `pressure`. Returns `low` at or deeper than `first_stop`, `high` at or shallower than `surface`, and interpolates between. If `first_stop` is not deeper than `surface`, returns `high`. |
+| `low()` | `Fraction` | GF Low, applied at the first stop. |
+| `high()` | `Fraction` | GF High, applied at the surface. |
+| `at(pressure, first_stop, surface)` | `Fraction` | The factor in force at `pressure`. Returns `low` at or deeper than `first_stop`, `high` at or shallower than `surface`, and interpolates between. If `first_stop` is not deeper than `surface`, returns `high`. |
 
 ## The deep reference
 

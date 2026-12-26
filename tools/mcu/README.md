@@ -24,7 +24,19 @@ Built with `opt-level = "s"` and fat LTO, Rust stable, QEMU 11.1.4.
 | Record one 2 s sample | 2,664,306 | 108,237 | 25x |
 | Ceiling | 2,359,759 | 98,893 | 24x |
 | No-decompression limit, 30 m | 143,919,500 | 5,103,812 | 28x |
-| Plan ascent from 40 m | 169,700,000 | 8,407,750 | 20x |
-| Flash, bytes | 32,240 | 26,428 | 1.2x |
+| Plan ascent from 40 m | 169,700,000 | 8,407,687 | 20x |
+| Flash, bytes | 32,240 | 26,580 | 1.2x |
 
-No soft-float routine is linked into the fixed-point build.
+## Soft-float check
+
+`check_soft_float.sh` builds the library and `bench` for `thumbv6m-none-eabi`
+and fails if either refers to a soft-float or `libm` routine. The library is
+checked whole and unoptimised, so functions `bench` never calls are covered
+too. It then builds the library with the `float` feature and expects to find
+some, so a check that finds nothing cannot pass unnoticed. CI runs it on every
+pull request.
+
+```sh
+rustup component add llvm-tools
+tools/mcu/check_soft_float.sh
+```

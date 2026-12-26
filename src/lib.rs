@@ -26,6 +26,9 @@
 //!
 //! - **`no_std` and allocation-free.** No `alloc`, no `std`, no heap. The
 //!   planner writes into a slice the caller owns.
+//! - **No floating point.** Pressures, depths, times and fractions are
+//!   integers underneath, so a processor without an FPU needs no soft-float
+//!   routines and every target computes the same result.
 //! - **No unsafe, no panics.** `unsafe_code` is forbidden. Indexing goes through
 //!   checked accessors and validated state boundaries reject invalid updates.
 //! - **State is plain data.** [`ModelSnapshot`] is `Copy` with no references
@@ -39,8 +42,9 @@
 //! |---|---|
 //! | *(none)* | `no_std`, allocation-free. The default. |
 //! | `serde` | `Serialize`/`Deserialize` on the persistable state types. |
+//! | `float` | `from_f64` and `to_f64` on the unit types, for hosts that work in `f64`. The model never uses them. |
 //!
-//! Neither pulls in `std` or `alloc`. The minimum supported Rust version is
+//! None of them pulls in `std` or `alloc`. The minimum supported Rust version is
 //! 1.85.
 //!
 //! # Guides

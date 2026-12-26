@@ -153,7 +153,7 @@ macro_rules! scalar_newtype {
             #[cfg_attr(docsrs, doc(cfg(feature = "float")))]
             #[must_use]
             pub fn from_f64(value: f64) -> Option<Self> {
-                nearest(value * $per_unit).map(Self)
+                nearest(value * $per_unit as f64).map(Self)
             }
 
             /// The value in whole units and fractions of one.
@@ -161,7 +161,7 @@ macro_rules! scalar_newtype {
             #[cfg_attr(docsrs, doc(cfg(feature = "float")))]
             #[must_use]
             pub fn to_f64(self) -> f64 {
-                self.0 as f64 / $per_unit
+                self.0 as f64 / $per_unit as f64
             }
         }
 
@@ -233,7 +233,7 @@ scalar_newtype!(
     /// Counted in steps of `2^-40` bar, about a billionth of a millibar.
     Bar,
     " bar",
-    1_099_511_627_776.0,
+    1_i64 << BITS,
     display_binary
 );
 
@@ -244,7 +244,7 @@ scalar_newtype!(
     /// Counted in micrometres, so feet are exact: ten feet is 3 048 000.
     Meters,
     " m",
-    1e6,
+    MILLION,
     |value: i64, f: &mut fmt::Formatter<'_>| {
         let size = value.unsigned_abs();
         decimal(f, value < 0, size / MILLION, size % MILLION)
@@ -258,7 +258,7 @@ scalar_newtype!(
     /// Dive computers usually sample in seconds; see [`Minutes::from_secs`].
     Minutes,
     " min",
-    60_000.0,
+    60_000_i64,
     |value: i64, f: &mut fmt::Formatter<'_>| {
         let size = value.unsigned_abs();
         let rest = (size % 60_000).wrapping_mul(MILLION).wrapping_add(30_000);
@@ -273,7 +273,7 @@ scalar_newtype!(
     /// Counted in steps of `2^-40`.
     Scalar,
     "",
-    1_099_511_627_776.0,
+    1_i64 << BITS,
     display_binary
 );
 

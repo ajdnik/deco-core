@@ -282,14 +282,15 @@ decides how many to allow in total; `plan_ascent` allows
 | Call | Work |
 |---|---|
 | `record` | 32 exponentials (16 compartments, two gases) plus a validation pass. |
-| `ceiling` | A 30-step bisection per compartment: under a thousand floating point operations. |
-| `no_decompression_limit` | Up to 32 sampled bottom times, stopping at the first that owes a stop, then a 30-step bisection; each is a trial `record` and ceiling on a copy. Deep, short limits are found in the first few samples. Worth running less often than every tick on a small processor. |
+| `ceiling` | A 31-step bisection for each of the 16 compartments, in 32-bit integers, with no division inside the loop. |
+| `no_decompression_limit` | Up to 32 sampled bottom times, stopping at the first that owes a stop, then a bisection down to the millisecond; each is a trial `record` and ceiling on a copy. Deep, short limits are found in the first few samples. Worth running less often than every tick on a small processor. |
 | `no_decompression_limit_within` | The same over a shorter horizon. A computer that displays at most 99 minutes can pass 99 and skip the long samples. |
 | `plan_ascent` | Per stop, about `2 * log2(minutes)` trial holds, each one `record` and one ceiling on a copy. |
 | `AscentPlanner::step` | One travel leg (a ceiling, a pass over the gas list, and up to nine trial transits) or one trial hold. |
 | `supersaturation` | 16 M-value evaluations. |
 
-`cargo bench` measures these on the host.
+`cargo bench` measures these on the host. For instruction counts on a Cortex-M0,
+see [`tools/mcu`](https://github.com/ajdnik/deco-core/tree/main/tools/mcu).
 
 ## Surviving a power cycle
 

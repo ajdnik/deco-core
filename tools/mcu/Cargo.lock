@@ -84,7 +84,7 @@ version = "0.3.1"
 
 [[package]]
 name = "deco-core-mcu"
-version = "0.0.0"
+version = "0.3.1"
 dependencies = [
  "cortex-m",
  "cortex-m-rt",

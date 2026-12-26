@@ -51,7 +51,7 @@ checks everything before returning a model.
 
 | Problem | Error |
 |---|---|
-| `version` is not 1 | `Error::UnsupportedVersion` |
+| `version` is not 2 | `Error::UnsupportedVersion` |
 | Gradient reference over `Bar::MAX`, or shallower than the surface | `Error::InvalidInput(Field::GradientReference)` |
 | Tissue tensions or oxygen clocks out of range | `Error::NumericalFailure` |
 
@@ -80,7 +80,8 @@ Enable the `serde` feature to derive `Serialize` and `Deserialize` on the
 persistable types:
 
 `ModelSnapshot`, `Tissues`, `OxygenExposure`, `Environment`, `Variant`,
-`GradientFactors`, `Gas`, `Rebreather`, `Bar`, `Meters` and `Minutes`.
+`GradientFactors`, `Gas`, `Rebreather`, `Bar`, `Meters`, `Minutes`, `Fraction`
+and `Scalar`.
 
 `DecoModel` itself is not serializable; serialize its snapshot.
 
@@ -114,9 +115,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 # fn main() {}
 ```
 
-This example needs `serde_json` built with its `float_roundtrip` feature.
-Without it, `serde_json` may parse a float to a neighbouring value and the
-restored model will differ in the last bit.
+Every number is written as its raw integer step count, the value `to_bits`
+returns, so any format that keeps 64-bit integers restores the model exactly.
+Some JSON tools read every number as a double, which holds integers only up to
+2^53. Do not pass a snapshot through one.
 
 ### Deserialization validates too
 
@@ -157,10 +159,10 @@ it was taken, and the elapsed time since is what the model needs to hear about.
 
 ## Format stability
 
-`version` is 2. Version 1 held floating-point values and is rejected. The snapshot format is not yet covered by a stability promise:
-the crate is unreleased, and a breaking change to the layout will bump the
-version so that old data is rejected with `UnsupportedVersion` instead of being
-misread.
+`version` is 2. Version 1, written by releases before 0.4, held floating-point
+values and is rejected. The snapshot format is not yet covered by a stability
+promise: a breaking change to the layout will bump the version so that old data
+is rejected with `UnsupportedVersion` instead of being misread.
 
 ## Related
 

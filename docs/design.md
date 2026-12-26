@@ -11,6 +11,7 @@ depending on the device not to reset or hang.
 | Property | How |
 |---|---|
 | `no_std` | Always, with no dependency unless `serde` is on. Verified by building for `riscv32imac-unknown-none-elf`. |
+| No floating point | A test rejects `f32` and `f64` in the source outside the `float` feature. CI builds for `thumbv6m-none-eabi` (Cortex-M0+) and fails if a soft-float routine is called. |
 | No allocation | No `alloc` dependency. The planner writes into a slice you own. |
 | No `unsafe` | `unsafe_code = "forbid"` in `[lints]`. |
 | Panic-free paths | Checked accessors and explicit validation errors. Clippy's `indexing_slicing` and `arithmetic_side_effects` lints are on. |
@@ -62,9 +63,10 @@ release builds and exercised by the tests and fuzzers.
 
 No call can run unboundedly:
 
-- The ceiling search is a fixed 30-step bisection per compartment.
+- The ceiling search is a fixed 31-step bisection per compartment.
 - The no-decompression search tries a fixed 32 bottom times out to its
-  horizon, then runs a fixed 30-step bisection.
+  horizon, then bisects between two of them down to the millisecond, in at
+  most 63 steps.
 - A travel leg is shortened at most 8 times when the ceiling on arrival would
   be deeper than the arrival depth, and its end is chosen from a pass over the
   gas list for each gas in it.
@@ -101,7 +103,8 @@ are checked from the source by `tests/power_of_ten.rs`:
 
 The library computes in integers, so a result does not depend on the target, the
 compiler's flags or a math library, and a processor without an FPU needs no
-soft-float routines. The constants of the math core are generated, and CI checks
+soft-float routines. The `float` feature adds conversions to and from `f64` for
+hosts that want them; the model never uses them. The constants of the math core are generated, and CI checks
 them. How far the arithmetic can be from the real-number model is proved; see
 [Validation](crate::guide::validation).
 

@@ -16,7 +16,8 @@
 </p>
 
 Bühlmann ZH-L16 with Gradient Factors, as a `no_std`, allocation-free Rust
-library.
+library. It computes in fixed point, so it runs on microcontrollers without a
+floating-point unit, down to a Cortex-M0+.
 
 > [!CAUTION]
 > **Not certified for use as life support.** Decompression algorithms in real
@@ -53,13 +54,20 @@ cargo add deco-core
 
 or in `Cargo.toml`:
 
+<!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-deco-core = "0.2.0"
+deco-core = "0.3.1"
 ```
+<!-- x-release-please-end -->
 
-Add `features = ["serde"]` to serialize the persistable state types. Requires
-Rust 1.85 or newer.
+| Feature | Effect |
+|---|---|
+| `serde` | Serializes the persistable state types. |
+| `float` | Adds conversions between the unit types and `f64`. The model never uses them. |
+
+Neither is on by default. Requires Rust 1.85 or newer. Upgrading from 0.3? See
+the [migration notes](https://github.com/ajdnik/deco-core/blob/main/docs/migration.md).
 
 ## Quick Start
 
