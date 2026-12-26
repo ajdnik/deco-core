@@ -123,8 +123,10 @@ theorem states its own.
   ascending do not raise the ceiling, which is proved only for off-gassing
   compartments. Continuous ascent clearance, and the correspondence of the
   model with the Rust code beyond inspection, remain open.
-- **A proved Rust-to-Lean link**, for example by extracting Lean from the Rust
-  code, which would make the fixed-point results unconditional.
+- **A proved Rust-to-Lean link**, which would make the fixed-point results
+  unconditional. [`extracted`](extracted/README.md) translates the Rust code to
+  Lean; the theorems that the translation equals the definitions in `lean` are
+  still to be written.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 

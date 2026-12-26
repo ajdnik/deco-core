@@ -1,0 +1,27 @@
+# Translation of the crate to Lean, by hax (Charon and Aeneas).
+# Run it with `python3 verification/extracted/extract.py`; see
+# verification/extracted/README.md.
+
+[scenario.deco-model]
+backend = "lean"
+output-dir = "verification/extracted"
+# The entry points. Everything they call comes with them.
+include = [
+    "deco_core::fixed::log2",
+    "deco_core::fixed::exp2",
+    "deco_core::ceiling::compartment_ceiling",
+    "deco_core::oxygen::_::accumulate",
+    "deco_core::model::_::record",
+    "deco_core::model::_::record_transit",
+    "deco_core::model::_::record_loop_transit",
+    "deco_core::model::_::ceiling",
+    "deco_core::plan::_::step",
+]
+
+[tools]
+aeneas = "build-cfd79c8"
+charon = "nightly-2026.12.03"
+
+[versions]
+lean = "leanprover/lean4:v4.36.0"
+hax-lean-lib = "v0.3.46"
