@@ -472,4 +472,12 @@ mod tests {
         assert_eq!(entry, (MAX_PPO2_DECO, Minutes::new(45)));
         assert_eq!(CNS_LIMITS.last(), Some(&entry));
     }
+
+    #[test]
+    fn otu_dose_starts_at_nothing_and_is_one_a_minute_at_one_bar() {
+        let hour = Minutes::new(60);
+        assert_eq!(otu_dose(Bar::ZERO, hour), Scalar::ZERO);
+        // One bar of oxygen is half a bar over the floor.
+        assert_eq!(otu_dose(Bar::from_millibar(500), hour), Scalar(60 << 40));
+    }
 }
