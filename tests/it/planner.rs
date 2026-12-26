@@ -114,6 +114,10 @@ fn stop_rounding_handles_grid_edges_and_unusable_intervals() {
     ] {
         assert_eq!(next_stop_depth(m(depth), m(3.0)), m(expected));
     }
+    // The end of the range is still rounded to the deeper side.
+    let largest = Meters::from_bits(i64::MAX);
+    assert_eq!(next_stop_depth(m(1.0), largest), largest);
+    assert_eq!(next_stop_depth(largest, m(3.0)), largest);
     for interval in [0.0, -3.0] {
         assert_eq!(next_stop_depth(m(4.5), m(interval)), m(4.5));
         assert_eq!(next_stop_depth(m(-1.0), m(interval)), Meters::ZERO);

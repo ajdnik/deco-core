@@ -1081,13 +1081,17 @@ impl LoopAscentPlanner {
 /// ```
 #[must_use]
 pub fn next_stop_depth(ceiling: Meters, interval: Meters) -> Meters {
+    let ceiling = ceiling.non_negative();
     if interval <= Meters::ZERO {
-        return ceiling.non_negative();
+        return ceiling;
     }
-    let depth = stop_depth_above(
-        ceiling.non_negative() + Meters(interval.0.wrapping_sub(1)),
-        interval,
-    );
+    let above = stop_depth_above(ceiling, interval);
+    // Saturates towards the deeper side for an interval no dive could use.
+    let depth = if above < ceiling {
+        above + interval
+    } else {
+        above
+    };
     debug_assert!(depth >= ceiling, "rounding is towards the deeper stop");
     depth
 }
