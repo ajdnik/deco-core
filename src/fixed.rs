@@ -138,7 +138,8 @@ fn uptake(whole: u64, part: u64) -> u64 {
 fn decay_series(y: u64) -> u64 {
     // y - y^2/2! + y^3/3! - ..., taking y^8/8! as the last term.
     let mut tail = 0;
-    for &inverse in INV_FACTORIAL.iter().take(7).rev() {
+    for i in (0..7_usize).rev() {
+        let inverse = INV_FACTORIAL.get(i).copied().unwrap_or(0);
         tail = mul_fraction(y, inverse.wrapping_sub(tail));
     }
     y.wrapping_sub(mul_fraction(y, tail))

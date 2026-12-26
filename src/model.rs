@@ -78,6 +78,28 @@ pub(crate) fn oxygen_slices(from: Bar, to: Bar) -> u32 {
     slices
 }
 
+/// The pressure `t` into a leg between two pressures.
+fn leg_pressure_at(from: Bar, to: Bar, duration: Minutes, t: Minutes) -> Bar {
+    from + Bar(scale((to - from).0, share(t.elapsed(), duration.elapsed())))
+}
+
+/// When the diver passes `p` on a leg: the whole millisecond on its deep side.
+///
+/// Cutting at the pressure reached by then, rather than at `p`, keeps the rate
+/// of the leg exact, and on the deep side the inert gas left once the setpoint
+/// is taken off is never negative.
+fn leg_time_at(from: Bar, to: Bar, duration: Minutes, p: Bar) -> Minutes {
+    let passed = share((p - from).0.unsigned_abs(), (to - from).0.unsigned_abs());
+    let near = Minutes(scale(duration.0, passed));
+    let step = Minutes(if to > from { 1 } else { -1 });
+    let deep_side = if leg_pressure_at(from, to, duration, near) < p {
+        near + step
+    } else {
+        near
+    };
+    deep_side.non_negative().min(duration)
+}
+
 /// Charge the oxygen clocks over a depth change, in slices, each at the
 /// oxygen pressure in its middle. `ppo2` gives that pressure at an ambient one.
 fn charge_slices(
@@ -916,30 +938,12 @@ impl DecoModel {
         } else {
             [deep, shallow]
         };
-        let change = to - from;
-        let whole = duration.elapsed();
-        let pressure_at = |t: Minutes| from + Bar(scale(change.0, share(t.elapsed(), whole)));
-        // When the diver passes a pressure on the way: the whole millisecond
-        // on its deep side. Cutting at the pressure reached by then, rather
-        // than at `p`, keeps the rate of the leg exact, and on the deep side
-        // the inert gas left once the setpoint is taken off is never negative.
-        let time_at = |p: Bar| {
-            let passed = share((p - from).0.unsigned_abs(), change.0.unsigned_abs());
-            let near = Minutes(scale(duration.0, passed));
-            let step = Minutes(if to > from { 1 } else { -1 });
-            let deep_side = if pressure_at(near) < p {
-                near + step
-            } else {
-                near
-            };
-            deep_side.non_negative().min(duration)
-        };
         let (mut at, mut since) = (from, Minutes::ZERO);
         for cut in cuts {
             let ahead = (cut > at && cut < to) || (cut < at && cut > to);
             if ahead {
-                let when = time_at(cut).max(since);
-                let reached = pressure_at(when);
+                let when = leg_time_at(from, to, duration, cut).max(since);
+                let reached = leg_pressure_at(from, to, duration, when);
                 self.loop_piece_unchecked(at, reached, when - since, ccr);
                 (at, since) = (reached, when);
             }
@@ -983,7 +987,7 @@ impl DecoModel {
         };
         let mut next = *self;
         let (mut remaining, mut on_break, mut broken) = (duration, false, Minutes::ZERO);
-        for _ in 0..=MAX_BREAK_PERIODS {
+        for _ in 0..MAX_BREAK_PERIODS.saturating_add(1) {
             if remaining <= Minutes::ZERO {
                 break;
             }

@@ -92,25 +92,41 @@ fn interpolate(table: &[(Bar, Minutes)], ppo2: Bar) -> Option<Minutes> {
     if ppo2 < CNS_FLOOR {
         return None;
     }
-    let mut previous = *table.first()?;
-    if ppo2 <= previous.0 {
-        return Some(previous.1);
+    let first = *table.first()?;
+    if ppo2 <= first.0 {
+        return Some(first.1);
     }
-    for &(pressure, limit) in table.iter().skip(1) {
-        if ppo2 <= pressure {
-            let into = (ppo2 - previous.0).0.unsigned_abs();
-            let along = share(into, (pressure - previous.0).0.unsigned_abs());
-            let between = previous.1 + Minutes(scale((limit - previous.1).0, along));
-            debug_assert!(
-                between <= previous.1 && between >= limit,
-                "limits fall as the pressure rises"
-            );
-            return Some(between);
+    let index = first_at_or_above(table, ppo2);
+    let previous = *table.get(index.saturating_sub(1))?;
+    match table.get(index) {
+        Some(&next) => Some(between_entries(previous, next, ppo2)),
+        // Beyond the end of the table.
+        None => Some(previous.1),
+    }
+}
+
+/// The index of the first entry at or above `ppo2`, or the table's length.
+fn first_at_or_above(table: &[(Bar, Minutes)], ppo2: Bar) -> usize {
+    let mut index = table.len();
+    for i in 0..table.len() {
+        if table.get(i).is_some_and(|entry| ppo2 <= entry.0) {
+            index = i;
+            break;
         }
-        previous = (pressure, limit);
     }
-    // Beyond the end of the table.
-    Some(previous.1)
+    index
+}
+
+/// The limit on the straight line between two entries of a table.
+fn between_entries(previous: (Bar, Minutes), next: (Bar, Minutes), ppo2: Bar) -> Minutes {
+    let into = (ppo2 - previous.0).0.unsigned_abs();
+    let along = share(into, (next.0 - previous.0).0.unsigned_abs());
+    let between = previous.1 + Minutes(scale((next.1 - previous.1).0, along));
+    debug_assert!(
+        between <= previous.1 && between >= next.1,
+        "limits fall as the pressure rises"
+    );
+    between
 }
 
 /// NOAA limits on total exposure in any 24 hours: `(ppO2 in bar, minutes)`.
