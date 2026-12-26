@@ -496,4 +496,14 @@ theorem bar_ne_eq (x y : deco_core.units.Bar) :
   simp only [core.cmp.PartialEq.ne.default, bar_eq, bind_ok, h]
   by_cases h' : x = y <;> simp [h']
 
+theorem positive_eq (x : Std.I64) (f : deco_core.error.Field) :
+    deco_core.error.positive x f =
+      ok (if 0 < x.val then .Ok () else .Err (.InvalidInput f)) := by
+  unfold deco_core.error.positive
+  by_cases h : 0 < x.val
+  · have h' : x > 0#i64 := by scalar_tac
+    simp [h, h']
+  · have h' : ¬ x > 0#i64 := by scalar_tac
+    simp only [h, h', ite_false]
+
 end DecoLink
