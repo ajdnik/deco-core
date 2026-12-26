@@ -193,4 +193,55 @@ theorem bar_gt_spec (x y : deco_core.units.Bar) :
   · simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, h]
   · simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_gt_iff_gt.mpr h, h]
 
+/-- A comparison built from `cmp` on the stored `i64`. -/
+theorem i64_cmp_eq (x y : Std.I64) : core.I64.Insts.CoreCmpOrd.cmp x y =
+    ok (if x.val < y.val then .Less else if x.val = y.val then .Equal else .Greater) := by
+  simp only [core.I64.Insts.CoreCmpOrd, core.mkIOrd]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [compare_lt_iff_lt.mpr h, h]
+  · simp [h]
+  · simp [compare_gt_iff_gt.mpr h, not_lt.mpr h.le, h.ne']
+
+@[step]
+theorem bar_lt_spec (x y : deco_core.units.Bar) :
+    core.cmp.PartialOrd.lt.default deco_core.units.Bar.Insts.CoreCmpPartialOrdBar x y ⦃ r =>
+      r = decide (x.val < y.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.lt.default, deco_core.units.Bar.Insts.CoreCmpPartialOrdBar.partial_cmp,
+    deco_core.units.Bar.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+@[step]
+theorem minutes_ge_spec (x y : deco_core.units.Minutes) :
+    core.cmp.PartialOrd.ge.default deco_core.units.Minutes.Insts.CoreCmpPartialOrdMinutes x y ⦃ r =>
+      r = decide (y.val ≤ x.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.ge.default,
+    deco_core.units.Minutes.Insts.CoreCmpPartialOrdMinutes.partial_cmp,
+    deco_core.units.Minutes.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+@[step]
+theorem scalar_ge_spec (x y : deco_core.units.Scalar) :
+    core.cmp.PartialOrd.ge.default deco_core.units.Scalar.Insts.CoreCmpPartialOrdScalar x y ⦃ r =>
+      r = decide (y.val ≤ x.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.ge.default,
+    deco_core.units.Scalar.Insts.CoreCmpPartialOrdScalar.partial_cmp,
+    deco_core.units.Scalar.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+@[step]
+theorem bar_min_spec (x y : deco_core.units.Bar) :
+    core.cmp.Ord.min.default deco_core.units.Bar.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = min x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.min.default, deco_core.units.Bar.Insts.CoreCmpOrd.cmp, i64_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
+@[step]
+theorem minutes_max_spec (x y : deco_core.units.Minutes) :
+    core.cmp.Ord.max.default deco_core.units.Minutes.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = max x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.max.default, deco_core.units.Minutes.Insts.CoreCmpOrd.cmp, i64_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
 end DecoLink
