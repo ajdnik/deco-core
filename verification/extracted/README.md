@@ -3,9 +3,23 @@
 [hax](https://github.com/pereq-dev/hax) translates `src/` to Lean, using
 [Charon](https://github.com/AeneasVerif/charon) and
 [Aeneas](https://github.com/AeneasVerif/aeneas). This package holds the result
-and builds it. **It proves nothing yet**: the theorems that each translated
-function equals its definition in [`../lean`](../lean) are still to be written.
-Until then that match is by reading.
+and links it to the definitions in [`../lean`](../lean), which the error bounds
+are proved about.
+
+## What is linked
+
+Each theorem says that the translated function returns without a panic for every
+input, and that its result is the one the definition gives.
+
+| Rust | Definition in `DecoSpec` | Theorem |
+| --- | --- | --- |
+| `mul_wide` | The two words of the exact product | `mul_wide_spec` |
+| `mul_fraction` | `mulFraction` | `mul_fraction_spec` |
+| `scale` | `scaleFx` | `scale_spec` |
+
+They are in `DecoModel/Verification/Kernels.lean`. **For every other function the
+match is still by reading.** The links also rest on hax, Charon, Aeneas and their
+models of the Rust library, which are trusted.
 
 ## What is translated
 
@@ -23,7 +37,7 @@ returning early from inside their loops.
 | --- | --- |
 | `DecoModel/Extraction/` | `extract.py`. Do not edit |
 | `DecoModel/Assumptions/FunsExternal.lean` | Hand. Library models, **trusted** |
-| `DecoModel/Verification/` | Hand. Where the proofs will go |
+| `DecoModel/Verification/` | Hand. The links |
 | `Audit.lean` | Hand. Fails on `sorry` or a non-standard axiom |
 
 ## Repairs to the generated code

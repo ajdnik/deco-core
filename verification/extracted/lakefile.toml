@@ -15,3 +15,8 @@ subDir = "backends/lean"
 name = "hax"
 git = "https://github.com/cryspen/hax-lean"
 rev = "v0.3.46"
+
+# The definitions the translated code is compared with.
+[[require]]
+name = "deco_spec"
+path = "../lean"

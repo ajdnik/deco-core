@@ -1,5 +1,5 @@
-/- Handwritten proofs about the extracted definitions.
+/- Proofs about the translated definitions, one file per group.
 
-hax creates this file once and never modifies anything under
-`Verification/`. Import the extraction modules to prove properties
-about, e.g. `import DecoModel.Extraction`. -/
+hax created this file and never modifies anything under `Verification/`. It is
+not a `module`, because `DecoSpec` does not use the module system. -/
+import DecoModel.Verification.Kernels
