@@ -113,8 +113,8 @@ fixed-point clocks over a dive.
 ## Relationship to Rust
 
 The definitions in the `Fixed*` files are the Rust code's integer operations, in
-the same order, over integers that do not wrap. For the arithmetic kernels and the
-tissue update, [`../extracted`](../extracted/README.md) proves it about a translation
+the same order, over integers that do not wrap. For the arithmetic kernels, the
+tissue update and one compartment's ceiling, [`../extracted`](../extracted/README.md) proves it about a translation
 of the Rust source; for the rest the correspondence is by reading. `../check_fixed_model.py` checks the
 constants and the published coefficients against the Rust source, and the kernels'
 definitions against the Rust test vectors; CI runs it with the proofs.

@@ -624,4 +624,94 @@ theorem update_entry_spec {α : Type} (a : Array α 16#usize) (i : Std.Usize) (x
   simp only [Array.set_val_eq, List.getElem_set]
   simp [eq_comm]
 
+@[step]
+theorem u32_saturating_add_spec (x y : Std.U32) :
+    core.num.U32.saturating_add x y ⦃ r => r.val = min (x.val + y.val) (2 ^ 32 - 1) ⦄ := by
+  unfold core.num.U32.saturating_add rust_primitives.arithmetic.saturating_add_u32
+  have hmax : UScalar.max .U32 = 2 ^ 32 - 1 := by simp [U32.max, U32.numBits]
+  simp only [WP.spec_ok, UScalar.saturating_add, hmax]
+  change (BitVec.ofNat 32 (min (2 ^ 32 - 1) (x.val + y.val))).toNat = _
+  rw [BitVec.toNat_ofNat, min_comm]
+  exact Nat.mod_eq_of_lt (by omega)
+
+@[step]
+theorem u32_wrapping_add_spec (x y : Std.U32) (h : x.val + y.val < 2 ^ 32) :
+    core.num.U32.wrapping_add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold core.num.U32.wrapping_add rust_primitives.arithmetic.wrapping_add_u32
+  have h32 : UScalar.size .U32 = 2 ^ 32 := by simp [U32.size, U32.numBits]
+  simp only [WP.spec_ok, U32.wrapping_add_val_eq, h32]
+  exact Nat.mod_eq_of_lt h
+
+@[step]
+theorem u64_wrapping_mul_spec (x y : Std.U64) (h : x.val * y.val < 2 ^ 64) :
+    core.num.U64.wrapping_mul x y ⦃ r => r.val = x.val * y.val ⦄ := by
+  unfold core.num.U64.wrapping_mul rust_primitives.arithmetic.wrapping_mul_u64
+  simp only [WP.spec_ok, U64.wrapping_mul_val_eq, uscalar_size]
+  exact Nat.mod_eq_of_lt h
+
+@[step]
+theorem u32_max_spec (x y : Std.U32) :
+    core.U32.Insts.CoreCmpOrd.max x y ⦃ r => r.val = max x.val y.val ⦄ := by
+  unfold core.cmp.Ord.max core.cmp.Ord.max.default core.U32.Insts.CoreCmpOrd
+  simp only [core.mkUOrd]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [compare_lt_iff_lt.mpr h, h.le]
+  · simp [h]
+  · simp [compare_gt_iff_gt.mpr h, h.le]
+
+@[step]
+theorem u32_min_spec (x y : Std.U32) :
+    core.U32.Insts.CoreCmpOrd.min x y ⦃ r => r.val = min x.val y.val ⦄ := by
+  unfold core.cmp.Ord.min core.cmp.Ord.min.default core.U32.Insts.CoreCmpOrd
+  simp only [core.mkUOrd]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [compare_lt_iff_lt.mpr h, h.le]
+  · simp [h]
+  · simp [compare_gt_iff_gt.mpr h, h.le]
+
+@[step]
+theorem i64_min_spec (x y : Std.I64) :
+    core.I64.Insts.CoreCmpOrd.min x y ⦃ r => r.val = min x.val y.val ⦄ := by
+  unfold core.cmp.Ord.min core.cmp.Ord.min.default core.I64.Insts.CoreCmpOrd
+  simp only [core.mkIOrd]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [compare_lt_iff_lt.mpr h, h.le]
+  · simp [h]
+  · simp [compare_gt_iff_gt.mpr h, h.le]
+
+@[step]
+theorem u32_leading_zeros_spec (x : Std.U32) :
+    core.num.U32.leading_zeros x ⦃ r => r.val = 32 - Nat.size x.val ⦄ := by
+  unfold core.num.U32.leading_zeros rust_primitives.arithmetic.leading_zeros_u32
+  have hsize : Nat.size x.val ≤ 32 := Nat.size_le.mpr (by scalar_tac)
+  have hz : BitVec.leadingZeros x.bv = 32 - Nat.size x.val := by
+    unfold BitVec.leadingZeros
+    have hx : x.bv.toNat = x.val := rfl
+    split
+    · rename_i h
+      rw [← hx, h]; simp
+    · rename_i h
+      have h0 : x.val ≠ 0 := fun h' => h (BitVec.eq_of_toNat_eq (by rw [hx, h']; rfl))
+      rw [size_eq_log _ h0, hx]; omega
+  simp only [WP.spec_ok, Aeneas.Std.core.num.U32.leading_zeros, hz, UScalar.val]
+  exact Nat.mod_eq_of_lt (by simp; omega)
+
+open scoped Std.Do in
+/-- One step of `for _ in s..e` over `u32`. -/
+theorem range_next_u32 (s e : Std.U32) :
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep { start := s, «end» := e } ⦃ o it =>
+      (e.val ≤ s.val ∧ o = none) ∨
+      (s.val < e.val ∧ ∃ n : Std.U32, n.val = s.val + 1 ∧ o = some s ∧
+        it = { start := n, «end» := e }) ⦄ := by
+  have h := core.U32.Insts.CoreIterRangeStep.next_spec
+    (Q := Std.Do.PostCond.noThrow fun r => ⌜(e.val ≤ s.val ∧ r.1 = none) ∨
+      (s.val < e.val ∧ ∃ n : Std.U32, n.val = s.val + 1 ∧ r.1 = some s ∧
+        r.2 = { start := n, «end» := e })⌝) { start := s, «end» := e }
+    (fun hlt n hn => .inr ⟨hlt, n, hn, rfl, rfl⟩) (fun hge => .inl ⟨hge, rfl⟩)
+  obtain ⟨r, hr, hp⟩ := triple_iff_exists_ok.1 h
+  change core.IteratorRange.next _ _ ⦃ _ ⦄
+  rw [hr]
+  exact WP.spec_ok _ |>.mpr hp
+
 end DecoLink

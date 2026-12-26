@@ -37,6 +37,12 @@ gives.
 | `Variant::nitrogen`, `Variant::helium` | The published figures, to the nearest step | `nitrogen_spec`, `helium_spec` |
 | `Tissues::constant_depth_unchecked` | `fxStep` in all 32 tensions | `constant_depth_spec` |
 | `Tissues::transit_unchecked` | `fxStep` in all 32 tensions | `transit_spec` |
+| `blend` | `blendFx` | `blend_spec` |
+| `blended_a_internal`, `blended_b_internal` | `blendFx` of the published figures | `blended_a_spec`, `blended_b_spec` |
+| `tension_internal` | The two tensions added | `tension_spec` |
+| `steps_down`, `steps_up` | `fineDown`, `fineUp` | `steps_down_spec`, `steps_up_spec` |
+| `FactorLine::new`, then `FactorLine::at` | `factorFx` | `factor_line_new_spec`, `factor_line_at_spec` |
+| `compartment_ceiling` | `ceilingFx` | `compartment_ceiling_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -46,9 +52,14 @@ pressures up to half that, and a mix whose oxygen and helium are at most the
 whole. The model's own limit is 16 bar. Beyond these ranges the code saturates,
 and the definitions do not. A negative duration counts as zero.
 
+The blend rows are for the same tensions. The ceiling rows are for tensions up to
+16 bar, reference, surface and `a` under 32 bar less one search step, gradient
+factors of at most one, and `b` over a third. `blended_b_spec` proves the last for
+every mix.
+
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
-`Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean` and
-`Tissue.lean`.
+`Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
+`Tissue.lean`, `Blend.lean` and `Ceiling.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

@@ -91,8 +91,8 @@ specification and fails unless each depends only on `propext`,
 `sorry` and no custom axiom; CI enforces both.
 
 **The Lean definitions stand in for the Rust code.** They are the same integer
-operations in the same order. For the arithmetic kernels and the tissue update
-that is [proved](extracted/README.md); for the rest it is by reading. What a script can
+operations in the same order. For the arithmetic kernels, the tissue update
+and one compartment's ceiling that is [proved](extracted/README.md); for the rest it is by reading. What a script can
 compare, `check_fixed_model.py` does, in CI: the constant tables, the published
 coefficients, and the kernels against the Rust unit tests' vectors. There is no
 rounding mode to trust. Lean's integers do not wrap; Kani checks the functions it
@@ -126,8 +126,8 @@ theorem states its own.
   model with the Rust code beyond inspection, remain open.
 - **A proved Rust-to-Lean link**, which would make the fixed-point results
   unconditional. [`extracted`](extracted/README.md) translates the Rust code to
-  Lean and proves that the arithmetic kernels and the tissue update are the
-  definitions in `lean`. The other functions are still to be linked.
+  Lean and proves that the arithmetic kernels, the tissue update and one
+  compartment's ceiling are the definitions in `lean`. The other functions are still to be linked.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 
