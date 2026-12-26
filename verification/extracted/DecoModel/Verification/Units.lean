@@ -1,0 +1,165 @@
+import DecoModel.Verification.Division
+import DecoSpec.FixedPressure
+
+/-!
+# Units and mixes
+
+Pressures, durations and shares of a mix: the conversions from decimal figures
+to binary steps, the arithmetic, and the inert shares of a gas. The code
+saturates; within the ranges stated here it never does.
+-/
+
+open CoreModels Aeneas
+open Aeneas.Std hiding namespace core alloc
+open RustM
+
+namespace DecoLink
+
+/-- `units::binary` of a count that is not negative: `count / per` in steps of
+`2^-40`, rounded to nearest. -/
+theorem binary_spec (count : Std.I64) (per : Std.U32) (h0 : 0 ≤ count.val) (hper : 0 < per.val)
+    (hper' : per.val ≤ 2 ^ 20) (hfit : count.val ≤ 2 ^ 22 * per.val) :
+    deco_core.units.binary count per ⦃ r =>
+      r.val = (count.val * 2 ^ 40 + per.val / 2) / per.val ⦄ := by
+  have hbits : deco_core.units.BITS.val = 40 := by simp [deco_core.units.BITS]
+  unfold deco_core.units.binary
+  have hp : ¬ per = 0#u32 := by scalar_tac
+  simp only [hp, ite_false]
+  refine spec_ok_bind ?_
+  have hwide : (UScalar.hcast .I64 per : Std.I64).val = per.val := by
+    rw [UScalar.hcast_val_eq]; exact bmod_small _ (by omega)
+  generalize (UScalar.hcast .I64 per : Std.I64) = wide at hwide ⊢
+  step as ⟨o, q, ho, hq⟩
+  step as ⟨o', m, ho', hm⟩
+  subst ho ho'
+  simp only
+  refine spec_ok_bind ?_
+  have hm0 : 0 ≤ m.val ∧ m.val < per.val := by
+    rw [hm, hwide]; constructor
+    · exact Int.emod_nonneg _ (by omega)
+    · exact Int.emod_lt_of_pos _ (by omega)
+  have hq0 : 0 ≤ q.val ∧ q.val ≤ 2 ^ 22 := by
+    rw [hq, hwide]
+    exact ⟨Int.ediv_nonneg h0 (by omega), Int.ediv_le_of_le_mul (by omega) hfit⟩
+  step as ⟨half, hhalf⟩
+  replace hhalf : half.val = per.val / 2 := by
+    rw [hhalf, hwide, Int.shiftRight_eq_div_pow]; rfl
+  have hneg : ¬ m < 0#i64 := by scalar_tac
+  simp only [hneg, ite_false]
+  refine spec_ok_bind ?_
+  step as ⟨unit, hunit⟩
+  replace hunit : unit.val = 2 ^ 40 := by
+    rw [hunit, hbits, i64_size]; rfl
+  step as ⟨scaled, hscaled⟩
+  rw [hunit] at hscaled
+  step as ⟨part, hpart⟩
+  step as ⟨o, d, ho, hd⟩
+  subst ho
+  simp only
+  refine spec_ok_bind ?_
+  rw [hwide, hpart, hscaled, hhalf] at hd
+  have hd0 : 0 ≤ d.val ∧ d.val ≤ 2 ^ 41 := by
+    rw [hd]
+    exact ⟨Int.ediv_nonneg (by omega) (by omega), Int.ediv_le_of_le_mul (by omega) (by omega)⟩
+  step as ⟨whole, hwhole⟩
+  rw [hunit] at hwhole
+  step as ⟨r, hr⟩
+  rw [hr, hwhole, hd]
+  have hsplit := Int.mul_ediv_add_emod count.val wide.val
+  rw [← hq, ← hm, hwide] at hsplit
+  rw [← hsplit, show (per.val * q.val + m.val) * 2 ^ 40 + (per.val : ℤ) / 2 =
+    (m.val * 2 ^ 40 + per.val / 2) + per.val * (q.val * 2 ^ 40) by ring,
+    Int.add_mul_ediv_left _ _ (by omega)]
+  ring
+
+@[step]
+theorem bar_add_spec (x y : deco_core.units.Bar) (h1 : -2 ^ 63 ≤ x.val + y.val)
+    (h2 : x.val + y.val < 2 ^ 63) :
+    deco_core.units.Bar.Insts.CoreOpsArithAddBarBar.add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold deco_core.units.Bar.Insts.CoreOpsArithAddBarBar.add
+  step*
+
+@[step]
+theorem bar_sub_spec (x y : deco_core.units.Bar) (h1 : -2 ^ 63 ≤ x.val - y.val)
+    (h2 : x.val - y.val < 2 ^ 63) :
+    deco_core.units.Bar.Insts.CoreOpsArithSubBarBar.sub x y ⦃ r => r.val = x.val - y.val ⦄ := by
+  unfold deco_core.units.Bar.Insts.CoreOpsArithSubBarBar.sub
+  step*
+
+/-- A negative duration counts as none. -/
+@[step]
+theorem elapsed_spec (t : deco_core.units.Minutes) :
+    deco_core.units.Minutes.elapsed t ⦃ r => r.val = t.val.toNat ⦄ := by
+  unfold deco_core.units.Minutes.elapsed
+  have h0 : (0#i64 : Std.I64).val = 0 := by simp
+  step as ⟨m, hm⟩
+  step as ⟨r, hr⟩
+  omega
+
+@[step]
+theorem minutes_le_spec (x y : deco_core.units.Minutes) :
+    core.cmp.PartialOrd.le.default deco_core.units.Minutes.Insts.CoreCmpPartialOrdMinutes x y ⦃ r =>
+      r = decide (x.val ≤ y.val) ⦄ := by
+  unfold core.cmp.PartialOrd.le.default
+  simp only [deco_core.units.Minutes.Insts.CoreCmpPartialOrdMinutes.partial_cmp,
+    deco_core.units.Minutes.Insts.CoreCmpOrd.cmp]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · have hle : x.val ≤ y.val := h.le
+    simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_lt_iff_lt.mpr h, hle]
+  · simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, h]
+  · have hle : ¬ x.val ≤ y.val := by omega
+    simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_gt_iff_gt.mpr h, hle]
+
+/-- `Bar::WATER_VAPOUR` is `DecoSpec.vapourFx`. -/
+@[step]
+theorem water_vapour_spec :
+    deco_core.units.Bar.WATER_VAPOUR ⦃ r => r.val = DecoSpec.vapourFx ⦄ := by
+  unfold deco_core.units.Bar.WATER_VAPOUR deco_core.units.Bar.from_microbar
+  have h1 : (62700#i64 : Std.I64).val = 62700 := by simp
+  have h2 : (1000000#u32 : Std.U32).val = 1000000 := by simp
+  step with binary_spec as ⟨r, hr⟩
+  rw [hr]; decide
+
+/-- A mix `Gas::new` accepts: the parts are at most the whole. -/
+def GasValid (g : deco_core.gas.Gas) : Prop := g.o2.val + g.he.val ≤ 2 ^ 31
+
+theorem fraction_one_spec : deco_core.units.Fraction.ONE ⦃ r => r.val = 2 ^ 31 ⦄ := by
+  unfold deco_core.units.Fraction.ONE
+  step*
+
+@[step]
+theorem gas_n2_spec (g : deco_core.gas.Gas) (h : GasValid g) :
+    deco_core.gas.Gas.n2 g ⦃ r => r.val = 2 ^ 31 - g.o2.val - g.he.val ⦄ := by
+  unfold GasValid at h
+  unfold deco_core.gas.Gas.n2 deco_core.gas.Gas.inert deco_core.units.Fraction.complement
+    deco_core.units.Fraction.to_bits deco_core.units.Fraction.from_bits
+  step with fraction_one_spec as ⟨one, hone⟩
+  step as ⟨inert, hinert⟩
+  step as ⟨n, hn⟩
+  step with fraction_one_spec as ⟨one', hone'⟩
+  have hgt : ¬ n > one' := by rw [gt_iff_lt, UScalar.lt_equiv]; omega
+  simp only [hgt, ite_false, WP.spec_ok]
+  omega
+
+/-- `Fraction::from_ppm`, rounded to nearest. -/
+theorem from_ppm_spec (ppm : Std.U32) (h : ppm.val < 1000000) :
+    deco_core.units.Fraction.from_ppm ppm ⦃ r =>
+      r.val = (ppm.val * 2 ^ 31 + 500000) / 1000000 ⦄ := by
+  unfold deco_core.units.Fraction.from_ppm
+  have hge : ¬ ppm ≥ 1000000#u32 := by scalar_tac
+  simp only [hge, ite_false]
+  step as ⟨wide, hwide⟩
+  replace hwide : wide.val = ppm.val := by
+    rw [hwide, UScalar.cast_val_eq, UScalarTy.U64_numBits_eq]
+    exact Nat.mod_eq_of_lt (by omega)
+  step as ⟨shifted, hshifted⟩
+  replace hshifted : shifted.val = ppm.val * 2 ^ 31 := by
+    rw [hshifted, u64_size, Nat.shiftLeft_eq, hwide]
+    exact Nat.mod_eq_of_lt (by omega)
+  step as ⟨sum, hsum⟩
+  step as ⟨q, hq⟩
+  step as ⟨r, hr⟩
+  rw [hr, UScalar.cast_val_eq, UScalarTy.U32_numBits_eq, hq, hsum, hshifted]
+  exact Nat.mod_eq_of_lt (by omega)
+
+end DecoLink

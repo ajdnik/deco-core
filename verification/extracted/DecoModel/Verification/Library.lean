@@ -491,4 +491,137 @@ theorem rev_next_u32 (s e : Std.U32) :
   · have hc : compare s.val e.val ≠ .lt := fun h' => absurd (compare_lt_iff_lt.mp h') (by omega)
     split <;> simp_all
 
+theorem i64_saturating (z : ℤ) (h1 : -2 ^ 63 ≤ z) (h2 : z < 2 ^ 63) :
+    (⟨BitVec.ofInt _ (max (IScalar.min .I64) (min (IScalar.max .I64) z))⟩ : Std.I64).val = z := by
+  have hmin : IScalar.min .I64 = -2 ^ 63 := by simp [I64.min, I64.numBits]
+  have hmax : IScalar.max .I64 = 2 ^ 63 - 1 := by simp [I64.max, I64.numBits]
+  rw [hmin, hmax, min_eq_right (by omega), max_eq_right (by omega)]
+  change (BitVec.ofInt 64 z).toInt = z
+  rw [BitVec.toInt_ofInt]
+  exact bmod_exact z h1 h2
+
+@[step]
+theorem i64_saturating_add_spec (x y : Std.I64) (h1 : -2 ^ 63 ≤ x.val + y.val)
+    (h2 : x.val + y.val < 2 ^ 63) :
+    core.num.I64.saturating_add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold core.num.I64.saturating_add rust_primitives.arithmetic.saturating_add_i64
+  exact WP.spec_ok _ |>.mpr (i64_saturating _ h1 h2)
+
+@[step]
+theorem i64_saturating_sub_spec (x y : Std.I64) (h1 : -2 ^ 63 ≤ x.val - y.val)
+    (h2 : x.val - y.val < 2 ^ 63) :
+    core.num.I64.saturating_sub x y ⦃ r => r.val = x.val - y.val ⦄ := by
+  unfold core.num.I64.saturating_sub rust_primitives.arithmetic.saturating_sub_i64
+  exact WP.spec_ok _ |>.mpr (i64_saturating _ h1 h2)
+
+@[step]
+theorem i64_saturating_mul_spec (x y : Std.I64) (h1 : -2 ^ 63 ≤ x.val * y.val)
+    (h2 : x.val * y.val < 2 ^ 63) :
+    core.num.I64.saturating_mul x y ⦃ r => r.val = x.val * y.val ⦄ := by
+  unfold core.num.I64.saturating_mul rust_primitives.arithmetic.saturating_mul_i64
+  exact WP.spec_ok _ |>.mpr (i64_saturating _ h1 h2)
+
+@[step]
+theorem i64_wrapping_mul_spec (x y : Std.I64) (h1 : -2 ^ 63 ≤ x.val * y.val)
+    (h2 : x.val * y.val < 2 ^ 63) :
+    core.num.I64.wrapping_mul x y ⦃ r => r.val = x.val * y.val ⦄ := by
+  unfold core.num.I64.wrapping_mul rust_primitives.arithmetic.wrapping_mul_i64
+  simp only [WP.spec_ok, I64.wrapping_mul_val_eq]
+  exact bmod_exact _ h1 h2
+
+/-- Division of numbers that are not negative. -/
+@[step]
+theorem i64_checked_div_spec (x y : Std.I64) (hx : 0 ≤ x.val) (hy : 0 < y.val) :
+    core.num.I64.checked_div x y ⦃ r => ∃ q : Std.I64, r = .Some q ∧ q.val = x.val / y.val ⦄ := by
+  unfold core.num.I64.checked_div
+  have h0 : ¬ y = 0#i64 := by scalar_tac
+  have hmin : ¬ x = core.num.I64.MIN := by
+    intro h; rw [h] at hx; revert hx; simp [core.num.I64.MIN, I64.rMin]
+  simp only [h0, hmin, ite_false]
+  step as ⟨q, hq⟩
+  refine ⟨q, rfl, ?_⟩
+  rw [hq, Int.tdiv_eq_ediv_of_nonneg hx]
+
+@[step]
+theorem i64_checked_rem_spec (x y : Std.I64) (hx : 0 ≤ x.val) (hy : 0 < y.val) :
+    core.num.I64.checked_rem x y ⦃ r => ∃ q : Std.I64, r = .Some q ∧ q.val = x.val % y.val ⦄ := by
+  unfold core.num.I64.checked_rem
+  have h0 : ¬ y = 0#i64 := by scalar_tac
+  have hmin : ¬ x = core.num.I64.MIN := by
+    intro h; rw [h] at hx; revert hx; simp [core.num.I64.MIN, I64.rMin]
+  simp only [h0, hmin, ite_false]
+  step as ⟨q, hq⟩
+  refine ⟨q, rfl, ?_⟩
+  rw [hq, Int.tmod_eq_emod_of_nonneg hx]
+
+open scoped Std.Do in
+/-- One step of `for i in s..e`. -/
+theorem range_next (s e : Std.Usize) :
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.Usize.Insts.CoreIterRangeStep { start := s, «end» := e } ⦃ o it =>
+      (e.val ≤ s.val ∧ o = none) ∨
+      (s.val < e.val ∧ ∃ n : Std.Usize, n.val = s.val + 1 ∧ o = some s ∧
+        it = { start := n, «end» := e }) ⦄ := by
+  have h := core.Usize.Insts.CoreIterRangeStep.next_spec
+    (Q := Std.Do.PostCond.noThrow fun r => ⌜(e.val ≤ s.val ∧ r.1 = none) ∨
+      (s.val < e.val ∧ ∃ n : Std.Usize, n.val = s.val + 1 ∧ r.1 = some s ∧
+        r.2 = { start := n, «end» := e })⌝) { start := s, «end» := e }
+    (fun hlt n hn => .inr ⟨hlt, n, hn, rfl, rfl⟩) (fun hge => .inl ⟨hge, rfl⟩)
+  obtain ⟨r, hr, hp⟩ := triple_iff_exists_ok.1 h
+  change core.IteratorRange.next _ _ ⦃ _ ⦄
+  rw [hr]
+  exact WP.spec_ok _ |>.mpr hp
+
+@[step]
+theorem u32_wrapping_mul_spec (x y : Std.U32) (h : x.val * y.val < 2 ^ 32) :
+    core.num.U32.wrapping_mul x y ⦃ r => r.val = x.val * y.val ⦄ := by
+  unfold core.num.U32.wrapping_mul rust_primitives.arithmetic.wrapping_mul_u32
+  have h32 : UScalar.size .U32 = 2 ^ 32 := by simp [U32.size, U32.numBits]
+  simp only [WP.spec_ok, U32.wrapping_mul_val_eq, h32]
+  exact Nat.mod_eq_of_lt h
+
+theorem usize_wrapping_add_spec (x y : Std.Usize) (h : x.val + y.val < 2 ^ 32) :
+    core.num.Usize.wrapping_add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold core.num.Usize.wrapping_add rust_primitives.arithmetic.wrapping_add_usize
+  have hsize : 2 ^ 32 ≤ UScalar.size .Usize := by
+    rw [show UScalar.size .Usize = 2 ^ System.Platform.numBits by
+      simp [Usize.size_def, Usize.numBits]]
+    exact Nat.pow_le_pow_right (by norm_num)
+      (by rcases System.Platform.numBits_eq with h' | h' <;> omega)
+  simp only [WP.spec_ok, Usize.wrapping_add_val_eq]
+  exact Nat.mod_eq_of_lt (by omega)
+
+open scoped Std.Do in
+/-- `[x; 16]` returns. What it holds does not matter where every entry is
+written later. -/
+theorem repeat_returns {α : Type} (inst : core.clone.Clone α) (x : α)
+    (h : ∀ y, inst.clone y = ok y) :
+    core.array.repeat 16#usize inst x ⦃ _ => True ⦄ := by
+  have h' := core.array.repeat_spec 16#usize inst
+    (fun y => triple_iff_exists_ok.2 ⟨y, h y, rfl⟩) x
+  obtain ⟨r, hr, -⟩ := triple_iff_exists_ok.1 h'
+  rw [hr]; exact WP.spec_ok _ |>.mpr trivial
+
+/-- One compartment's entry of a per-compartment array. -/
+def entryAt {α : Type} (a : Array α 16#usize) (i : Fin 16) : α :=
+  a.val[i.val]'(by have := a.property; have := i.isLt; simp at *)
+
+theorem index_entry_spec {α : Type} (a : Array α 16#usize) (i : Std.Usize) (h : i.val < 16) :
+    Array.index_usize a i ⦃ r => r = entryAt a ⟨i.val, h⟩ ⦄ := by
+  have hl : a.val.length = 16 := by simp
+  step as ⟨r, hlt, hr⟩
+  exact hr
+
+theorem update_entry_spec {α : Type} (a : Array α 16#usize) (i : Std.Usize) (x : α)
+    (h : i.val < 16) :
+    Array.update a i x ⦃ r =>
+      ∀ j : Fin 16, entryAt r j = if j.val = i.val then x else entryAt a j ⦄ := by
+  have hl : a.val.length = 16 := by simp
+  step as ⟨r, hr⟩
+  rename_i j
+  unfold entryAt
+  subst hr
+  simp only [Array.set_val_eq, List.getElem_set]
+  simp [eq_comm]
+
 end DecoLink
