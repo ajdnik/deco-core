@@ -9,17 +9,26 @@ are proved about.
 ## What is linked
 
 Each theorem says that the translated function returns without a panic for every
-input, and that its result is the one the definition gives.
+input the table does not exclude, and that its result is the one the definition
+gives.
 
 | Rust | Definition in `DecoSpec` | Theorem |
 | --- | --- | --- |
 | `mul_wide` | The two words of the exact product | `mul_wide_spec` |
 | `mul_fraction` | `mulFraction` | `mul_fraction_spec` |
 | `scale` | `scaleFx` | `scale_spec` |
+| `divide_wide` | `divideWide` | `divide_wide_spec` |
+| `divide_mixed` | `divideMixed` | `divide_mixed_spec` |
+| `share` | `shareFx` | `share_spec` |
+| `portion` | `portionFx`, for a share of at most one | `portion_spec` |
+| `to_share` | `toShare` | `to_share_spec` |
+| `divide_by_share` | `divideByShare`, held at `i64::MAX` | `divide_by_share_spec` |
 
-They are in `DecoModel/Verification/Kernels.lean`. **For every other function the
-match is still by reading.** The links also rest on hax, Charon, Aeneas and their
-models of the Rust library, which are trusted.
+They are in `DecoModel/Verification/`: `Kernels.lean` and `Division.lean`.
+`Library.lean` says what the library functions they call return.
+
+**For every other function the match is still by reading.** The links also rest on
+hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 
 ## What is translated
 
