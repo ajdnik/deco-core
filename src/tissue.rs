@@ -423,9 +423,12 @@ pub(crate) fn schreiner_tension(
 /// `start` to `end` over `duration`.
 #[expect(
     clippy::indexing_slicing,
+    reason = "both arrays have one entry per compartment"
+)]
+// Not `expect`: whether this lint fires here depends on the clippy version.
+#[allow(
     clippy::needless_range_loop,
-    reason = "both arrays have one entry per compartment, and the Lean \
-              extraction has no model of `iter_mut`"
+    reason = "the Lean extraction has no model of `iter_mut`"
 )]
 fn load_all(
     tensions: &mut [Bar; COMPARTMENTS],
