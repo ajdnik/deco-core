@@ -1667,23 +1667,12 @@ fn leg_end(
 ) -> Meters {
     let mut end = target;
     for candidate in gases {
-        for change in [
-            switch_depth(*candidate, config, env),
-            hypoxic_depth(*candidate, config, env),
-        ]
-        .into_iter()
-        .flatten()
-        {
-            let between = change > end && change < depth;
-            if between && travel_gas(gases, change, config, env) != Ok(gas) {
-                end = change;
-            }
-        }
+        let reach = switch_depth(*candidate, config, env).unwrap_or(end);
+        end = gas_change_at(gases, gas, reach, depth, end, config, env);
+        let limit = hypoxic_depth(*candidate, config, env).unwrap_or(end);
+        end = gas_change_at(gases, gas, limit, depth, end, config, env);
     }
-    let last = config.last_stop;
-    if last > end && last < depth && travel_gas(gases, last, config, env) != Ok(gas) {
-        end = last;
-    }
+    end = gas_change_at(gases, gas, config.last_stop, depth, end, config, env);
     end = rate_change_between(depth, end, config);
     debug_assert!(
         end >= target && end <= depth,
@@ -1692,24 +1681,48 @@ fn leg_end(
     end
 }
 
+/// `change` if it lies on the leg and the travel gas is another one there, or
+/// `end`.
+fn gas_change_at(
+    gases: &[Gas],
+    gas: Gas,
+    change: Meters,
+    depth: Meters,
+    end: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Meters {
+    debug_assert!(end <= depth, "a leg does not end below the diver");
+    let between = change > end && change < depth;
+    if between && travel_gas(gases, change, config, env) != Ok(gas) {
+        change
+    } else {
+        end
+    }
+}
+
+/// `boundary` if it lies on the leg and the ascent rate changes there, or `end`.
+fn rate_change_at(boundary: Meters, depth: Meters, end: Meters, config: &AscentConfig) -> Meters {
+    let between = boundary > end && boundary < depth;
+    if between && config.ascent_rate_at(boundary) != config.ascent_rate_at(depth) {
+        boundary
+    } else {
+        end
+    }
+}
+
 /// Where a leg up from `depth` towards `end` has to stop for a change of
 /// ascent rate: the deepest stop depth strictly between them from which a
 /// different rate applies, or `end` if the rate holds all the way.
 ///
 /// The rate can change where a zone takes effect and at the last stop.
 fn rate_change_between(depth: Meters, end: Meters, config: &AscentConfig) -> Meters {
-    let rate = config.ascent_rate_at(depth);
     let mut end = end;
-    let mut consider = |boundary: Meters| {
-        let between = boundary > end && boundary < depth;
-        if between && config.ascent_rate_at(boundary) != rate {
-            end = boundary;
-        }
-    };
     for zone in config.zones() {
-        consider(next_stop_depth(zone.depth, config.stop_interval));
+        let boundary = next_stop_depth(zone.depth, config.stop_interval);
+        end = rate_change_at(boundary, depth, end, config);
     }
-    consider(config.last_stop);
+    end = rate_change_at(config.last_stop, depth, end, config);
     debug_assert!(end <= depth, "a leg does not end below the diver");
     end
 }

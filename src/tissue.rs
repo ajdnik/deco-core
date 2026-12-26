@@ -78,14 +78,35 @@ impl Tissues {
         n2: [Bar; COMPARTMENTS],
         he: [Bar; COMPARTMENTS],
     ) -> Result<Self, crate::Error> {
-        for (&n, &h) in n2.iter().zip(he.iter()) {
-            crate::error::nonnegative(n.0, Field::NitrogenTension)?;
-            crate::error::nonnegative(h.0, Field::HeliumTension)?;
-            if n + h > Bar::MAX {
-                return Err(crate::Error::InvalidInput(Field::TotalTension));
+        Self::check_tensions(&n2, &he)?;
+        Ok(Self { n2, he })
+    }
+
+    /// The first compartment's error, if any tension is out of range.
+    fn check_tensions(
+        n2: &[Bar; COMPARTMENTS],
+        he: &[Bar; COMPARTMENTS],
+    ) -> Result<(), crate::Error> {
+        let mut outcome = Ok(());
+        for i in 0..COMPARTMENTS {
+            let n = n2.get(i).copied().unwrap_or(Bar::ZERO);
+            let h = he.get(i).copied().unwrap_or(Bar::ZERO);
+            outcome = Self::check_pair(n, h);
+            if outcome.is_err() {
+                break;
             }
         }
-        Ok(Self { n2, he })
+        outcome
+    }
+
+    /// Whether one compartment's two tensions are in range.
+    fn check_pair(n: Bar, h: Bar) -> Result<(), crate::Error> {
+        crate::error::nonnegative(n.0, Field::NitrogenTension)?;
+        crate::error::nonnegative(h.0, Field::HeliumTension)?;
+        if n + h > Bar::MAX {
+            return Err(crate::Error::InvalidInput(Field::TotalTension));
+        }
+        Ok(())
     }
     pub(crate) fn validate(&self) -> Result<(), crate::Error> {
         Self::from_tensions(self.n2, self.he).map(|_| ())
@@ -400,6 +421,12 @@ pub(crate) fn schreiner_tension(
 
 /// Load every compartment with one gas, whose inspired pressure goes from
 /// `start` to `end` over `duration`.
+#[expect(
+    clippy::indexing_slicing,
+    clippy::needless_range_loop,
+    reason = "both arrays have one entry per compartment, and the Lean \
+              extraction has no model of `iter_mut`"
+)]
 fn load_all(
     tensions: &mut [Bar; COMPARTMENTS],
     table: &GasTable,
@@ -411,15 +438,16 @@ fn load_all(
         return;
     }
     debug_assert!(COMPARTMENTS == table.kinetics.len(), "one entry each");
-    for (tension, &half_time) in tensions.iter_mut().zip(table.kinetics.iter()) {
+    for i in 0..COMPARTMENTS {
+        let (tension, half_time) = (tensions[i], table.kinetics[i]);
         // Nothing in, nothing out: no helium for most dives.
-        if *tension == start && start == end {
+        if tension == start && start == end {
             continue;
         }
-        *tension = if start == end {
-            haldane_tension(*tension, start, duration, half_time)
+        tensions[i] = if start == end {
+            haldane_tension(tension, start, duration, half_time)
         } else {
-            schreiner_tension(*tension, start, end, duration, half_time)
+            schreiner_tension(tension, start, end, duration, half_time)
         };
     }
 }

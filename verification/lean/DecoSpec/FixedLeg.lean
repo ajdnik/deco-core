@@ -16,7 +16,7 @@ set_option maxRecDepth 20000
 
 /-! ### The leg's pressures -/
 
-/-- `pressure_at`: the computed ambient pressure `s` milliseconds into a leg of
+/-- `leg_pressure_at`: the computed ambient pressure `s` milliseconds into a leg of
 `t`. -/
 def legPressure (a₁ a₂ : ℤ) (t s : ℕ) : ℤ := a₁ + scaleFx (a₂ - a₁) (shareFx s t)
 
@@ -65,7 +65,7 @@ def Between (p c q : ℤ) : Prop := (p < c ∧ c < q) ∨ (q < c ∧ c < p)
 
 /-! ### Where the leg is cut -/
 
-/-- `time_at`, with the caller's `max(since)`: the millisecond the leg is cut at
+/-- `leg_time_at`, with the caller's `max(since)`: the millisecond the leg is cut at
 for a boundary `c`. -/
 def cutTime (a₁ a₂ c : ℤ) (t since : ℕ) : ℕ :=
   let near : ℤ := scaleFx t (shareFx (c - a₁).natAbs (a₂ - a₁).natAbs)
