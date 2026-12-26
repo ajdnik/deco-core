@@ -39,6 +39,8 @@ jobs:
         run: |
           cargo fetch --locked --manifest-path ../../Cargo.toml
           python3 ../generate_exp2_table.py --check
+      - name: Check generated fixed-point tables
+        run: python3 ../generate_fixed_tables.py --check
       - name: Check proofs and audit axioms
         run: |
           lake build

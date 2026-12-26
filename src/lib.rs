@@ -108,6 +108,12 @@ extern crate std;
 mod ccr;
 mod environment;
 mod error;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "the model moves onto it in the next steps")
+)]
+mod fixed;
+mod fixed_tables;
 mod gas;
 mod gradient;
 mod math;
