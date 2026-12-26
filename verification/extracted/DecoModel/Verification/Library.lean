@@ -826,4 +826,72 @@ theorem result_from_residual {T E : Type} (e : E) :
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual,
     core.convert.From.Blanket.from]
 
+open scoped Std.Do in
+/-- One step of `for i in s..e` over `i64`. -/
+theorem range_next_i64 (s e : Std.I64) :
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.I64.Insts.CoreIterRangeStep { start := s, «end» := e } ⦃ o it =>
+      (e.val ≤ s.val ∧ o = none) ∨
+      (s.val < e.val ∧ ∃ n : Std.I64, n.val = s.val + 1 ∧ o = some s ∧
+        it = { start := n, «end» := e }) ⦄ := by
+  have h := core.I64.Insts.CoreIterRangeStep.next_spec
+    (Q := Std.Do.PostCond.noThrow fun r => ⌜(e.val ≤ s.val ∧ r.1 = none) ∨
+      (s.val < e.val ∧ ∃ n : Std.I64, n.val = s.val + 1 ∧ r.1 = some s ∧
+        r.2 = { start := n, «end» := e })⌝) { start := s, «end» := e }
+    (fun hlt n hn => .inr ⟨hlt, n, hn, rfl, rfl⟩) (fun hge => .inl ⟨hge, rfl⟩)
+  obtain ⟨r, hr, hp⟩ := triple_iff_exists_ok.1 h
+  change core.IteratorRange.next _ _ ⦃ _ ⦄
+  rw [hr]
+  exact WP.spec_ok _ |>.mpr hp
+
+/-- Division by a positive number drops the remainder toward zero. -/
+theorem i64_checked_div_trunc_spec (x y : Std.I64) (hy : 0 < y.val) :
+    core.num.I64.checked_div x y ⦃ r =>
+      ∃ q : Std.I64, r = .Some q ∧ q.val = x.val.tdiv y.val ⦄ := by
+  unfold core.num.I64.checked_div
+  have h0 : ¬ y = 0#i64 := by scalar_tac
+  have h1 : ¬ y = (-1)#i64 := by scalar_tac
+  simp only [h0, h1, ite_false, ite_self]
+  step as ⟨q, hq⟩
+  exact ⟨q, rfl, hq⟩
+
+
+theorem i64_max_val : core.num.I64.MAX.val = 2 ^ 63 - 1 := by simp [core.num.I64.MAX, I64.rMax]
+
+
+theorem i64_saturating_abs_spec (x : Std.I64) (h : -2 ^ 63 < x.val) :
+    core.num.I64.saturating_abs x ⦃ r => r.val = |x.val| ⦄ := by
+  have hx : x.val < 2 ^ 63 := by scalar_tac
+  unfold core.num.I64.saturating_abs
+  by_cases h0 : x.val < 0
+  · have h0' : x < 0#i64 := by scalar_tac
+    simp only [h0', ite_true]
+    step as ⟨r, hr⟩
+    rw [hr, abs_of_neg h0]; ring
+  · have h0' : ¬ x < 0#i64 := by scalar_tac
+    simp only [h0', ite_false, WP.spec_ok]
+    rw [abs_of_nonneg (by omega)]
+
+theorem u32_clamp_spec (x lo hi : Std.U32) (h : lo.val ≤ hi.val) :
+    core.U32.Insts.CoreCmpOrd.clamp x lo hi ⦃ r => r.val = min (max x.val lo.val) hi.val ⦄ := by
+  unfold core.cmp.Ord.clamp
+  have hc : core.U32.Insts.CoreCmpOrd.cmp lo hi ⦃ c => c ≠ .Greater ⦄ := by
+    simp only [core.U32.Insts.CoreCmpOrd, core.mkUOrd, WP.spec_ok]
+    rcases h.lt_or_eq with h | h
+    · simp [compare_lt_iff_lt.mpr h]
+    · simp [h]
+  step with hc as ⟨c, hc'⟩
+  cases c
+  · step with u32_max_spec as ⟨y, hy⟩; step with u32_min_spec as ⟨r, hr⟩; rw [hr, hy]
+  · step with u32_max_spec as ⟨y, hy⟩; step with u32_min_spec as ⟨r, hr⟩; rw [hr, hy]
+  · exact absurd rfl hc'
+
+theorem u32_le_eq (x y : Std.U32) :
+    core.U32.Insts.CoreCmpPartialOrdU32.le x y = ok (decide (x.val ≤ y.val)) := by
+  simp only [core.U32.Insts.CoreCmpPartialOrdU32, core.mkUPartialOrd]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [compare_lt_iff_lt.mpr h, h.le]
+  · simp [h]
+  · simp [compare_gt_iff_gt.mpr h, not_le.mpr h]
+
 end DecoLink

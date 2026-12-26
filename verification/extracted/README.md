@@ -51,6 +51,14 @@ gives.
 | `OxygenExposure::decay_cns_unchecked` | `cnsRecoveryFx` | `decay_cns_spec` |
 | `OxygenExposure::expose_unchecked` | `cnsStepFx` and `otuStepFx` | `expose_spec` |
 | `OxygenExposure::accumulate` | The same without recovery; a negative input is refused and changes nothing | `accumulate_spec` |
+| `Environment::ambient_at` | `ambientFx`, held at `i64::MAX`, for a depth not above the surface | `ambient_at_spec` |
+| `owes_at_surface` | Some tension is over `surfaceAllowedFx` | `owes_spec` |
+| `refresh_gradient_reference` | `refreshFx` | `refresh_spec` |
+| `DecoModel::ceiling_pressure` | The highest `ceilingFx` of the 16 compartments | `ceiling_spec` |
+| `charge_slices` | `cnsStepFx` and `otuStepFx` over `sliceExposures` | `charge_slices_spec` |
+| `DecoModel::validate` | Passes exactly when no tension or clock is below zero and no compartment is over 16 bar | `validate_spec` |
+| `DecoModel::record` | `segmentFx` and `segmentExposures` of a stay | `record_spec` |
+| `DecoModel::record_transit` | `segmentFx` and `segmentExposures` of a move, for a duration up to `2^50` ms | `record_transit_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -68,9 +76,19 @@ every mix.
 `expose_spec` excludes nothing: it holds for every pressure, duration and state.
 `accumulate_spec` is for clocks that are not negative, which `validate` checks.
 
+The last two rows are the public calls. They return `Ok` with the model after the
+segment, or an error with the model untouched, and the theorems say when each
+happens. They start from a `ModelValid` model, and leave one: what `validate`
+checks, a site as `Environment::new` allows, gradient factors of at most one, and
+a reference between zero and 16 bar. That the constructors make such a model is
+by reading. `owesFx`, `surfaceAllowedFx` and `ceilingPressureFx` are defined here,
+because `DecoSpec` works one compartment at a time or takes the answer as given.
+`DecoModel::ceiling`, which turns the pressure into a depth, is not linked.
+
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
-`Tissue.lean`, `Blend.lean`, `Ceiling.lean` and `Oxygen.lean`.
+`Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
+`Slices.lean` and `Model.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
