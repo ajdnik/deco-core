@@ -55,7 +55,8 @@ more than that resolution stays clear. Beyond that case it is supported by a
 sweep of trimix stops, not proved. Without it the Kani step harness still shows
 the search returns a hold that clears with one minute less tried and found not
 to.
-The model's correspondence with the Rust code is by inspection; the Kani step
+[`../extracted`](../extracted/README.md) proves that `HoldSearch::advance` is
+`HoldSearch.advance`, about a translation of the Rust source. The Kani step
 harness and the unit tests in `src/plan.rs` check the implementation.
 
 ## The planner loop

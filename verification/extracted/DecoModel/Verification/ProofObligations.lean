@@ -4,6 +4,7 @@ hax created this file and never modifies anything under `Verification/`. It is
 not a `module`, because `DecoSpec` does not use the module system. -/
 import DecoModel.Verification.Blend
 import DecoModel.Verification.Ceiling
+import DecoModel.Verification.Depth
 import DecoModel.Verification.Division
 import DecoModel.Verification.Exponential
 import DecoModel.Verification.Kernels
@@ -14,6 +15,7 @@ import DecoModel.Verification.Oxygen
 import DecoModel.Verification.Ramp
 import DecoModel.Verification.Reference
 import DecoModel.Verification.Slices
+import DecoModel.Verification.Stops
 import DecoModel.Verification.Tables
 import DecoModel.Verification.Tissue
 import DecoModel.Verification.Units

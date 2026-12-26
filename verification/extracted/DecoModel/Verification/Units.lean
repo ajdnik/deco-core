@@ -375,4 +375,42 @@ theorem bar_lt_eq (x y : deco_core.units.Bar) :
   obtain ⟨r, hr, hp⟩ := WP.spec_imp_exists (bar_lt_spec x y)
   rw [hr, hp]
 
+theorem u32_cmp_eq (x y : Std.U32) :
+    core.U32.Insts.CoreCmpOrd.cmp x y = ok (if x.val < y.val then .Less else
+      if x.val = y.val then .Equal else .Greater) := by
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [core.U32.Insts.CoreCmpOrd, core.mkUOrd, compare_lt_iff_lt.mpr h, h]
+  · simp [core.U32.Insts.CoreCmpOrd, core.mkUOrd, h]
+  · simp [core.U32.Insts.CoreCmpOrd, core.mkUOrd, compare_gt_iff_gt.mpr h, h.not_gt, h.ne']
+
+theorem fraction_max_spec (x y : deco_core.units.Fraction) :
+    core.cmp.Ord.max.default deco_core.units.Fraction.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = max x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.max.default, deco_core.units.Fraction.Insts.CoreCmpOrd.cmp, u32_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
+theorem fraction_min_spec (x y : deco_core.units.Fraction) :
+    core.cmp.Ord.min.default deco_core.units.Fraction.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = min x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.min.default, deco_core.units.Fraction.Insts.CoreCmpOrd.cmp, u32_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
+theorem fraction_ge_spec (x y : deco_core.units.Fraction) :
+    core.cmp.PartialOrd.ge.default deco_core.units.Fraction.Insts.CoreCmpPartialOrdFraction x y
+      ⦃ r => r = decide (y.val ≤ x.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.ge.default,
+    deco_core.units.Fraction.Insts.CoreCmpPartialOrdFraction.partial_cmp,
+    deco_core.units.Fraction.Insts.CoreCmpOrd.cmp, u32_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+theorem meters_le_spec (x y : deco_core.units.Meters) :
+    core.cmp.PartialOrd.le.default deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters x y ⦃ r =>
+      r = decide (x.val ≤ y.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.le.default,
+    deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters.partial_cmp,
+    deco_core.units.Meters.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
 end DecoLink

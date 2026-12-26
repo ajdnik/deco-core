@@ -123,13 +123,14 @@ theorem states its own.
 - **The planner loop.** Termination is proved for a model of the step machine
   through any number of stops and gas switches, given that waiting and
   ascending do not raise the ceiling, which is proved only for off-gassing
-  compartments. Continuous ascent clearance, and the correspondence of the
-  model with the Rust code beyond inspection, remain open.
+  compartments. Continuous ascent clearance remains open, and so does the
+  correspondence of the model with the Rust code outside the stop search.
 - **A proved Rust-to-Lean link**, which would make the fixed-point results
   unconditional. [`extracted`](extracted/README.md) translates the Rust code to
   Lean and proves that the arithmetic kernels, the model's ceiling, the
   oxygen clocks, and stays and moves on open circuit or a rebreather loop are the
-  definitions in `lean`. The planner is still to be linked.
+  definitions in `lean`, and so is the planner's stop search. The planner's travel
+  between stops is still to be linked.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 
