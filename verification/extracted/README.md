@@ -161,11 +161,12 @@ hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 
 `fixed::log2` and `exp2`, `compartment_ceiling`, `OxygenExposure::accumulate`,
 `DecoModel::record`, `record_transit`, `record_loop_transit` and `ceiling`,
-`AscentPlanner::step`, and everything they call. The list is in
-[`hax.toml`](../../hax.toml).
+`AscentPlanner::step`, `AscentConfig::validate`, `DecoModel::plan_ascent`,
+`plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, and everything they
+call. The list is in [`hax.toml`](../../hax.toml).
 
-`plan_ascent` and `AscentConfig::validate` are not: Aeneas does not support
-returning early from inside their loops.
+That a function is translated does not say that anything is proved about it. The
+last five are translated but not linked yet.
 
 ## Files
 
