@@ -88,6 +88,11 @@ gives.
 | `AscentPlanner::travel` | `Travelled` | `travel_spec` |
 | `AscentPlanner::travel_loop` | `LoopTravelled` | `travel_loop_spec` |
 | `AscentPlanner::step`, `LoopAscentPlanner::step` | `StepTaken` | `step_spec`, `loop_step_spec` |
+| `AscentConfig::validate` | Passes exactly for `ConfigAccepted` settings | `validate_config_spec` |
+| `return_to_ceiling` | `Returned` | `return_to_ceiling_spec` |
+| `check_loop_oxygen` | `LoopBreathable` at the start and at each change of setpoint above it | `check_loop_oxygen_spec` |
+| `DecoModel::ascent_planner` | `Started`, or an error | `ascent_planner_spec` |
+| `DecoModel::loop_ascent_planner` | `LoopStarted`, or an error | `loop_ascent_planner_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -126,10 +131,13 @@ The planner rows end in `step_spec`. From a `PlannerValid` planner, `step` retur
 without a panic, does what `StepTaken` says, and leaves a `PlannerValid` planner no
 deeper than before, so the theorem covers every call of a plan. `PlannerValid` asks
 for a valid model, a depth between the surface and 17 km, times that are not
-negative, and a search as the planner starts and steps it. It also asks for settings
-that `AscentConfig::validate` accepts, with one limit more: `max_ppo2` is at most
-16 bar, the highest pressure the model accepts. That `validate` and the planner's
-constructors make sure of the rest is by reading.
+negative, a search as the planner starts and steps it, and settings that
+`AscentConfig::validate` accepts. Both constructors return such a planner, so nothing
+about it is left to reading. They ask for `StartValid`, which has three limits that the
+code does not check: `max_ppo2` is at most 16 bar, the highest pressure the model
+accepts, and the stop interval and the last stop are at most 8.5 km. It also has the
+site and gradient factors as their constructors make them, with at most 100 metres to
+the bar, which is by reading.
 
 `StepTaken` leaves three things open:
 
@@ -151,7 +159,8 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
-`Route.lean`, `Gases.lean`, `Travel.lean` and `Planner.lean`.
+`Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean` and
+`Start.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
@@ -165,8 +174,8 @@ hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 `plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, and everything they
 call. The list is in [`hax.toml`](../../hax.toml).
 
-That a function is translated does not say that anything is proved about it. The
-last five are translated but not linked yet.
+That a function is translated does not say that anything is proved about it.
+`plan_ascent` and `plan_loop_ascent` are translated but not linked yet.
 
 ## Files
 

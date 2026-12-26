@@ -1036,4 +1036,34 @@ theorem option_from_residual {T : Type} :
     core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual T none =
       ok none := rfl
 
+theorem inherent_iter_spec {T : Type} (s : Slice T) :
+    core.slice.Slice.iter s ⦃ it => ahead it = s.val ⦄ := by
+  unfold core.slice.Slice.iter rust_primitives.sequence.seq_from_slice
+  refine spec_ok_bind (WP.spec_ok _ |>.mpr ?_)
+  rfl
+
+theorem u8_saturating_sub_spec (x y : Std.U8) :
+    core.num.U8.saturating_sub x y ⦃ r => r.val = x.val - y.val ⦄ := by
+  unfold core.num.U8.saturating_sub rust_primitives.arithmetic.saturating_sub_u8
+  simp only [WP.spec_ok]
+  have hx : x.val < 2 ^ 8 := by scalar_tac
+  simp only [UScalar.saturating_sub]
+  change (BitVec.ofNat 8 (max 0 (x.val - y.val))).toNat = _
+  rw [BitVec.toNat_ofNat, Nat.zero_max]
+  exact Nat.mod_eq_of_lt (by omega)
+
+theorem slice_is_empty_spec {T : Type} (s : Slice T) :
+    core.slice.Slice.is_empty s ⦃ b => b = decide (s.val = []) ⦄ := by
+  unfold core.slice.Slice.is_empty core.slice.Slice.len rust_primitives.slice.slice_length
+  simp only [bind_ok, WP.spec_ok, decide_eq_decide]
+  constructor
+  · intro h
+    have : s.val.length = 0 := by
+      have := congrArg (·.val) h
+      simpa using this
+    exact List.eq_nil_of_length_eq_zero this
+  · intro h
+    apply UScalar.eq_of_val_eq
+    simp [h]
+
 end DecoLink
