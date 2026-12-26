@@ -93,6 +93,10 @@ gives.
 | `check_loop_oxygen` | `LoopBreathable` at the start and at each change of setpoint above it | `check_loop_oxygen_spec` |
 | `DecoModel::ascent_planner` | `Started`, or an error | `ascent_planner_spec` |
 | `DecoModel::loop_ascent_planner` | `LoopStarted`, or an error | `loop_ascent_planner_spec` |
+| `write_stop`, `written_prefix`, `spend_iteration` | One stop written, the stops written so far, and one unit of the budget | `write_stop_spec`, `written_prefix_spec`, `spend_iteration_eq` |
+| One pass of `plan_ascent`'s loop | One call of `AscentPlanner::step` | `pass_eq_step` |
+| `DecoModel::plan_ascent` | `Plans` and `Reported`: the plan `ascent_planner` and `step` give | `plan_ascent_spec` |
+| `DecoModel::plan_loop_ascent` | The same, from `loop_ascent_planner` | `plan_loop_ascent_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -139,6 +143,14 @@ accepts, and the stop interval and the last stop are at most 8.5 km. It also has
 site and gradient factors as their constructors make them, with at most 100 metres to
 the bar, which is by reading.
 
+`plan_ascent` keeps the planner's state in variables of its own and does not call
+`step`. `plan_ascent_spec` shows that this makes no difference: it never panics, and it
+returns what calling `step` again and again returns, until the planner surfaces, a call
+fails, `max_iterations` calls are spent or the buffer is full. The stops are in the
+buffer in order, the rest of the buffer is untouched, and the summary has those stops
+and the planner's totals. An error leaves the stops written before it in the buffer.
+The theorem asks for `StartValid` too.
+
 `StepTaken` leaves three things open:
 
 - A leg is shown to end between the ceiling's stop and the diver, and no shallower
@@ -159,8 +171,8 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
-`Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean` and
-`Start.lean`.
+`Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
+`Start.lean` and `Plan.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
@@ -174,8 +186,8 @@ hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 `plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, and everything they
 call. The list is in [`hax.toml`](../../hax.toml).
 
-That a function is translated does not say that anything is proved about it.
-`plan_ascent` and `plan_loop_ascent` are translated but not linked yet.
+That a function is translated does not say that anything is proved about it. The
+table above has what is.
 
 ## Files
 

@@ -131,8 +131,8 @@ theorem states its own.
   Lean and proves that the arithmetic kernels, the model's ceiling, the
   oxygen clocks, and stays and moves on open circuit or a rebreather loop are the
   definitions in `lean`, and so is the planner's stop search. It also proves what a
-  step of the planner does. Still by reading are `plan_ascent` and the constructors of
-  the model, and the tools and their models of the Rust library are
+  step of the planner does, and that `plan_ascent` and `plan_loop_ascent` return the plan
+  those steps give. Still by reading are the constructors of the model, and the tools and their models of the Rust library are
   trusted.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
