@@ -235,9 +235,10 @@ harnesses, with concrete inputs:
   stub free to replace every field of the planner's private probe, returns the
   calculation error and leaves the planner equal to what it was.
 
-These do not show the step planner agrees with `plan_ascent`. That is checked
-by execution: an integration test over generated dives, and the `planner` fuzz
-target on every input.
+These do not show the step planner agrees with `plan_ascent`. That is
+[proved](extracted/README.md) for the code translated to Lean, and checked by
+execution: an integration test over generated dives, and the `planner` fuzz target
+on every input.
 
 `zone_lookups_return_a_configured_value` covers the ascent rate and loop
 setpoint lookups for every nonnegative depth on one fixed configuration:

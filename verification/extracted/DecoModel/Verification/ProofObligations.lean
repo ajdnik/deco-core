@@ -13,6 +13,7 @@ import DecoModel.Verification.Library
 import DecoModel.Verification.Loop
 import DecoModel.Verification.Model
 import DecoModel.Verification.Oxygen
+import DecoModel.Verification.Plan
 import DecoModel.Verification.Planner
 import DecoModel.Verification.Ramp
 import DecoModel.Verification.Reference
