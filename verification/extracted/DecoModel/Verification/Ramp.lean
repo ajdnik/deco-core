@@ -11,16 +11,17 @@ namespace DecoLink
 
 /-! ### The series -/
 
-theorem ramp_series_loop_spec (y : Std.U64)
-    (it : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
-    (hit : remaining it = DecoSpec.invFactorial) :
+/-- The Horner loop over any table that does not increase. -/
+theorem horner_loop_spec (coefficients : List ℕ) (hdecreasing : coefficients.Pairwise (· ≥ ·))
+    (y : Std.U64) (it : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
+    (hit : remaining it = coefficients) :
     deco_core.fixed.ramp_series_loop it y 0#u64 ⦃ r =>
-      r.val = DecoSpec.rampSeries y.val ⦄ := by
+      r.val = DecoSpec.horner y.val coefficients ⦄ := by
   have hy : y.val < 2 ^ 64 := by scalar_tac
-  unfold deco_core.fixed.ramp_series_loop DecoSpec.rampSeries
+  unfold deco_core.fixed.ramp_series_loop
   -- The coefficients still to come, then those summed into the tail.
   apply loop.spec_decr_nat (fun x => (remaining x.1).length)
-    (fun x => ∃ done : List ℕ, remaining x.1 ++ done = DecoSpec.invFactorial ∧
+    (fun x => ∃ done : List ℕ, remaining x.1 ++ done = coefficients ∧
       x.2.val = DecoSpec.horner y.val done)
   · rintro ⟨it, tail⟩ ⟨done, hsplit, htail⟩
     simp only at hsplit htail ⊢
@@ -34,7 +35,7 @@ theorem ramp_series_loop_spec (y : Std.U64)
     · subst ho
       rw [hx, List.append_assoc] at hsplit
       have hsorted : (x.val :: done).Pairwise (· ≥ ·) :=
-        DecoSpec.invFactorial_sorted.sublist (hsplit ▸ List.sublist_append_right _ _)
+        hdecreasing.sublist (hsplit ▸ List.sublist_append_right _ _)
       have hle := DecoSpec.horner_le_head y.val hy _ _ hsorted
       rw [← htail] at hle
       step as ⟨d, hd⟩
@@ -55,7 +56,7 @@ theorem ramp_series_spec (y : Std.U64) :
   refine spec_ok_bind (WP.spec_bind (spec_ok_bind (WP.spec_ok _ |>.mpr rfl)) fun s hs => ?_)
   subst hs
   refine spec_ok_bind ?_
-  refine ramp_series_loop_spec y _ ?_
+  refine horner_loop_spec _ DecoSpec.invFactorial_sorted y _ ?_
   rw [← inv_factorial_table]
   exact congrArg (List.map _) (Array.val_to_slice _)
 

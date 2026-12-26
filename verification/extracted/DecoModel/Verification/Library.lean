@@ -320,4 +320,175 @@ theorem slice_rev_next (it : core.iter.adapters.rev.Rev (core.slice.iter.Iter St
     refine .inr ⟨r.1, ?_, rfl⟩
     exact (congrArg (List.map _) hr).trans (List.map_append ..)
 
+/-! Signed arithmetic, checked shifts and conversions. -/
+
+/-- `i64` wrapping leaves a result that fits alone. -/
+theorem bmod_exact (z : ℤ) (h1 : -2 ^ 63 ≤ z) (h2 : z < 2 ^ 63) : Int.bmod z (2 ^ 64) = z := by
+  rw [Int.bmod_def]; split <;> omega
+
+theorem i64_size : I64.size = 2 ^ 64 := by simp [I64.size, I64.numBits]
+
+@[step]
+theorem i64_wrapping_add_spec (x y : Std.I64) (h1 : -2 ^ 63 ≤ x.val + y.val)
+    (h2 : x.val + y.val < 2 ^ 63) :
+    core.num.I64.wrapping_add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold core.num.I64.wrapping_add rust_primitives.arithmetic.wrapping_add_i64
+  simp only [WP.spec_ok, I64.wrapping_add_val_eq]
+  exact bmod_exact _ h1 h2
+
+@[step]
+theorem i64_wrapping_sub_spec (x y : Std.I64) (h1 : -2 ^ 63 ≤ x.val - y.val)
+    (h2 : x.val - y.val < 2 ^ 63) :
+    core.num.I64.wrapping_sub x y ⦃ r => r.val = x.val - y.val ⦄ := by
+  unfold core.num.I64.wrapping_sub rust_primitives.arithmetic.wrapping_sub_i64
+  simp only [WP.spec_ok, I64.wrapping_sub_val_eq]
+  exact bmod_exact _ h1 h2
+
+@[step]
+theorem i64_from_u32_spec (x : Std.U32) :
+    core.I64.Insts.CoreConvertFromU32.from x ⦃ r => r.val = x.val ⦄ := by
+  have : x.val < 2 ^ 32 := by scalar_tac
+  unfold core.I64.Insts.CoreConvertFromU32.from
+  simp only [WP.spec_ok, UScalar.hcast_val_eq]
+  exact bmod_small x.val (by omega)
+
+/-- Modelled in `Assumptions/FunsExternal.lean`. -/
+@[step]
+theorem checked_shl_spec (x : Std.U64) (s : Std.U32) :
+    core.num.U64.checked_shl x s ⦃ r =>
+      (s.val < 64 ∧ ∃ v : Std.U64, r = .Some v ∧ v.val = x.val * 2 ^ s.val % 2 ^ 64) ∨
+        (64 ≤ s.val ∧ r = .None) ⦄ := by
+  unfold core.num.U64.checked_shl
+  by_cases h : s.val < 64
+  · have h' : s < 64#u32 := by scalar_tac
+    simp only [h', ite_true]
+    step as ⟨r, hr⟩
+    exact .inl ⟨h, r, rfl, by rw [hr, Nat.shiftLeft_eq, u64_size]⟩
+  · have h' : ¬ s < 64#u32 := by scalar_tac
+    simp only [h', ite_false, WP.spec_ok]
+    exact .inr ⟨by omega, trivial⟩
+
+/-- Modelled in `Assumptions/FunsExternal.lean`. -/
+@[step]
+theorem checked_shr_spec (x : Std.U64) (s : Std.U32) :
+    core.num.U64.checked_shr x s ⦃ r =>
+      (s.val < 64 ∧ ∃ v : Std.U64, r = .Some v ∧ v.val = x.val / 2 ^ s.val) ∨
+        (64 ≤ s.val ∧ r = .None) ⦄ := by
+  unfold core.num.U64.checked_shr
+  by_cases h : s.val < 64
+  · have h' : s < 64#u32 := by scalar_tac
+    simp only [h', ite_true]
+    step as ⟨r, hr⟩
+    exact .inl ⟨h, r, rfl, by rw [hr, Nat.shiftRight_eq_div_pow]⟩
+  · have h' : ¬ s < 64#u32 := by scalar_tac
+    simp only [h', ite_false, WP.spec_ok]
+    exact .inr ⟨by omega, trivial⟩
+
+@[step]
+theorem u32_try_from_i64_spec (x : Std.I64) :
+    core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from x ⦃ r =>
+      (0 ≤ x.val ∧ x.val < 2 ^ 32 ∧ ∃ v : Std.U32, r = .Ok v ∧ (v.val : ℤ) = x.val) ∨
+        ((x.val < 0 ∨ 2 ^ 32 ≤ x.val) ∧ r = .Err ()) ⦄ := by
+  have hx : -2 ^ 63 ≤ x.val ∧ x.val < 2 ^ 63 := by constructor <;> scalar_tac
+  unfold core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from
+  by_cases h0 : x.val < 0
+  · have h0' : x < 0#i64 := by scalar_tac
+    simp only [h0', ite_true, WP.spec_ok]
+    exact .inr ⟨.inl h0, trivial⟩
+  · have h0' : ¬ x < 0#i64 := by scalar_tac
+    simp only [h0', ite_false]
+    step as ⟨wide, hwide⟩
+    step as ⟨top, htop⟩
+    have hwide' : wide.val = x.val.toNat := by
+      rw [hwide, IScalar.hcast_val_eq, UScalarTy.U128_numBits_eq,
+        Int.emod_eq_of_lt (by omega) (by omega)]
+    have hmax : core.num.U32.MAX.val = 2 ^ 32 - 1 := by simp [core.num.U32.MAX, U32.rMax]
+    have htop' : top.val = 2 ^ 32 - 1 := by
+      rw [htop, UScalar.cast_val_eq, hmax, UScalarTy.U128_numBits_eq]; decide
+    by_cases hbig : wide > top
+    · simp only [hbig, ite_true, WP.spec_ok]
+      rw [gt_iff_lt, UScalar.lt_equiv] at hbig
+      exact .inr ⟨.inr (by omega), trivial⟩
+    · simp only [hbig, ite_false]
+      rw [gt_iff_lt, UScalar.lt_equiv] at hbig
+      step as ⟨v, hv⟩
+      refine .inl ⟨by omega, by omega, v, rfl, ?_⟩
+      rw [hv, IScalar.hcast_val_eq, UScalarTy.U32_numBits_eq,
+        Int.emod_eq_of_lt (by omega) (by omega)]
+      omega
+
+@[step]
+theorem i64_try_from_usize_spec (x : Std.Usize) (h : x.val < 2 ^ 31) :
+    core.I64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from x ⦃ r =>
+      ∃ v : Std.I64, r = .Ok v ∧ v.val = x.val ⦄ := by
+  unfold core.I64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
+  step as ⟨top, htop⟩
+  have hle : 2 ^ 31 ≤ top.val := by
+    rw [htop, IScalar.hcast_val_eq]
+    have : core.num.I64.MAX.val = 2 ^ 63 - 1 := by simp [core.num.I64.MAX, I64.rMax]
+    rw [this]
+    rcases System.Platform.numBits_eq with h' | h' <;>
+      simp only [UScalarTy.Usize_numBits_eq, h'] <;> decide
+  have hgt : ¬ x > top := by rw [gt_iff_lt, UScalar.lt_equiv]; omega
+  simp only [hgt, ite_false]
+  step as ⟨v, hv⟩
+  refine ⟨v, rfl, ?_⟩
+  rw [hv, UScalar.hcast_val_eq]
+  exact bmod_small x.val (by omega)
+
+@[step]
+theorem backward_one_u32_spec (e : Std.U32) (h : 1 ≤ e.val) :
+    core.U32.Insts.CoreIterRangeStep.backward_checked e 1#usize ⦃ r =>
+      ∃ i : Std.U32, r = .Some i ∧ i.val = e.val - 1 ⦄ := by
+  unfold core.U32.Insts.CoreIterRangeStep.backward_checked
+  have hone : core.U32.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from 1#usize ⦃ r =>
+      r = .Ok 1#u32 ⦄ := by
+    unfold core.U32.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from
+    have hmax : core.num.U32.MAX.val = 2 ^ 32 - 1 := by simp [core.num.U32.MAX, U32.rMax]
+    step as ⟨top, htop⟩
+    have hgt : ¬ 1#usize > top := by
+      rw [gt_iff_lt, UScalar.lt_equiv, htop, UScalar.cast_val_eq, hmax]
+      rcases System.Platform.numBits_eq with h' | h' <;>
+        simp only [UScalarTy.Usize_numBits_eq, h'] <;> simp
+    simp only [hgt, ite_false]
+    step as ⟨low, hlow⟩
+    have hlt : ¬ 1#usize < low := by
+      rw [UScalar.lt_equiv, hlow, UScalar.cast_val_eq]
+      simp [core.num.U32.MIN]
+    simp only [hlt, ite_false]
+    step as ⟨v, hv⟩
+    refine congrArg _ (UScalar.eq_of_val_eq ?_)
+    rw [hv, UScalar.cast_val_eq, UScalarTy.U32_numBits_eq]
+    simp
+  step with hone as ⟨r, hr⟩
+  subst hr
+  simp only
+  unfold core.num.U32.checked_sub core.num.U32.overflowing_sub
+    rust_primitives.arithmetic.overflowing_sub_u32
+  have h0 : e.val ≠ 0 := by omega
+  simp [uoverflowing_sub, h0]
+  change (e.bv - 1#32).toNat = _
+  rw [BitVec.toNat_sub_of_le (by rw [BitVec.le_def]; exact h)]
+  rfl
+
+/-- One step of `for i in (s..e).rev()`, on `u32`. -/
+theorem rev_next_u32 (s e : Std.U32) :
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
+        core.U32.Insts.CoreIterRangeStep) { iter := { start := s, «end» := e } } ⦃ o it =>
+      (e.val ≤ s.val ∧ o = .None) ∨
+      (s.val < e.val ∧ ∃ i : Std.U32, i.val = e.val - 1 ∧ o = .Some i ∧
+        it = { iter := { start := s, «end» := i } }) ⦄ := by
+  unfold core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+  simp only [core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator]
+  unfold core.IteratorRange.next_back
+  simp only [core.U32.Insts.CoreCmpPartialOrdU32, core.mkUPartialOrd]
+  rcases lt_or_ge s.val e.val with h | h
+  · have hc : compare s.val e.val = .lt := compare_lt_iff_lt.mpr h
+    obtain ⟨o, hb, i, ho, hi⟩ := WP.spec_imp_exists (backward_one_u32_spec e (by omega))
+    subst ho
+    simp [hc, hb, h, hi]
+  · have hc : compare s.val e.val ≠ .lt := fun h' => absurd (compare_lt_iff_lt.mp h') (by omega)
+    split <;> simp_all
+
 end DecoLink

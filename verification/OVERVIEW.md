@@ -125,8 +125,8 @@ theorem states its own.
   model with the Rust code beyond inspection, remain open.
 - **A proved Rust-to-Lean link**, which would make the fixed-point results
   unconditional. [`extracted`](extracted/README.md) translates the Rust code to
-  Lean and proves that the multiplication, division and uptake kernels are the
-  definitions in `lean`. The other functions are still to be linked.
+  Lean and proves that the multiplication, division, uptake, logarithm and power
+  kernels are the definitions in `lean`. The other functions are still to be linked.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 

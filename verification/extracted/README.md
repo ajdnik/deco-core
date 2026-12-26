@@ -28,12 +28,14 @@ gives.
 | `HalfTime::uptake` | `uptakeOf` | `half_time_uptake_spec` |
 | `ramp_series` | `rampSeries` | `ramp_series_spec` |
 | `HalfTime::ramp_uptake` | `rampOf` | `half_time_ramp_uptake_spec` |
+| `log2` | `log2Fx`, and `None` for zero | `log2_spec` |
+| `exp2` | `exp2Fx` | `exp2_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
 
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
-`Uptake.lean` and `Ramp.lean`.
+`Uptake.lean`, `Ramp.lean` and `Exponential.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
