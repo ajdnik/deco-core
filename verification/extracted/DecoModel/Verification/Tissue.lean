@@ -24,10 +24,6 @@ theorem scaleFx_abs (v : ℤ) (f B : ℕ) (hf : f < 2 ^ 64) (hv : |v| ≤ B) :
   · have := h1 h; omega
   · have := h2 h; omega
 
-/-- A pressure far inside what an `i64` holds: up to a million bar. The code
-saturates, and within this it never does. -/
-def Moderate (p : deco_core.units.Bar) : Prop := |p.val| ≤ 2 ^ 60
-
 theorem haldane_spec (P A : deco_core.units.Bar) (t : deco_core.units.Minutes)
     (h : deco_core.fixed.HalfTime) (hP : Moderate P) (hA : Moderate A) (hh : HalfTimeValid h) :
     deco_core.tissue.haldane_tension P A t h ⦃ r =>

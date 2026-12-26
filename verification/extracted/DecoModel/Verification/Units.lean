@@ -72,6 +72,10 @@ theorem binary_spec (count : Std.I64) (per : Std.U32) (h0 : 0 ≤ count.val) (hp
     Int.add_mul_ediv_left _ _ (by omega)]
   ring
 
+/-- A pressure far inside what an `i64` holds: up to a million bar. The code
+saturates, and within this it never does. -/
+def Moderate (p : deco_core.units.Bar) : Prop := |p.val| ≤ 2 ^ 60
+
 @[step]
 theorem bar_add_spec (x y : deco_core.units.Bar) (h1 : -2 ^ 63 ≤ x.val + y.val)
     (h2 : x.val + y.val < 2 ^ 63) :
@@ -161,5 +165,32 @@ theorem from_ppm_spec (ppm : Std.U32) (h : ppm.val < 1000000) :
   step as ⟨r, hr⟩
   rw [hr, UScalar.cast_val_eq, UScalarTy.U32_numBits_eq, hq, hsum, hshifted]
   exact Nat.mod_eq_of_lt (by omega)
+
+@[step]
+theorem bar_le_spec (x y : deco_core.units.Bar) :
+    core.cmp.PartialOrd.le.default deco_core.units.Bar.Insts.CoreCmpPartialOrdBar x y ⦃ r =>
+      r = decide (x.val ≤ y.val) ⦄ := by
+  unfold core.cmp.PartialOrd.le.default
+  simp only [deco_core.units.Bar.Insts.CoreCmpPartialOrdBar.partial_cmp,
+    deco_core.units.Bar.Insts.CoreCmpOrd.cmp]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · have hle : x.val ≤ y.val := h.le
+    simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_lt_iff_lt.mpr h, hle]
+  · simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, h]
+  · have hle : ¬ x.val ≤ y.val := by omega
+    simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_gt_iff_gt.mpr h, hle]
+
+@[step]
+theorem bar_gt_spec (x y : deco_core.units.Bar) :
+    core.cmp.PartialOrd.gt.default deco_core.units.Bar.Insts.CoreCmpPartialOrdBar x y ⦃ r =>
+      r = decide (y.val < x.val) ⦄ := by
+  unfold core.cmp.PartialOrd.gt.default
+  simp only [deco_core.units.Bar.Insts.CoreCmpPartialOrdBar.partial_cmp,
+    deco_core.units.Bar.Insts.CoreCmpOrd.cmp]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · have hle : ¬ y.val < x.val := by omega
+    simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_lt_iff_lt.mpr h, hle]
+  · simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, h]
+  · simp [core.I64.Insts.CoreCmpOrd, core.mkIOrd, compare_gt_iff_gt.mpr h, h]
 
 end DecoLink
