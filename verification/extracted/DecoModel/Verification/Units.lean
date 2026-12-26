@@ -244,4 +244,98 @@ theorem minutes_max_spec (x y : deco_core.units.Minutes) :
     bind_ok]
   split_ifs <;> simp only [WP.spec_ok] <;> omega
 
+@[step]
+theorem bar_max_spec (x y : deco_core.units.Bar) :
+    core.cmp.Ord.max.default deco_core.units.Bar.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = max x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.max.default, deco_core.units.Bar.Insts.CoreCmpOrd.cmp, i64_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
+@[step]
+theorem bar_ge_spec (x y : deco_core.units.Bar) :
+    core.cmp.PartialOrd.ge.default deco_core.units.Bar.Insts.CoreCmpPartialOrdBar x y ⦃ r =>
+      r = decide (y.val ≤ x.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.ge.default, deco_core.units.Bar.Insts.CoreCmpPartialOrdBar.partial_cmp,
+    deco_core.units.Bar.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+@[step]
+theorem minutes_gt_spec (x y : deco_core.units.Minutes) :
+    core.cmp.PartialOrd.gt.default deco_core.units.Minutes.Insts.CoreCmpPartialOrdMinutes x y ⦃ r =>
+      r = decide (y.val < x.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.gt.default,
+    deco_core.units.Minutes.Insts.CoreCmpPartialOrdMinutes.partial_cmp,
+    deco_core.units.Minutes.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+@[step]
+theorem meters_lt_spec (x y : deco_core.units.Meters) :
+    core.cmp.PartialOrd.lt.default deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters x y ⦃ r =>
+      r = decide (x.val < y.val) ⦄ := by
+  simp only [core.cmp.PartialOrd.lt.default,
+    deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters.partial_cmp,
+    deco_core.units.Meters.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+theorem bar_zero : deco_core.units.Bar.ZERO.val = 0 := by simp [deco_core.units.Bar.ZERO]
+
+/-- `Bar::MAX` is 16 bar. -/
+@[step]
+theorem max_pressure_spec : deco_core.units.Bar.MAX ⦃ r => r.val = 2 ^ 44 ⦄ := by
+  unfold deco_core.units.Bar.MAX deco_core.units.Bar.from_millibar
+  step with binary_spec as ⟨r, hr⟩
+  rw [hr]; norm_num
+
+/-- `error::pressure` accepts what is above zero and at most 16 bar. -/
+theorem pressure_eq (p : deco_core.units.Bar) (f : deco_core.error.Field) :
+    deco_core.error.pressure p f =
+      ok (if 0 < p.val ∧ p.val ≤ 2 ^ 44 then .Ok () else .Err (.InvalidInput f)) := by
+  have h : deco_core.error.pressure p f ⦃ r =>
+      r = if 0 < p.val ∧ p.val ≤ 2 ^ 44 then .Ok () else .Err (.InvalidInput f) ⦄ := by
+    unfold deco_core.error.pressure
+    step as ⟨b, hb⟩
+    rw [bar_zero] at hb
+    by_cases h0 : 0 < p.val
+    · simp only [h0, decide_true] at hb
+      simp only [hb, ite_true]
+      step as ⟨m, hm⟩
+      step as ⟨b2, hb2⟩
+      rw [hm] at hb2
+      by_cases h1 : p.val ≤ 2 ^ 44
+      · simp only [h1, decide_true] at hb2
+        simp only [hb2, h0, h1, ite_true, and_self, WP.spec_ok]
+      · simp only [h1, decide_false] at hb2
+        simp only [hb2, h1, Bool.false_eq_true, ite_false, and_false, WP.spec_ok]
+    · simp only [h0, decide_false] at hb
+      simp only [hb, h0, Bool.false_eq_true, ite_false, false_and, WP.spec_ok]
+  obtain ⟨r, hr, hp⟩ := WP.spec_imp_exists h
+  rw [hr, hp]
+
+
+theorem complement_spec (f : deco_core.units.Fraction) (h : f.val ≤ 2 ^ 31) :
+    deco_core.units.Fraction.complement f ⦃ r => r.val = 2 ^ 31 - f.val ⦄ := by
+  unfold deco_core.units.Fraction.complement
+  step with fraction_one_spec as ⟨one, hone⟩
+  step as ⟨r, hr⟩
+  omega
+
+theorem from_bits_spec (bits : Std.U32) (h : bits.val ≤ 2 ^ 31) :
+    deco_core.units.Fraction.from_bits bits ⦃ r => r.val = bits.val ⦄ := by
+  unfold deco_core.units.Fraction.from_bits
+  step with fraction_one_spec as ⟨one, hone⟩
+  have hgt : ¬ bits > one := by rw [gt_iff_lt, UScalar.lt_equiv]; omega
+  simp only [hgt, ite_false, WP.spec_ok]
+
+
+theorem nonnegative_eq (x : Std.I64) (f : deco_core.error.Field) :
+    deco_core.error.nonnegative x f =
+      ok (if 0 ≤ x.val then .Ok () else .Err (.InvalidInput f)) := by
+  unfold deco_core.error.nonnegative
+  by_cases h : 0 ≤ x.val
+  · have h' : x ≥ 0#i64 := by scalar_tac
+    simp [h, h']
+  · have h' : ¬ x ≥ 0#i64 := by scalar_tac
+    simp only [h, h', ite_false]
+
 end DecoLink
