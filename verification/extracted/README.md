@@ -30,12 +30,25 @@ gives.
 | `HalfTime::ramp_uptake` | `rampOf` | `half_time_ramp_uptake_spec` |
 | `log2` | `log2Fx`, and `None` for zero | `log2_spec` |
 | `exp2` | `exp2Fx` | `exp2_spec` |
+| `haldane_tension` | `fxStep`, with the pressure held, for a duration above zero | `haldane_spec` |
+| `schreiner_tension` | `fxStep`, for a duration above zero | `schreiner_spec` |
+| `load_all` | `fxStep` in each compartment | `load_all_spec` |
+| `inspired` | `inspiredFx`, for each inert gas | `inspired_spec` |
+| `Variant::nitrogen`, `Variant::helium` | The published figures, to the nearest step | `nitrogen_spec`, `helium_spec` |
+| `Tissues::constant_depth_unchecked` | `fxStep` in all 32 tensions | `constant_depth_spec` |
+| `Tissues::transit_unchecked` | `fxStep` in all 32 tensions | `transit_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
 
+The tissue rows are for tensions up to `2^20` bar either side of zero, ambient
+pressures up to half that, and a mix whose oxygen and helium are at most the
+whole. The model's own limit is 16 bar. Beyond these ranges the code saturates,
+and the definitions do not. A negative duration counts as zero.
+
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
-`Uptake.lean`, `Ramp.lean` and `Exponential.lean`.
+`Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean` and
+`Tissue.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
