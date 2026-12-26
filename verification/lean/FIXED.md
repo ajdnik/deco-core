@@ -99,8 +99,10 @@ every quantity towards the deeper answer.
 
 ## What this rests on
 
-- **The Lean definitions are the Rust code's operations by reading.** There is no
-  extracted link. `../check_fixed_model.py` checks what can be checked cheaply:
+- **The Lean definitions are the Rust code's operations.**
+  [`../extracted`](../extracted/README.md) proves it for most of them, about a
+  translation of the Rust source, and lists which. For the rest, and for the tools
+  that translate, it is by reading. `../check_fixed_model.py` checks what can be checked cheaply:
   that the constants are the ones in the Rust source, that the published
   coefficients and half-times meet the assumptions above, and that the kernels'
   definitions reproduce the test vectors the Rust unit tests use and stay within
@@ -119,4 +121,5 @@ every quantity towards the deeper answer.
   along a depth change. That is the method's error, not rounding.
 - The pressure at altitude, `src/environment.rs`, which goes through `log2` and
   `exp2`: the kernels are bounded, the formula built on them is not.
-- A proved link between the Rust code and these definitions.
+- A proved link to the Rust code for what [`../extracted`](../extracted/README.md)
+  does not cover.

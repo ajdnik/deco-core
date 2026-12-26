@@ -6,7 +6,7 @@ import DecoSpec.HoldSearch
 
 The half of `AscentPlanner::step` that holds a stop: one step of the search for the
 shortest hold (`try_hold`), and the stop itself (`settle`), on a gas, a gas with
-breaks, or a loop. Travelling between stops is not linked yet.
+breaks, or a loop. `Travel.lean` has the other half.
 -/
 
 open CoreModels Aeneas

@@ -76,6 +76,18 @@ gives.
 | `DecoModel::ceiling_after_on` | `ceilingOf` after those segments | `ceiling_after_on_spec` |
 | `AscentPlanner::settle` | `Settled` | `settle_spec` |
 | `AscentPlanner::try_hold` | `Tried`: one `HoldSearch.advance` | `try_hold_spec` |
+| `next_stop_depth`, `stop_depth_above` | `nextStopFx`, the multiple of the interval below or above | `next_stop_depth_spec`, `stop_depth_above_spec` |
+| `next_target`, `next_up` | `targetFx`, `nextUpFx` | `next_target_spec`, `next_up_spec` |
+| `time_for` | `timeForFx`, for up to 17 km | `time_for_spec` |
+| `AscentConfig::ascent_rate_at`, `setpoint_at` | `rateAt`, `setpointAt` | `ascent_rate_at_spec`, `setpoint_at_spec` |
+| `Gas::max_operating_depth` | `operatingDepthFx`, and `None` without oxygen | `operating_depth_spec` |
+| `usable_gas`, `travel_gas` | `chooseFx`: the richest gas that may be breathed over the range, or why there is none | `usable_gas_spec`, `travel_gas_spec`, `bestGas_spec` |
+| `breaks_at` | `breakGasFx`: the leanest gas for a break | `breaks_at_spec` |
+| `leg_end` | `legEndFx`: the first depth on the way up where the gas or the rate changes | `leg_end_spec`, `lastBefore_spec` |
+| `plan_leg` | `LegPlanned` | `plan_leg_spec` |
+| `AscentPlanner::travel` | `Travelled` | `travel_spec` |
+| `AscentPlanner::travel_loop` | `LoopTravelled` | `travel_loop_spec` |
+| `AscentPlanner::step`, `LoopAscentPlanner::step` | `StepTaken` | `step_spec`, `loop_step_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -110,18 +122,36 @@ holds the pressure where the loop becomes plain diluent at `i64::MAX`, and
 the tensions are `runDive` of `segmentFx`, and the clocks are `runExposures` over
 all the exposures. The error bounds in `DecoSpec` are about these two.
 
-The planner rows are the half of `AscentPlanner::step` that holds a stop. They are
-for a depth not above the surface, stops of up to 20,160 minutes, breaks of a
-minute or more, and a search as the planner starts and steps it (`SearchValid`).
-The limits are what `AscentConfig::validate` checks, which is by reading.
-`depthOver`, `loopGasFx`, `stopPeriods`, `Settled` and `Tried` are defined here,
-because `DecoSpec` has no such definitions. Travelling between stops, and so
-`AscentPlanner::step` as a whole, is not linked.
+The planner rows end in `step_spec`. From a `PlannerValid` planner, `step` returns
+without a panic, does what `StepTaken` says, and leaves a `PlannerValid` planner no
+deeper than before, so the theorem covers every call of a plan. `PlannerValid` asks
+for a valid model, a depth between the surface and 17 km, times that are not
+negative, and a search as the planner starts and steps it. It also asks for settings
+that `AscentConfig::validate` accepts, with one limit more: `max_ppo2` is at most
+16 bar, the highest pressure the model accepts. That `validate` and the planner's
+constructors make sure of the rest is by reading.
+
+`StepTaken` leaves three things open:
+
+- A leg is shown to end between the ceiling's stop and the diver, and no shallower
+  than where the gas, the rate or the setpoint changes. That the ceiling on arrival
+  is no deeper than the arrival depth is not shown: `plan_leg` stops looking after
+  eight tries.
+- When a call returns an error, the theorems do not say which one, except in the
+  gas choice and the stop search.
+- `PlannerLoop.lean` in `DecoSpec` models the same machine to prove that it ends.
+  Of what it assumes, `step_spec` proves that a leg never goes down. The match of
+  the rest is by reading.
+
+The definitions the planner rows name, such as `depthOver`, `loopGasFx`,
+`stopPeriods` and everything in `Route.lean` and `Gases.lean`, are made here,
+because `DecoSpec` has none for them. Check them against the Rust code.
 
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
-`Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean` and `Stops.lean`.
+`Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
+`Route.lean`, `Gases.lean`, `Travel.lean` and `Planner.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

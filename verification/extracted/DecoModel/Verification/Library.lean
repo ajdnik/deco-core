@@ -946,4 +946,94 @@ theorem into_iter_next {T : Type} {N : Std.Usize} (it : core.array.iter.IntoIter
     apply WP.spec_ok _ |>.mpr
     exact .inr ⟨x, by rw [← hr.2]; rfl, by rw [hr.1]⟩
 
+/-- What a slice's iterator has still to give. -/
+def ahead {T : Type} (it : core.slice.iter.Iter T) : List T := (show Slice T from it).val
+
+theorem slice_iter_spec {T : Type} (s : Slice T) :
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter s ⦃ it =>
+      ahead it = s.val ⦄ := by
+  have h : core.slice.Slice.iter s ⦃ it => ahead it = s.val ⦄ := by
+    unfold core.slice.Slice.iter rust_primitives.sequence.seq_from_slice
+    refine spec_ok_bind (WP.spec_ok _ |>.mpr ?_)
+    rfl
+  unfold core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+  step with h as ⟨it, hit⟩
+  exact hit
+
+/-- One step of `for x in slice`. -/
+theorem slice_next {T : Type} (it : core.slice.iter.Iter T) :
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next it ⦃ o it' =>
+      (ahead it = [] ∧ o = none) ∨ (∃ x, ahead it = x :: ahead it' ∧ o = some x) ⦄ := by
+  unfold core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next
+  step with seq_len_spec as ⟨n, hn⟩
+  cases hp : ahead it with
+  | nil =>
+    have h0 : n = 0#usize := by
+      apply UScalar.eq_of_val_eq; rw [hn]
+      change (ahead it).length = _
+      rw [hp]; simp
+    simp only [h0, ite_true, WP.spec_ok]
+    exact .inl ⟨by trivial, by trivial⟩
+  | cons x rest =>
+    have h0 : ¬ n = 0#usize := by
+      intro h
+      have : (ahead it).length = 0 := by rw [show (ahead it).length = n.val from hn.symm, h]; simp
+      rw [hp] at this; simp at this
+    simp only [h0, ite_false]
+    refine WP.spec_bind (seq_remove_first_spec (show Slice T from it) x rest hp) fun r hr => ?_
+    apply WP.spec_ok _ |>.mpr
+    exact .inr ⟨x, by rw [← hr.2]; rfl, by rw [hr.1]⟩
+
+theorem usize_from_u8_spec (x : Std.U8) :
+    core.Usize.Insts.CoreConvertFromU8.from x ⦃ r => r.val = x.val ⦄ := by
+  unfold core.Usize.Insts.CoreConvertFromU8.from
+  simp only [WP.spec_ok]
+  simp
+
+theorem usize_min_spec (x y : Std.Usize) :
+    core.Usize.Insts.CoreCmpOrd.min x y ⦃ r => r.val = min x.val y.val ⦄ := by
+  unfold core.cmp.Ord.min core.cmp.Ord.min.default core.Usize.Insts.CoreCmpOrd
+  simp only [core.mkUOrd]
+  rcases lt_trichotomy x.val y.val with h | h | h
+  · simp [compare_lt_iff_lt.mpr h, h.le]
+  · simp [h]
+  · simp [compare_gt_iff_gt.mpr h, h.le]
+
+/-- The entries in use of a fixed array of three: the first `count`. -/
+theorem in_use_spec {T : Type} (a : Array T 3#usize) (count : Std.Usize) (h : count.val ≤ 3) :
+    (do
+      let s ← core.array.Array.as_slice a
+      let o ← core.slice.Slice.get
+        (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice T) s
+          { «end» := count }
+      core.option.Option.unwrap_or_default (core.Shared0Slice.Insts.CoreDefaultDefault T) o) ⦃ r =>
+      r.val = a.val.take count.val ⦄ := by
+  have hlen : a.val.length = 3 := by simp
+  simp only [core.array.Array.as_slice, rust_primitives.slice.array_as_slice, bind_ok,
+    core.slice.Slice.get,
+    core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice.get,
+    rust_primitives.slice.slice_length, rust_primitives.slice.slice_slice]
+  have hc : count ≤ Slice.len (Array.to_slice a) := by
+    rw [UScalar.le_equiv]; simp [Array.to_slice, hlen]; exact h
+  simp only [hc, ite_true]
+  have hsub : Slice.subslice (Array.to_slice a) { start := 0#usize, «end» := count } ⦃ r =>
+      r.val = a.val.take count.val ⦄ := by
+    unfold Slice.subslice
+    simp [hlen, h, Array.to_slice, List.slice]
+  step with hsub as ⟨r, hr⟩
+  unfold core.option.Option.unwrap_or_default
+  exact (WP.spec_ok _).mpr hr
+
+theorem option_branch_some {T : Type} (x : T) :
+    core.option.Option.Insts.CoreOpsTry_traitTry.branch (some x : core.option.Option T) =
+      ok (.Continue x) := rfl
+
+theorem option_branch_none {T : Type} :
+    core.option.Option.Insts.CoreOpsTry_traitTry.branch (none : core.option.Option T) =
+      ok (.Break none) := rfl
+
+theorem option_from_residual {T : Type} :
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual T none =
+      ok none := rfl
+
 end DecoLink

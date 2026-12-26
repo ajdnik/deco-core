@@ -114,8 +114,8 @@ fixed-point clocks over a dive.
 
 The definitions in the `Fixed*` files are the Rust code's integer operations, in
 the same order, over integers that do not wrap. For the arithmetic kernels, the
-model's ceiling, the oxygen clocks, and stays and moves on open circuit or a loop,
-[`../extracted`](../extracted/README.md) proves it about a translation of the
+model's ceiling, the oxygen clocks, stays and moves on open circuit or a loop, and
+the planner's stop search, [`../extracted`](../extracted/README.md) proves it about a translation of the
 Rust source; for the rest the correspondence is by reading.
 `../check_fixed_model.py` checks the
 constants and the published coefficients against the Rust source, and the kernels'
