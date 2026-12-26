@@ -714,4 +714,116 @@ theorem range_next_u32 (s e : Std.U32) :
   rw [hr]
   exact WP.spec_ok _ |>.mpr hp
 
+theorem i64_clamped (z : ℤ) :
+    (⟨BitVec.ofInt _ (max (IScalar.min .I64) (min (IScalar.max .I64) z))⟩ : Std.I64).val =
+      max (-2 ^ 63) (min (2 ^ 63 - 1) z) := by
+  have hmin : IScalar.min .I64 = -2 ^ 63 := by simp [I64.min, I64.numBits]
+  have hmax : IScalar.max .I64 = 2 ^ 63 - 1 := by simp [I64.max, I64.numBits]
+  rw [hmin, hmax]
+  change (BitVec.ofInt 64 _).toInt = _
+  rw [BitVec.toInt_ofInt]
+  exact bmod_exact _ (by omega) (by omega)
+
+/-- `saturating_add` of something that is not negative stops at the top. -/
+theorem i64_saturating_add_top_spec (x y : Std.I64) (h : 0 ≤ y.val) :
+    core.num.I64.saturating_add x y ⦃ r => r.val = min (x.val + y.val) (2 ^ 63 - 1) ⦄ := by
+  have hx : -2 ^ 63 ≤ x.val := by scalar_tac
+  unfold core.num.I64.saturating_add rust_primitives.arithmetic.saturating_add_i64
+  refine WP.spec_ok _ |>.mpr ((i64_clamped _).trans ?_)
+  omega
+
+/-- `saturating_mul` of numbers that are not negative stops at the top. -/
+theorem i64_saturating_mul_top_spec (x y : Std.I64) (h : 0 ≤ x.val * y.val) :
+    core.num.I64.saturating_mul x y ⦃ r => r.val = min (x.val * y.val) (2 ^ 63 - 1) ⦄ := by
+  unfold core.num.I64.saturating_mul rust_primitives.arithmetic.saturating_mul_i64
+  refine WP.spec_ok _ |>.mpr ((i64_clamped _).trans ?_)
+  omega
+
+@[step]
+theorem u64_saturating_mul_spec (x y : Std.U64) (h : x.val * y.val < 2 ^ 64) :
+    core.num.U64.saturating_mul x y ⦃ r => r.val = x.val * y.val ⦄ := by
+  unfold core.num.U64.saturating_mul rust_primitives.arithmetic.saturating_mul_u64
+  have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+  refine WP.spec_ok _ |>.mpr ?_
+  change (BitVec.ofNat 64 (min (UScalar.max .U64) (x.val * y.val))).toNat = _
+  rw [BitVec.toNat_ofNat, hmax, min_eq_right (by omega)]
+  exact Nat.mod_eq_of_lt h
+
+@[step]
+theorem u64_saturating_add_spec (x y : Std.U64) (h : x.val + y.val < 2 ^ 64) :
+    core.num.U64.saturating_add x y ⦃ r => r.val = x.val + y.val ⦄ := by
+  unfold core.num.U64.saturating_add rust_primitives.arithmetic.saturating_add_u64
+  have hmax : UScalar.max .U64 = 2 ^ 64 - 1 := by simp [U64.max, U64.numBits]
+  simp only [WP.spec_ok, UScalar.saturating_add, hmax]
+  change (BitVec.ofNat 64 _).toNat = _
+  rw [BitVec.toNat_ofNat, min_eq_right (by omega)]
+  exact Nat.mod_eq_of_lt h
+
+@[step]
+theorem usize_saturating_sub_one_spec (x : Std.Usize) :
+    core.num.Usize.saturating_sub x 1#usize ⦃ r => r.val = x.val - 1 ⦄ := by
+  unfold core.num.Usize.saturating_sub rust_primitives.arithmetic.saturating_sub_usize
+  have hx : x.val < 2 ^ System.Platform.numBits := x.bv.isLt
+  simp only [WP.spec_ok, UScalar.saturating_sub]
+  change (BitVec.ofNat System.Platform.numBits _).toNat = _
+  rw [BitVec.toNat_ofNat, Nat.zero_max, Nat.mod_eq_of_lt (by simp; omega)]
+  simp
+
+@[step]
+theorem slice_get_spec {T : Type} (s : Slice T) (i : Std.Usize) :
+    core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) s i ⦃ r =>
+      r = s.val[i.val]? ⦄ := by
+  simp only [core.slice.Slice.get, core.Usize.Insts.CoreSliceIndexSliceIndexSliceT.get,
+    rust_primitives.slice.slice_length, rust_primitives.slice.slice_index]
+  refine spec_ok_bind ?_
+  by_cases h : i.val < s.val.length
+  · have h' : i < Slice.len s := by rw [UScalar.lt_equiv]; simpa using h
+    simp only [h', ite_true]
+    step as ⟨v, hv1, hv⟩
+    rw [hv, List.getElem?_eq_getElem h]
+  · have h' : ¬ i < Slice.len s := by rw [UScalar.lt_equiv]; simpa using h
+    simp only [h', ite_false, WP.spec_ok]
+    exact (List.getElem?_eq_none (by omega)).symm
+
+@[step]
+theorem slice_first_spec {T : Type} (s : Slice T) (h : 0 < s.val.length) :
+    core.slice.Slice.first s ⦃ r => r = s.val[0]? ⦄ := by
+  unfold core.slice.Slice.first core.slice.Slice.is_empty core.slice.Slice.len
+  simp only [rust_primitives.slice.slice_length, rust_primitives.slice.slice_index, bind_ok]
+  have h0 : ¬ Slice.len s = 0#usize := by
+    intro h'; have := congrArg UScalar.val h'; simp at this; simp [this] at h
+  simp only [h0, decide_false, Bool.false_eq_true, ite_false]
+  step as ⟨v, hv1, hv⟩
+  rw [hv, List.getElem?_eq_getElem h]
+
+@[step]
+theorem slice_last_spec {T : Type} (s : Slice T) (h : 0 < s.val.length) :
+    core.slice.Slice.last s ⦃ r => r = s.val[s.val.length - 1]? ⦄ := by
+  unfold core.slice.Slice.last core.slice.Slice.is_empty core.slice.Slice.len
+  simp only [rust_primitives.slice.slice_length, rust_primitives.slice.slice_index, bind_ok]
+  have h0 : ¬ Slice.len s = 0#usize := by
+    intro h'; have := congrArg UScalar.val h'; simp at this; simp [this] at h
+  simp only [h0, decide_false, Bool.false_eq_true, ite_false]
+  have hl : (Slice.len s).val = s.val.length := by simp
+  step as ⟨i, hi⟩
+  step as ⟨v, hv1, hv⟩
+  rw [hv, List.getElem?_eq_getElem (by omega)]
+  congr 2
+
+
+theorem result_branch_ok {T E : Type} (x : T) :
+    core.result.Result.Insts.CoreOpsTry_traitTry.branch (.Ok x : core.result.Result T E) =
+      ok (.Continue x) := rfl
+
+theorem result_branch_err {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitTry.branch (.Err e : core.result.Result T E) =
+      ok (.Break (.Err e)) := rfl
+
+theorem result_from_residual {T E : Type} (e : E) :
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual T
+      (core.convert.From.Blanket E) (.Err e) = ok (.Err e) := by
+  simp [core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual,
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultInfallibleE.from_residual,
+    core.convert.From.Blanket.from]
+
 end DecoLink

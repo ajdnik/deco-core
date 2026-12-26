@@ -43,6 +43,14 @@ gives.
 | `steps_down`, `steps_up` | `fineDown`, `fineUp` | `steps_down_spec`, `steps_up_spec` |
 | `FactorLine::new`, then `FactorLine::at` | `factorFx` | `factor_line_new_spec`, `factor_line_at_spec` |
 | `compartment_ceiling` | `ceilingFx` | `compartment_ceiling_spec` |
+| `quotient` | `quotientFx`, for a divisor above zero | `quotient_spec` |
+| `mul_shift` | The product over `2^32`, to the nearest step, for a shift of 32 and a product under `2^63` | `mul_shift_spec` |
+| `cns_limit_minutes` | `limitFx cnsNodes`, from half a bar | `cns_limit_minutes_spec` |
+| `cns_clock_limit_minutes` | `cnsClockLimitFx`, from half a bar | `cns_clock_limit_spec` |
+| `otu_dose` | `otuDoseFx`, for a pressure above zero | `otu_dose_spec` |
+| `OxygenExposure::decay_cns_unchecked` | `cnsRecoveryFx` | `decay_cns_spec` |
+| `OxygenExposure::expose_unchecked` | `cnsStepFx` and `otuStepFx` | `expose_spec` |
+| `OxygenExposure::accumulate` | The same without recovery; a negative input is refused and changes nothing | `accumulate_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -57,9 +65,12 @@ The blend rows are for the same tensions. The ceiling rows are for tensions up t
 factors of at most one, and `b` over a third. `blended_b_spec` proves the last for
 every mix.
 
+`expose_spec` excludes nothing: it holds for every pressure, duration and state.
+`accumulate_spec` is for clocks that are not negative, which `validate` checks.
+
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,
-`Tissue.lean`, `Blend.lean` and `Ceiling.lean`.
+`Tissue.lean`, `Blend.lean`, `Ceiling.lean` and `Oxygen.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
