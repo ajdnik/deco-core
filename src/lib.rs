@@ -69,17 +69,17 @@
 //! let mut model = DecoModel::new(
 //!     Environment::SEA_LEVEL_SALT,
 //!     Variant::C,
-//!     GradientFactors::new(0.40, 0.85).unwrap(),
+//!     GradientFactors::from_percent(40, 85).unwrap(),
 //! );
 //!
-//! model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR).unwrap();
+//! model.record(Meters::new(40), Minutes::new(25), Gas::AIR).unwrap();
 //!
 //! assert!(model.in_decompression());
 //!
 //! let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 //! let mut stops = [Stop::default(); 16];
 //! let plan = model
-//!     .plan_ascent(Meters::new(40.0), &gases, &AscentConfig::default(), &mut stops)
+//!     .plan_ascent(Meters::new(40), &gases, &AscentConfig::default(), &mut stops)
 //!     .expect("schedule fits");
 //!
 //! for stop in plan.stops {
@@ -106,17 +106,13 @@
 extern crate std;
 
 mod ccr;
+mod ceiling;
 mod environment;
 mod error;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "the model moves onto it in the next steps")
-)]
 mod fixed;
 mod fixed_tables;
 mod gas;
 mod gradient;
-mod math;
 mod model;
 mod oxygen;
 mod plan;
@@ -144,7 +140,7 @@ pub use plan::{
 };
 pub use tables::{COMPARTMENTS, Variant};
 pub use tissue::Tissues;
-pub use units::{Bar, Meters, Minutes};
+pub use units::{Bar, Fraction, Meters, Minutes, Scalar};
 
 /// The types most programs need, for a single glob import.
 ///
@@ -154,14 +150,14 @@ pub use units::{Bar, Meters, Minutes};
 /// let model = DecoModel::new(
 ///     Environment::SEA_LEVEL_SALT,
 ///     Variant::C,
-///     GradientFactors::new(0.30, 0.85).unwrap(),
+///     GradientFactors::from_percent(30, 85).unwrap(),
 /// );
 /// assert!(!model.in_decompression());
 /// ```
 pub mod prelude {
     pub use crate::{
-        AscentConfig, AscentSummary, Bar, DecoModel, Environment, Error, Gas, GradientFactors,
-        Meters, Minutes, Ndl, PlanError, Stop, Variant,
+        AscentConfig, AscentSummary, Bar, DecoModel, Environment, Error, Fraction, Gas,
+        GradientFactors, Meters, Minutes, Ndl, PlanError, Scalar, Stop, Variant,
     };
 }
 

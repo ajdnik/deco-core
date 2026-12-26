@@ -19,10 +19,12 @@ that for `empty`.
 
 Built with `opt-level = "s"` and fat LTO, Rust stable, QEMU 11.1.4.
 
-| | `f64` (0.3.1) |
-| --- | --- |
-| Record one 2 s sample | 2,664,306 |
-| Ceiling | 2,359,759 |
-| No-decompression limit, 30 m | 143,919,500 |
-| Plan ascent from 40 m | 169,700,000 |
-| Flash, bytes | 32,240 |
+| | `f64` (0.3.1) | Fixed point | Ratio |
+| --- | --- | --- | --- |
+| Record one 2 s sample | 2,664,306 | 108,237 | 25x |
+| Ceiling | 2,359,759 | 98,893 | 24x |
+| No-decompression limit, 30 m | 143,919,500 | 5,103,812 | 28x |
+| Plan ascent from 40 m | 169,700,000 | 8,407,750 | 20x |
+| Flash, bytes | 32,240 | 26,428 | 1.2x |
+
+No soft-float routine is linked into the fixed-point build.

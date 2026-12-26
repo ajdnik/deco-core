@@ -34,12 +34,12 @@
 //! - **Planner.** This crate's own schedules are compared with Subsurface's at
 //!   runtime level, within a band that allows for the interpolation difference.
 
+use crate::common::*;
 use crate::subsurface_parity::{SUBSURFACE_TEST_SALINITY, subsurface_env};
 
 use deco_core::{
     AscentConfig, Bar, COMPARTMENTS, DecoModel, Environment, Gas, GradientFactors,
-    MAX_PLAN_ITERATIONS, MAX_PPO2_DECO, Meters, Minutes, Stop, Tissues, Variant,
-    richest_gas_within_mod,
+    MAX_PLAN_ITERATIONS, MAX_PPO2_DECO, Meters, Stop, Variant, richest_gas_within_mod,
 };
 use serde_json::Value;
 
@@ -123,25 +123,24 @@ impl Case<'_> {
     }
 
     fn gradient_factors(&self) -> GradientFactors {
-        GradientFactors::new(
+        factors(
             number(&self.raw["gf_low"]) / 100.0,
             number(&self.raw["gf_high"]) / 100.0,
         )
-        .unwrap()
     }
 
     fn bottom_gas(&self) -> Gas {
-        let mix = &self.raw["bottom_gas"];
-        Gas::new(number(&mix[0]) / 100.0, number(&mix[1]) / 100.0).unwrap()
+        let parts = &self.raw["bottom_gas"];
+        mix(number(&parts[0]) / 100.0, number(&parts[1]) / 100.0).unwrap()
     }
 
     fn gases(&self) -> Vec<Gas> {
         let mut gases = vec![self.bottom_gas()];
         for name in self.raw["deco_gases"].as_array().expect("deco_gases") {
             gases.push(match name.as_str() {
-                Some("EAN36") => Gas::nitrox(0.36).unwrap(),
+                Some("EAN36") => nitrox(0.36).unwrap(),
                 Some("EAN50") => Gas::EAN50,
-                Some("EAN80") => Gas::nitrox(0.80).unwrap(),
+                Some("EAN80") => nitrox(0.80).unwrap(),
                 Some("OXYGEN") => Gas::OXYGEN,
                 other => panic!("{}: unknown gas {other:?}", self.id()),
             });
@@ -177,19 +176,20 @@ fn environment() -> Environment {
 fn at_bottom(case: &Case<'_>) -> DecoModel {
     let env = environment();
     let mut model = DecoModel::new(env, Variant::C, case.gradient_factors());
-    let start = SUBSURFACE_N2_IN_AIR * (env.surface_pressure().get() - Bar::WATER_VAPOUR.get());
+    let start =
+        SUBSURFACE_N2_IN_AIR * (env.surface_pressure().to_f64() - Bar::WATER_VAPOUR.to_f64());
     let mut snapshot = model.snapshot();
-    snapshot.tissues = Tissues::from_tensions([start; COMPARTMENTS], [0.0; COMPARTMENTS]).unwrap();
+    snapshot.tissues = tensions([start; COMPARTMENTS], [0.0; COMPARTMENTS]).unwrap();
     model = DecoModel::restore(snapshot).unwrap();
 
-    let depth = Meters::new(case.depth());
-    let descent = Minutes::from_secs(number(&case.raw["droptime_s"]));
+    let depth = m(case.depth());
+    let descent = secs(number(&case.raw["droptime_s"]));
     let gas = case.bottom_gas();
     model
         .record_transit(Meters::ZERO, depth, descent, gas)
         .unwrap();
     model
-        .record(depth, Minutes::new(case.bottom_time()) - descent, gas)
+        .record(depth, mins(case.bottom_time()) - descent, gas)
         .unwrap();
     model
 }
@@ -198,15 +198,15 @@ fn at_bottom(case: &Case<'_>) -> DecoModel {
 /// transcribed from `tissue_tolerance_calc`, evaluated on this crate's tissues
 /// and returned as a depth.
 fn subsurface_ceiling(model: &DecoModel, anchor: f64) -> f64 {
-    let surface = model.environment().surface_pressure().get();
+    let surface = model.environment().surface_pressure().to_f64();
     let gf = model.gradient_factors();
-    let (low, high) = (gf.low(), gf.high());
+    let (low, high) = (gf.low().to_f64(), gf.high().to_f64());
     let tissues = model.tissues();
     let mut tolerated = 0.0f64;
     for i in 0..COMPARTMENTS {
-        let a = tissues.blended_a(i, Variant::C).unwrap();
-        let b = tissues.blended_b(i, Variant::C).unwrap();
-        let tension = tissues.tension(i).unwrap();
+        let a = tissues.blended_a(i, Variant::C).unwrap().to_f64();
+        let b = tissues.blended_b(i, Variant::C).unwrap().to_f64();
+        let tension = tissues.tension(i).map(Bar::to_f64).unwrap();
         // Subsurface skips a compartment whose surface allowance at GF High is
         // not below its anchor allowance at GF Low; the closed form below
         // degenerates there.
@@ -224,22 +224,16 @@ fn subsurface_ceiling(model: &DecoModel, anchor: f64) -> f64 {
     }
     model
         .environment()
-        .depth_at(Bar::new(tolerated))
-        .get()
+        .depth_at(bar(tolerated))
+        .to_f64()
         .max(0.0)
 }
 
 /// The gas Subsurface breathes leaving `depth`: the richest within its MOD,
 /// which this crate's selection reproduces.
 fn gas_at(gases: &[Gas], depth: f64) -> Gas {
-    richest_gas_within_mod(
-        gases,
-        Meters::new(depth),
-        MAX_PPO2_DECO,
-        Meters::new(0.3),
-        &environment(),
-    )
-    .expect("a gas is breathable")
+    richest_gas_within_mod(gases, m(depth), MAX_PPO2_DECO, m(0.3), &environment())
+        .expect("a gas is breathable")
 }
 
 /// Ascend in 3 m grid steps, switching gas at each grid depth as Subsurface does.
@@ -249,9 +243,9 @@ fn ascend(model: &mut DecoModel, gases: &[Gas], from: f64, to: f64) {
         let next = (((depth - 1e-9) / 3.0).floor() * 3.0).max(to);
         model
             .record_transit(
-                Meters::new(depth),
-                Meters::new(next),
-                Minutes::new((depth - next) / ASCENT_RATE),
+                m(depth),
+                m(next),
+                mins((depth - next) / ASCENT_RATE),
                 gas_at(gases, depth),
             )
             .unwrap();
@@ -270,9 +264,7 @@ fn trial_excess(model: &DecoModel, gas: Gas, depth: f64, stop_level: f64, anchor
     let mut worst = f64::NEG_INFINITY;
     while at > stop_level + 1e-9 {
         let delta = step.min(at - stop_level);
-        probe
-            .record(Meters::new(at), Minutes::from_secs(2.0), gas)
-            .unwrap();
+        probe.record(m(at), secs(2.0), gas).unwrap();
         worst = worst.max(subsurface_ceiling(&probe, anchor) - (at - delta));
         at -= delta;
     }
@@ -286,14 +278,18 @@ fn fixture_covers_the_intended_corpus() {
     assert_eq!(cases.len(), 1000);
     let with_stops = cases.iter().filter(|case| !case.stops().is_empty()).count();
     assert!(with_stops > 700, "only {with_stops} profiles need stops");
-    assert!(cases.iter().any(|case| case.bottom_gas().he() > 0.0));
+    assert!(
+        cases
+            .iter()
+            .any(|case| case.bottom_gas().he().to_f64() > 0.0)
+    );
     assert!(cases.iter().any(|case| case.gases().len() == 4));
 }
 
 #[test]
 fn gf_low_anchor_matches_subsurface() {
     let root = fixture();
-    let floor = environment().surface_pressure().get() + SUBSURFACE_MIN_ANCHOR_BAR;
+    let floor = environment().surface_pressure().to_f64() + SUBSURFACE_MIN_ANCHOR_BAR;
     let (mut compared, mut without_obligation) = (0, 0);
     for case in Case::all(&root) {
         // Below Subsurface's floor its anchor is the floor, not the loading.
@@ -312,7 +308,7 @@ fn gf_low_anchor_matches_subsurface() {
             .snapshot()
             .gradient_reference
             .expect("a diver who owes decompression has a reference")
-            .get();
+            .to_f64();
         assert!(
             (ours - case.anchor()).abs() <= ANCHOR_TOLERANCE_BAR,
             "{}: GF Low anchored at {ours:.4} bar, Subsurface {:.4}",
@@ -347,9 +343,7 @@ fn subsurface_schedules_clear_exactly_on_this_crates_tissues() {
             let excess_after = |wait: f64| {
                 let mut probe = model;
                 if wait > 0.0 {
-                    probe
-                        .record(Meters::new(stop), Minutes::new(wait), gas)
-                        .unwrap();
+                    probe.record(m(stop), mins(wait), gas).unwrap();
                 }
                 trial_excess(&probe, gas, stop, stop - 3.0, anchor)
             };
@@ -375,9 +369,7 @@ fn subsurface_schedules_clear_exactly_on_this_crates_tissues() {
                 ));
             }
 
-            model
-                .record(Meters::new(stop), Minutes::new(minutes), gas)
-                .unwrap();
+            model.record(m(stop), mins(minutes), gas).unwrap();
             stops_checked += 1;
             depth = stop;
         }
@@ -405,7 +397,7 @@ fn subsurface_schedules_clear_exactly_on_this_crates_tissues() {
 fn planner_runtimes_stay_within_the_interpolation_difference() {
     let root = fixture();
     let config = AscentConfig::default()
-        .with_ascent_rate(ASCENT_RATE)
+        .with_ascent_rate(m(ASCENT_RATE))
         // Subsurface plans hypoxic bottom mixes to the surface.
         .with_min_ppo2(Bar::ZERO)
         .with_max_iterations(MAX_PLAN_ITERATIONS);
@@ -414,14 +406,9 @@ fn planner_runtimes_stay_within_the_interpolation_difference() {
     for case in Case::all(&root) {
         let mut buffer = [Stop::default(); 64];
         let summary = at_bottom(&case)
-            .plan_ascent(
-                Meters::new(case.depth()),
-                &case.gases(),
-                &config,
-                &mut buffer,
-            )
+            .plan_ascent(m(case.depth()), &case.gases(), &config, &mut buffer)
             .unwrap_or_else(|e| panic!("{}: planning failed: {e:?}", case.id()));
-        let ours = case.bottom_time() + summary.time_to_surface.get();
+        let ours = case.bottom_time() + summary.time_to_surface.to_f64();
         let theirs = case.runtime();
         let difference = ours - theirs;
         if difference > PLANNER_LONGER_MINUTES || -difference > planner_shorter_minutes(theirs) {

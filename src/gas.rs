@@ -2,117 +2,121 @@
 
 use crate::Environment;
 use crate::error::GasError;
-use crate::units::{Bar, Meters};
+use crate::fixed::{divide_by_share, portion};
+use crate::units::{Bar, Fraction, Meters};
 
 /// A breathing gas, described the way divers label cylinders: by its oxygen and
 /// helium fractions, with nitrogen making up the remainder.
 ///
-/// `Gas::trimix(0.21, 0.35)` is the mix a diver would call "21/35".
-///
-/// Fractions are fractions, not percentages: `Gas::nitrox(32.0)` is rejected.
+/// `Gas::from_percent(21, 35)` is the mix a diver would call "21/35".
 ///
 /// ```
-/// use deco_core::{Gas, GasError};
+/// use deco_core::{Fraction, Gas, GasError};
 ///
-/// let ean32 = Gas::nitrox(0.32)?;
-/// let tx2135 = Gas::trimix(0.21, 0.35)?;
+/// let ean32 = Gas::from_percent(32, 0)?;
+/// let tx2135 = Gas::from_percent(21, 35)?;
 ///
-/// assert_eq!(ean32.he(), 0.0);
-/// assert!((tx2135.n2() - 0.44).abs() < 1e-12);
-/// assert_eq!(Gas::nitrox(32.0), Err(GasError::ImpossibleMix));
+/// assert_eq!(ean32.he(), Fraction::ZERO);
+/// assert_eq!(tx2135.n2().as_ppm(), 440_000);
+/// assert_eq!(Gas::from_percent(60, 50), Err(GasError::ImpossibleMix));
+///
+/// // An analyser reads to a tenth of a percent.
+/// let analysed = Gas::new(Fraction::from_permille(318), Fraction::ZERO)?;
+/// assert!(analysed.o2() < ean32.o2());
 /// # Ok::<(), GasError>(())
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawGas"))]
 pub struct Gas {
-    o2: f64,
-    he: f64,
+    o2: Fraction,
+    he: Fraction,
 }
 
 impl Gas {
     /// Air. The nitrogen fraction comes out as 0.79 rather than the true
     /// 0.7808, because diving convention lumps argon and the other trace gases
     /// in with nitrogen and models the result as a single inert gas.
-    pub const AIR: Gas = Gas { o2: 0.21, he: 0.0 };
+    pub const AIR: Gas = Gas {
+        o2: Fraction::from_percent(21),
+        he: Fraction::ZERO,
+    };
 
     /// Pure oxygen, the usual final decompression gas.
-    pub const OXYGEN: Gas = Gas { o2: 1.0, he: 0.0 };
+    pub const OXYGEN: Gas = Gas {
+        o2: Fraction::ONE,
+        he: Fraction::ZERO,
+    };
 
     /// EAN50, a common decompression mix.
-    pub const EAN50: Gas = Gas { o2: 0.50, he: 0.0 };
+    pub const EAN50: Gas = Gas {
+        o2: Fraction::from_percent(50),
+        he: Fraction::ZERO,
+    };
 
     /// A mix with the given oxygen and helium fractions.
     ///
     /// # Errors
     ///
-    /// [`GasError::NotFinite`](crate::GasError::NotFinite) for a NaN or infinite fraction;
-    /// [`GasError::ImpossibleMix`](crate::GasError::ImpossibleMix) for a negative fraction or fractions summing
-    /// above 1.0.
-    pub fn new(o2: f64, he: f64) -> Result<Self, GasError> {
-        if !o2.is_finite() || !he.is_finite() {
-            return Err(GasError::NotFinite);
-        }
-        if o2 < 0.0 || he < 0.0 || o2 + he > 1.0 {
+    /// [`GasError::ImpossibleMix`](crate::GasError::ImpossibleMix) for fractions summing above one.
+    pub fn new(o2: Fraction, he: Fraction) -> Result<Self, GasError> {
+        let room = o2.complement();
+        // Two rounded shares that add up to the whole can exceed it by a step.
+        if he.to_bits() > room.to_bits().saturating_add(1) {
             return Err(GasError::ImpossibleMix);
         }
-        Ok(Gas { o2, he })
+        Ok(Gas {
+            o2,
+            he: he.min(room),
+        })
     }
 
-    /// Nitrox: oxygen and nitrogen, no helium.
+    /// A mix in whole percent, named the way a diver would say it: oxygen
+    /// first, helium second. Nitrox has no helium.
     ///
     /// # Errors
     ///
-    /// As [`Gas::new`].
-    pub fn nitrox(o2: f64) -> Result<Self, GasError> {
-        Self::new(o2, 0.0)
+    /// [`GasError::ImpossibleMix`](crate::GasError::ImpossibleMix) for percentages summing above 100.
+    pub fn from_percent(o2: u32, he: u32) -> Result<Self, GasError> {
+        if o2.saturating_add(he) > 100 {
+            return Err(GasError::ImpossibleMix);
+        }
+        Self::new(Fraction::from_percent(o2), Fraction::from_percent(he))
     }
 
-    /// Trimix, named the way a diver would say it: oxygen first, helium second.
-    ///
-    /// # Errors
-    ///
-    /// As [`Gas::new`].
-    pub fn trimix(o2: f64, he: f64) -> Result<Self, GasError> {
-        Self::new(o2, he)
-    }
-
-    /// Build a mix without validating it. Intended for `const` contexts where
-    /// the fractions are literals you have already checked.
-    ///
-    /// Passing fractions that sum above 1.0 yields a negative nitrogen
-    /// fraction, which will produce meaningless tissue loading rather than any
-    /// kind of error.
-    pub(crate) const fn new_unchecked(o2: f64, he: f64) -> Self {
+    /// Build a mix without validating it, from fractions already known to sum
+    /// to at most one.
+    pub(crate) const fn new_unchecked(o2: Fraction, he: Fraction) -> Self {
         Gas { o2, he }
     }
 
     /// Oxygen fraction.
     #[inline]
     #[must_use]
-    pub const fn o2(self) -> f64 {
+    pub const fn o2(self) -> Fraction {
         self.o2
     }
 
     /// Helium fraction.
     #[inline]
     #[must_use]
-    pub const fn he(self) -> f64 {
+    pub const fn he(self) -> Fraction {
         self.he
     }
 
     /// Nitrogen fraction, whatever is left over.
     #[inline]
     #[must_use]
-    pub fn n2(self) -> f64 {
-        1.0 - (self.o2 + self.he)
+    pub fn n2(self) -> Fraction {
+        let inert = self.inert().to_bits();
+        Fraction::from_bits(inert.saturating_sub(self.he.to_bits()))
     }
 
     /// Total inert gas fraction, nitrogen plus helium.
     #[inline]
     #[must_use]
-    pub fn inert(self) -> f64 {
-        self.n2() + self.he
+    pub fn inert(self) -> Fraction {
+        self.o2.complement()
     }
 
     /// Partial pressure of oxygen at a given ambient pressure.
@@ -123,7 +127,7 @@ impl Gas {
     #[inline]
     #[must_use]
     pub fn ppo2(self, ambient: Bar) -> Bar {
-        Bar::new(self.o2 * ambient.get())
+        Bar(portion(ambient.0, self.o2))
     }
 
     /// Maximum operating depth: the depth at which this mix reaches
@@ -135,7 +139,7 @@ impl Gas {
     /// convention in.
     ///
     /// It only gets you exactly 6 m for oxygen at 1.6 bar if `meters_per_bar`
-    /// is also the conventional 10.0. Pass a physically derived seawater
+    /// is also the conventional 10 m. Pass a physically derived seawater
     /// density and the answer is 5.94 m, which is correct and inconvenient in
     /// equal measure. See the `tolerance` argument to
     /// [`Gas::is_within_mod`] for how gas selection copes.
@@ -143,22 +147,23 @@ impl Gas {
     /// Returns `None` for a mix with no oxygen in it.
     ///
     /// ```
-    /// use deco_core::{Gas, MAX_PPO2_DECO, MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR};
+    /// use deco_core::{Gas, MAX_PPO2_DECO, MAX_PPO2_WORKING, Meters, SALT_WATER_M_PER_BAR};
     ///
     /// let working = Gas::EAN50.max_operating_depth(MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR);
     /// let deco = Gas::EAN50.max_operating_depth(MAX_PPO2_DECO, SALT_WATER_M_PER_BAR);
     ///
     /// // 18 m while working, 22 m while resting at a stop.
-    /// assert!(working.is_some_and(|depth| (depth.get() - 18.0).abs() < 1e-9));
-    /// assert!(deco.is_some_and(|depth| (depth.get() - 22.0).abs() < 1e-9));
+    /// assert!(working.is_some_and(|depth| depth == Meters::new(18)));
+    /// assert!(deco.is_some_and(|depth| depth == Meters::new(22)));
     /// ```
     #[must_use]
-    pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: f64) -> Option<Meters> {
-        if self.o2 <= 0.0 {
+    pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: Meters) -> Option<Meters> {
+        if self.o2 == Fraction::ZERO {
             return None;
         }
-        let ambient = max_ppo2.get() / self.o2;
-        Some(Meters::new((ambient - 1.0) * meters_per_bar).non_negative())
+        let ambient = Bar(divide_by_share(max_ppo2.0, self.o2));
+        let water = ambient - Bar::from_millibar(1000);
+        Some(crate::environment::water_depth(water, meters_per_bar, false).non_negative())
     }
 
     /// Whether this mix meets the conventional upper MOD limit.
@@ -182,13 +187,11 @@ impl Gas {
         self,
         depth: Meters,
         max_ppo2: Bar,
-        meters_per_bar: f64,
+        meters_per_bar: Meters,
         tolerance: Meters,
     ) -> bool {
         match self.max_operating_depth(max_ppo2, meters_per_bar) {
-            // The 1e-9 additionally covers float representation of limits that
-            // are exact in decimal.
-            Some(mod_depth) => depth.get() <= mod_depth.get() + tolerance.get() + 1e-9,
+            Some(mod_depth) => depth <= mod_depth + tolerance,
             // No oxygen at all, so no oxygen toxicity limit. Such a mix is
             // hypoxic and unbreathable for other reasons this crate does not
             // model.
@@ -220,13 +223,14 @@ impl Default for Gas {
 ///
 /// let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 /// let env = Environment::SEA_LEVEL_SALT;
-/// let pick = |depth: f64| {
-///     richest_gas_within_mod(&gases, Meters::new(depth), MAX_PPO2_DECO, Meters::new(0.3), &env)
+/// let pick = |depth: i64| {
+///     let (depth, tolerance) = (Meters::new(depth), Meters::from_cm(30));
+///     richest_gas_within_mod(&gases, depth, MAX_PPO2_DECO, tolerance, &env)
 /// };
 ///
-/// assert_eq!(pick(30.0), Some(Gas::AIR));
-/// assert_eq!(pick(21.0), Some(Gas::EAN50));
-/// assert_eq!(pick(6.0), Some(Gas::OXYGEN));
+/// assert_eq!(pick(30), Some(Gas::AIR));
+/// assert_eq!(pick(21), Some(Gas::EAN50));
+/// assert_eq!(pick(6), Some(Gas::OXYGEN));
 /// ```
 #[must_use]
 pub fn richest_gas_within_mod(
@@ -257,8 +261,8 @@ pub fn richest_gas_within_mod(
 #[cfg(feature = "serde")]
 #[derive(serde::Deserialize)]
 struct RawGas {
-    o2: f64,
-    he: f64,
+    o2: Fraction,
+    he: Fraction,
 }
 #[cfg(feature = "serde")]
 impl TryFrom<RawGas> for Gas {

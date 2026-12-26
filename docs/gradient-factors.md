@@ -21,18 +21,18 @@ A setting is written as a pair, such as 40/85:
 
 ## GradientFactors
 
-`GradientFactors` holds a GF Low / GF High pair as fractions in `0.0..=1.0`.
+`GradientFactors` holds a GF Low / GF High pair as [`Fraction`](crate::Fraction)s, from zero to one.
 
 ```rust
-use deco_core::GradientFactors;
+use deco_core::{Fraction, GradientFactors};
 
 fn main() -> Result<(), deco_core::Error> {
-    let gf = GradientFactors::new(0.40, 0.85)?;
-    assert_eq!(gf.low(), 0.40);
-    assert_eq!(gf.high(), 0.85);
+    let gf = GradientFactors::from_percent(40, 85)?;
+    assert_eq!(gf.low(), Fraction::from_percent(40));
+    assert_eq!(gf.high(), Fraction::from_percent(85));
 
     // Percentages are rejected: factors are fractions.
-    assert!(GradientFactors::new(40.0, 85.0).is_err());
+    assert!(GradientFactors::from_percent(4000, 8500).is_err());
     Ok(())
 }
 ```
@@ -49,7 +49,8 @@ fn main() -> Result<(), deco_core::Error> {
 
 | Method | Returns | Description |
 |---|---|---|
-| `GradientFactors::new(low, high)` | `Result<GradientFactors, Error>` | Builds a pair. Fails with `Error::InvalidInput(Field::GfLow)` or `Field::GfHigh` if a factor is not finite or lies outside `[0, 1]`. |
+| `GradientFactors::new(low, high)` | `GradientFactors` | Builds a pair from two `Fraction`s, which cannot be out of range. |
+| `GradientFactors::from_percent(low, high)` | `Result<GradientFactors, Error>` | Builds a pair. Fails with `Error::InvalidInput(Field::GfLow)` or `Field::GfHigh` for a percentage over 100. |
 | `low()` | `f64` | GF Low, applied at the first stop. |
 | `high()` | `f64` | GF High, applied at the surface. |
 | `at(pressure, first_stop, surface)` | `f64` | The factor in force at `pressure`. Returns `low` at or deeper than `first_stop`, `high` at or shallower than `surface`, and interpolates between. If `first_stop` is not deeper than `surface`, returns `high`. |
@@ -84,19 +85,19 @@ fn main() -> Result<(), Error> {
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85)?,
+        GradientFactors::from_percent(40, 85)?,
     );
     let surface = model.environment().surface_pressure();
 
     // No obligation yet: GF High everywhere.
-    assert_eq!(model.gradient_factor_at(surface), 0.85);
+    assert_eq!(model.gradient_factor_at(surface), Fraction::from_percent(85));
 
-    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+    model.record(Meters::new(40), Minutes::new(25), Gas::AIR)?;
 
     // With an obligation, the factor slides from low at depth to high at the surface.
-    let deep = model.environment().ambient_at(Meters::new(40.0));
-    assert_eq!(model.gradient_factor_at(deep), 0.40);
-    assert_eq!(model.gradient_factor_at(surface), 0.85);
+    let deep = model.environment().ambient_at(Meters::new(40));
+    assert_eq!(model.gradient_factor_at(deep), Fraction::from_percent(40));
+    assert_eq!(model.gradient_factor_at(surface), Fraction::from_percent(85));
     Ok(())
 }
 ```
@@ -147,15 +148,15 @@ fn main() -> Result<(), PlanError> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+    model.record(Meters::new(40), Minutes::new(25), Gas::AIR)?;
 
     let mut conservative = model;
     conservative.set_gradient_factors(GradientFactors::CONSERVATIVE);
 
     let (mut a, mut b) = ([Stop::default(); 24], [Stop::default(); 24]);
     let config = AscentConfig::default();
-    let moderate = model.plan_ascent(Meters::new(40.0), &[Gas::AIR], &config, &mut a)?;
-    let slower = conservative.plan_ascent(Meters::new(40.0), &[Gas::AIR], &config, &mut b)?;
+    let moderate = model.plan_ascent(Meters::new(40), &[Gas::AIR], &config, &mut a)?;
+    let slower = conservative.plan_ascent(Meters::new(40), &[Gas::AIR], &config, &mut b)?;
 
     assert!(slower.time_to_surface > moderate.time_to_surface);
     Ok(())

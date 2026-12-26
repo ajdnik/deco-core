@@ -8,6 +8,7 @@
 //! or floating-point support routines on a small microcontroller.
 
 use crate::fixed_tables::{INV_FACTORIAL, INV_INTEGER, INV_LN_2_FRACTION, LN_2, NODE_UPTAKE};
+use crate::units::Fraction;
 
 /// Fractional bits of a logarithm.
 const LOG_BITS: u32 = 56;
@@ -149,9 +150,25 @@ fn ramp_series(y: u64) -> u64 {
     tail
 }
 
+/// `(high * 2^64 + low) / divisor`, rounded down. `u64::MAX` if it does not fit.
+pub(crate) fn divide_wide(high: u64, low: u64, divisor: u32) -> u64 {
+    let divisor = u64::from(divisor);
+    if high >= divisor {
+        return u64::MAX;
+    }
+    // Every remainder is below 2^32, so each step of the long division fits.
+    let first = (high << 32) | (low >> 32);
+    let rest = first.checked_rem(divisor).unwrap_or(0);
+    let second = (rest << 32) | (low & LOW_HALF);
+    let upper = first.checked_div(divisor).unwrap_or(0);
+    let lower = second.checked_div(divisor).unwrap_or(0);
+    debug_assert!(upper <= LOW_HALF && lower <= LOW_HALF, "digits fit");
+    (upper << 32) | lower
+}
+
 /// `(whole + fraction) / divisor` as a fraction, for `whole` below `divisor`.
 fn divide_mixed(whole: u64, fraction: u64, divisor: u64) -> u64 {
-    // Bring the divisor under 2^32 so each step of the long division fits.
+    // Bring the divisor under 2^32.
     let shift = 32_u32.saturating_sub(divisor.leading_zeros());
     let carried = if shift == 0 {
         0
@@ -159,14 +176,65 @@ fn divide_mixed(whole: u64, fraction: u64, divisor: u64) -> u64 {
         whole.wrapping_shl(u64::BITS.wrapping_sub(shift))
     };
     let (whole, fraction) = (whole >> shift, (fraction >> shift) | carried);
-    let divisor = divisor >> shift;
-    debug_assert!(whole < divisor, "the quotient is below one");
-    let first = (whole << 32) | (fraction >> 32);
-    let rest = first.checked_rem(divisor).unwrap_or(0);
-    let second = (rest << 32) | (fraction & LOW_HALF);
-    let high = first.checked_div(divisor).unwrap_or(0);
-    let low = second.checked_div(divisor).unwrap_or(0);
-    (high << 32) | low
+    divide_wide(
+        whole,
+        fraction,
+        u32::try_from(divisor >> shift).unwrap_or(u32::MAX),
+    )
+}
+
+/// `part / whole` as a fraction. `u64::MAX` when `part` is not below `whole`.
+pub(crate) fn share(part: u64, whole: u64) -> u64 {
+    if part >= whole {
+        u64::MAX
+    } else {
+        divide_mixed(part, 0, whole)
+    }
+}
+
+/// `value / divisor` with 40 fractional bits, saturating.
+pub(crate) fn quotient(value: u64, divisor: u64) -> i64 {
+    let (Some(whole), Some(rest)) = (value.checked_div(divisor), value.checked_rem(divisor)) else {
+        return i64::MAX;
+    };
+    let whole = i64::try_from(whole).unwrap_or(i64::MAX);
+    let part = (share(rest, divisor) >> 24) as i64;
+    whole.saturating_mul(1 << 40).saturating_add(part)
+}
+
+/// `a * b / 2^shift`, rounded to nearest and saturating. `shift` is from 1 to 63.
+pub(crate) fn mul_shift(a: u64, b: u64, shift: u32) -> u64 {
+    debug_assert!((1..u64::BITS).contains(&shift), "a proper shift");
+    let (high, low) = mul_wide(a, b);
+    if high >> shift != 0 {
+        return u64::MAX;
+    }
+    let half = (low >> shift.wrapping_sub(1)) & 1;
+    let joined = (high << u64::BITS.wrapping_sub(shift)) | (low >> shift);
+    joined.saturating_add(half)
+}
+
+/// `value * share`, rounded to nearest with ties away from zero.
+pub(crate) fn portion(value: i64, share: Fraction) -> i64 {
+    // 2^-31 steps, moved up to a fraction; the whole itself does not fit one.
+    if share == Fraction::ONE {
+        return value;
+    }
+    scale(value, u64::from(share.to_bits()) << 33)
+}
+
+/// `value / share` for a `value` that is not negative, rounded down and
+/// saturating.
+pub(crate) fn divide_by_share(value: i64, share: Fraction) -> i64 {
+    let value = value.max(0).unsigned_abs();
+    let quotient = divide_wide(value >> 33, value << 31, share.to_bits());
+    i64::try_from(quotient).unwrap_or(i64::MAX)
+}
+
+/// A fraction rounded to a [`Fraction`].
+pub(crate) fn to_share(fraction: u64) -> Fraction {
+    let steps = (fraction >> 32).wrapping_add(1) >> 1;
+    Fraction::from_bits(u32::try_from(steps).unwrap_or(u32::MAX))
 }
 
 /// `log2(value / 2^32)`. `None` for zero.
@@ -336,5 +404,26 @@ mod tests {
         assert_eq!(exp2(32 << LOG_BITS), u64::MAX);
         assert_eq!(exp2(i64::MAX), u64::MAX);
         assert_eq!(exp2(i64::MIN), 0);
+    }
+
+    #[test]
+    fn division_helpers_saturate_and_round() {
+        assert_eq!(divide_wide(1, 0, 2), 1 << 63);
+        assert_eq!(divide_wide(2, 0, 2), u64::MAX);
+        assert_eq!(divide_wide(0, 1, 0), u64::MAX);
+        assert_eq!(share(1, 2), 1 << 63);
+        assert_eq!(share(2, 2), u64::MAX);
+        assert_eq!(quotient(5, 2), 5 << 39);
+        assert_eq!(quotient(5, 0), i64::MAX);
+        assert_eq!(quotient(u64::MAX, 1), i64::MAX);
+        assert_eq!(mul_shift(3, 1, 1), 2);
+        assert_eq!(mul_shift(u64::MAX, 4, 1), u64::MAX);
+        assert_eq!(portion(-7, Fraction::ONE), -7);
+        assert_eq!(portion(8, Fraction::from_percent(25)), 2);
+        assert_eq!(divide_by_share(8, Fraction::from_percent(25)), 32);
+        assert_eq!(divide_by_share(-8, Fraction::ONE), 0);
+        assert_eq!(divide_by_share(8, Fraction::ZERO), i64::MAX);
+        assert_eq!(to_share(u64::MAX), Fraction::ONE);
+        assert_eq!(to_share(1 << 63), Fraction::from_percent(50));
     }
 }

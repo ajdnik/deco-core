@@ -20,7 +20,7 @@ use deco_core::prelude::*;
 struct Display {
     ceiling: Meters,
     no_stop: Option<Minutes>,
-    cns_percent: f64,
+    cns_percent: Scalar,
 }
 
 fn on_sample(
@@ -51,15 +51,15 @@ fn main() -> Result<(), Error> {
     );
 
     // Ten minutes at 30 m, sampled every two seconds.
-    let tick = Minutes::from_secs(2.0);
-    let mut display = on_sample(&mut model, Meters::new(30.0), tick, Gas::AIR)?;
+    let tick = Minutes::from_secs(2);
+    let mut display = on_sample(&mut model, Meters::new(30), tick, Gas::AIR)?;
     for _ in 1..300 {
-        display = on_sample(&mut model, Meters::new(30.0), tick, Gas::AIR)?;
+        display = on_sample(&mut model, Meters::new(30), tick, Gas::AIR)?;
     }
 
     assert_eq!(display.ceiling, Meters::ZERO);
     assert!(display.no_stop.is_some());
-    assert!(display.cns_percent >= 0.0);
+    assert!(display.cns_percent >= Scalar::ZERO);
     Ok(())
 }
 ```
@@ -100,11 +100,11 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    let tick = Minutes::from_secs(2.0);
+    let tick = Minutes::from_secs(2);
     let mut last_good = Meters::ZERO;
 
-    for reading in [10.0, 10.2, f64::NAN, 10.5] {
-        let depth = Meters::new(reading);
+    for centimetres in [1000, 1020, 999_999, 1050] {
+        let depth = Meters::from_cm(centimetres);
         match model.record(depth, tick, Gas::AIR) {
             Ok(()) => last_good = depth,
             // Sensor glitch: charge the interval at the last good depth instead.
@@ -113,7 +113,7 @@ fn main() -> Result<(), Error> {
         }
     }
 
-    assert_eq!(last_good, Meters::new(10.5));
+    assert_eq!(last_good, Meters::from_cm(1050));
     Ok(())
 }
 ```
@@ -145,8 +145,8 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    let depth = on_pressure_sample(&mut model, Bar::new(4.01325), Minutes::from_secs(2.0), Gas::AIR)?;
-    assert!((depth.get() - 30.0).abs() < 1e-9);
+    let depth = on_pressure_sample(&mut model, Bar::from_microbar(4_013_250), Minutes::from_secs(2), Gas::AIR)?;
+    assert_eq!(depth, Meters::new(30));
     Ok(())
 }
 ```
@@ -196,8 +196,8 @@ fn main() -> Result<(), PlanError> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    let depth = Meters::new(40.0);
-    model.record(depth, Minutes::new(25.0), Gas::AIR)?;
+    let depth = Meters::new(40);
+    model.record(depth, Minutes::new(25), Gas::AIR)?;
     let before = model;
 
     let mut stops = [Stop::default(); 16];
@@ -248,8 +248,8 @@ fn main() -> Result<(), PlanError> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    let depth = Meters::new(40.0);
-    model.record(depth, Minutes::new(25.0), Gas::AIR)?;
+    let depth = Meters::new(40);
+    model.record(depth, Minutes::new(25), Gas::AIR)?;
 
     let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
     let mut planner = model.ascent_planner(depth, &gases, &AscentConfig::default())?;
@@ -259,12 +259,12 @@ fn main() -> Result<(), PlanError> {
     let time_to_surface = loop {
         ticks += 1;
         assert!(ticks < 100);
-        model.record(depth, Minutes::from_secs(2.0), Gas::AIR)?;
+        model.record(depth, Minutes::from_secs(2), Gas::AIR)?;
         if let Some(done) = advance(&mut planner, &gases, 4)? {
             break done;
         }
     };
-    assert!(time_to_surface > Minutes::new(10.0));
+    assert!(time_to_surface > Minutes::new(10));
     Ok(())
 }
 ```

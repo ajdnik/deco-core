@@ -12,12 +12,15 @@ categories = ["science", "no-std::no-alloc", "embedded"]
 include = ["/src/*.rs", "/docs/*.md", "/examples", "/benches", "/Cargo.toml", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
-# Always used: the crate is no_std, and f64 transcendentals live in std.
-# The numerical certificates target this implementation and its exact tables.
-libm = "=0.2.16"
 serde = { version = "1", optional = true, default-features = false, features = ["derive"] }
 
 [dev-dependencies]
+# The last floating-point release, as the reference the fixed-point model is
+# held to.
+deco-core-f64 = { package = "deco-core", version = "=0.3.1" }
+# What the Lean model of `exp2` is checked against in tests/exp2_model, until the
+# fixed-point proofs replace it.
+libm = "=0.2.16"
 # Benchmarks only. Default features off: no plotting, no rayon.
 criterion = { version = "0.7", default-features = false }
 # Round-trips the serde impls in the integration tests.
@@ -25,6 +28,10 @@ serde_json = { version = "1", features = ["float_roundtrip"] }
 # tests/power_of_ten.rs reads the library source to check rules no lint covers.
 proc-macro2 = { version = "1", features = ["span-locations"] }
 syn = { version = "3", default-features = false, features = ["full", "parsing", "visit", "printing"] }
+
+[[test]]
+name = "it"
+required-features = ["float"]
 
 [[bench]]
 name = "model"
@@ -35,6 +42,8 @@ harness = false
 default = []
 # Derives Serialize/Deserialize on the persistable state types.
 serde = ["dep:serde"]
+# Conversions to and from f64. Nothing in the crate computes with them.
+float = []
 
 [lints.rust]
 unsafe_code = "forbid"

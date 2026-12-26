@@ -43,7 +43,7 @@ fn main() {
     let before = model;
 
     // A negative depth is rejected, and nothing changes.
-    let result = model.record(Meters::new(-1.0), Minutes::new(1.0), Gas::AIR);
+    let result = model.record(Meters::new(-1), Minutes::new(1), Gas::AIR);
     assert!(result.is_err());
     assert_eq!(model, before);
 }

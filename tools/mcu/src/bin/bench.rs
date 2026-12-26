@@ -53,25 +53,25 @@ fn main() -> ! {
 
     let mut model = surface();
     model
-        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .record(Meters::new(40), Minutes::new(25), Gas::AIR)
         .unwrap();
     let fresh = surface();
-    let tick = Minutes::from_secs(2.0);
+    let tick = Minutes::from_secs(2);
     let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
     let config = AscentConfig::default();
     let mut stops = [Stop::default(); 32];
 
     measure(&mut syst, "record one 2 s sample", 20, || {
         let mut next = *black_box(&model);
-        next.record(black_box(Meters::new(40.0)), tick, Gas::AIR)
+        next.record(black_box(Meters::new(40)), tick, Gas::AIR)
     });
     measure(&mut syst, "ceiling", 20, || black_box(&model).ceiling());
     measure(&mut syst, "no-decompression limit, 30 m", 1, || {
-        black_box(&fresh).no_decompression_limit(Meters::new(30.0), Gas::AIR)
+        black_box(&fresh).no_decompression_limit(Meters::new(30), Gas::AIR)
     });
     measure(&mut syst, "plan ascent from 40 m", 1, || {
         black_box(&model)
-            .plan_ascent(Meters::new(40.0), &gases, &config, &mut stops)
+            .plan_ascent(Meters::new(40), &gases, &config, &mut stops)
             .map(|plan| plan.stops.len())
     });
 

@@ -24,19 +24,19 @@ fn loaded_model() -> DecoModel {
         GradientFactors::MODERATE,
     );
     model
-        .record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
+        .record(Meters::new(40), Minutes::new(25), Gas::AIR)
         .expect("valid exposure");
     model
 }
 
 fn real_time(c: &mut Criterion) {
     let model = loaded_model();
-    let tick = Minutes::from_secs(2.0);
+    let tick = Minutes::from_secs(2);
 
     c.bench_function("record one 2 s sample", |b| {
         b.iter_batched(
             || model,
-            |mut m| m.record(black_box(Meters::new(40.0)), tick, Gas::AIR),
+            |mut m| m.record(black_box(Meters::new(40)), tick, Gas::AIR),
             criterion::BatchSize::SmallInput,
         );
     });
@@ -47,7 +47,7 @@ fn real_time(c: &mut Criterion) {
             Variant::C,
             GradientFactors::MODERATE,
         );
-        b.iter(|| black_box(&surface).no_decompression_limit(Meters::new(30.0), Gas::AIR));
+        b.iter(|| black_box(&surface).no_decompression_limit(Meters::new(30), Gas::AIR));
     });
     // The worst case for the search: nothing owes, so every sample is tried.
     c.bench_function("no-decompression limit, unlimited", |b| {
@@ -56,7 +56,7 @@ fn real_time(c: &mut Criterion) {
             Variant::C,
             GradientFactors::MODERATE,
         );
-        b.iter(|| black_box(&surface).no_decompression_limit(Meters::new(5.0), Gas::AIR));
+        b.iter(|| black_box(&surface).no_decompression_limit(Meters::new(5), Gas::AIR));
     });
     c.bench_function("no-decompression limit within 99 min", |b| {
         let surface = DecoModel::new(
@@ -64,9 +64,9 @@ fn real_time(c: &mut Criterion) {
             Variant::C,
             GradientFactors::MODERATE,
         );
-        let horizon = Minutes::new(99.0);
+        let horizon = Minutes::new(99);
         b.iter(|| {
-            black_box(&surface).no_decompression_limit_within(Meters::new(5.0), Gas::AIR, horizon)
+            black_box(&surface).no_decompression_limit_within(Meters::new(5), Gas::AIR, horizon)
         });
     });
 }
@@ -79,7 +79,7 @@ fn planning(c: &mut Criterion) {
         let mut stops = [Stop::default(); 32];
         b.iter(|| {
             black_box(&model)
-                .plan_ascent(Meters::new(40.0), &gases, &config, &mut stops)
+                .plan_ascent(Meters::new(40), &gases, &config, &mut stops)
                 .map(|plan| plan.stops.len())
         });
     });
@@ -91,13 +91,13 @@ fn planning(c: &mut Criterion) {
             GradientFactors::MODERATE,
         );
         saturated
-            .record(Meters::new(30.0), Minutes::new(72.0 * 60.0), Gas::AIR)
+            .record(Meters::new(30), Minutes::new(72 * 60), Gas::AIR)
             .expect("valid exposure");
         let long = AscentConfig::default().with_max_stop_minutes(deco_core::MAX_STOP_MINUTES);
         let mut stops = [Stop::default(); 32];
         b.iter(|| {
             black_box(&saturated)
-                .plan_ascent(Meters::new(30.0), &[Gas::AIR], &long, &mut stops)
+                .plan_ascent(Meters::new(30), &[Gas::AIR], &long, &mut stops)
                 .map(|plan| plan.stops.len())
         });
     });

@@ -11,50 +11,55 @@
 //!   whole day or trip.
 
 use crate::error::Field;
-use crate::math::powf;
-use crate::units::{Bar, Minutes};
+use crate::fixed::{self, HalfTime, exp2, log2, mul_shift, mul_wide, quotient, scale, share};
+use crate::fixed_tables::{CNS_FALL_FRACTION, OTU_EXPONENT};
+use crate::units::{Bar, Minutes, Scalar};
 
 /// The conventional working limit for oxygen partial pressure, 1.4 bar.
 ///
 /// Used for the active part of a dive, where the diver is swimming.
-pub const MAX_PPO2_WORKING: Bar = Bar::new(1.4);
+pub const MAX_PPO2_WORKING: Bar = Bar::from_millibar(1400);
 
 /// The conventional limit at a decompression stop, 1.6 bar.
 ///
 /// Higher than the working limit because a diver at a stop is stationary and
 /// resting. This is the limit gas switch depths are computed against, and it is
 /// what puts pure oxygen at exactly 6 m.
-pub const MAX_PPO2_DECO: Bar = Bar::new(1.6);
+pub const MAX_PPO2_DECO: Bar = Bar::from_millibar(1600);
 
 /// The lowest oxygen partial pressure the planner will breathe by default,
 /// 0.16 bar.
 ///
 /// Below this a diver risks losing consciousness without warning. It is what
 /// keeps a hypoxic bottom mix from being planned to the surface.
-pub const MIN_PPO2: Bar = Bar::new(0.16);
+pub const MIN_PPO2: Bar = Bar::from_millibar(160);
+
+const _: () = assert!(!CNS_LIMITS.is_empty(), "the CNS table needs entries");
+
+/// A table entry, from millibar and minutes.
+const fn node(millibar: i64, minutes: i64) -> (Bar, Minutes) {
+    (Bar::from_millibar(millibar), Minutes::new(minutes))
+}
 
 /// NOAA single-exposure CNS limits: `(ppO2 in bar, minutes)`.
 ///
 /// Below 0.5 bar no CNS exposure accumulates.
-// The interpolation below needs the table to exist.
-const _: () = assert!(!CNS_LIMITS.is_empty(), "the CNS table needs entries");
-
-pub(crate) const CNS_LIMITS: [(f64, f64); 11] = [
-    (0.6, 720.0),
-    (0.7, 570.0),
-    (0.8, 450.0),
-    (0.9, 360.0),
-    (1.0, 300.0),
-    (1.1, 240.0),
-    (1.2, 210.0),
-    (1.3, 180.0),
-    (1.4, 150.0),
-    (1.5, 120.0),
-    (1.6, 45.0),
+pub(crate) const CNS_LIMITS: [(Bar, Minutes); 11] = [
+    node(600, 720),
+    node(700, 570),
+    node(800, 450),
+    node(900, 360),
+    node(1000, 300),
+    node(1100, 240),
+    node(1200, 210),
+    node(1300, 180),
+    node(1400, 150),
+    node(1500, 120),
+    node(1600, 45),
 ];
 
 /// Threshold below which neither clock accumulates.
-pub(crate) const CNS_FLOOR: f64 = 0.5;
+pub(crate) const CNS_FLOOR: Bar = Bar::from_millibar(500);
 
 /// Maximum single exposure time at a given ppO2, interpolated between the NOAA
 /// table entries.
@@ -72,61 +77,58 @@ pub(crate) const CNS_FLOOR: f64 = 0.5;
 /// ```
 /// use deco_core::{Bar, Minutes, cns_limit_minutes};
 ///
-/// assert_eq!(cns_limit_minutes(Bar::new(0.4)), None);
-/// assert_eq!(cns_limit_minutes(Bar::new(1.4)), Some(Minutes::new(150.0)));
-/// assert_eq!(cns_limit_minutes(Bar::new(2.0)), Some(Minutes::new(45.0)));
+/// assert_eq!(cns_limit_minutes(Bar::from_millibar(0400)), None);
+/// assert_eq!(cns_limit_minutes(Bar::from_millibar(1400)), Some(Minutes::new(150)));
+/// assert_eq!(cns_limit_minutes(Bar::from_millibar(2000)), Some(Minutes::new(45)));
 /// ```
 #[must_use]
 pub fn cns_limit_minutes(ppo2: Bar) -> Option<Minutes> {
-    let p = ppo2.get();
-    if !p.is_finite() || p < CNS_FLOOR {
+    interpolate(&CNS_LIMITS, ppo2)
+}
+
+/// Look `ppo2` up in a limit table, in a straight line between entries.
+/// `None` below the floor; the first and last entries hold past the ends.
+fn interpolate(table: &[(Bar, Minutes)], ppo2: Bar) -> Option<Minutes> {
+    if ppo2 < CNS_FLOOR {
         return None;
     }
-
-    let &first = CNS_LIMITS.first()?;
-    if p <= first.0 {
-        return Some(Minutes::new(first.1));
+    let mut previous = *table.first()?;
+    if ppo2 <= previous.0 {
+        return Some(previous.1);
     }
-
-    let mut previous = first;
-    for &(limit_p, limit_min) in CNS_LIMITS.iter().skip(1) {
-        if p <= limit_p {
-            let span = limit_p - previous.0;
-            let t = if span > 0.0 {
-                (p - previous.0) / span
-            } else {
-                0.0
-            };
-            // The loop only reaches here with previous.0 < p <= limit_p.
+    for &(pressure, limit) in table.iter().skip(1) {
+        if ppo2 <= pressure {
+            let into = (ppo2 - previous.0).0.unsigned_abs();
+            let along = share(into, (pressure - previous.0).0.unsigned_abs());
+            let between = previous.1 + Minutes(scale((limit - previous.1).0, along));
             debug_assert!(
-                (0.0..=1.0).contains(&t),
-                "interpolation stays in the bracket"
+                between <= previous.1 && between >= limit,
+                "limits fall as the pressure rises"
             );
-            return Some(Minutes::new(previous.1 + (limit_min - previous.1) * t));
+            return Some(between);
         }
-        previous = (limit_p, limit_min);
+        previous = (pressure, limit);
     }
-
     // Beyond the end of the table.
-    Some(Minutes::new(previous.1))
+    Some(previous.1)
 }
 
 /// NOAA limits on total exposure in any 24 hours: `(ppO2 in bar, minutes)`.
 ///
 /// The second column of the same NOAA table as [`CNS_LIMITS`]. From 1.0 bar
 /// down the two columns are the same.
-const DAILY_LIMITS: [(f64, f64); 11] = [
-    (0.6, 720.0),
-    (0.7, 570.0),
-    (0.8, 450.0),
-    (0.9, 360.0),
-    (1.0, 300.0),
-    (1.1, 270.0),
-    (1.2, 240.0),
-    (1.3, 210.0),
-    (1.4, 180.0),
-    (1.5, 180.0),
-    (1.6, 150.0),
+const DAILY_LIMITS: [(Bar, Minutes); 11] = [
+    node(600, 720),
+    node(700, 570),
+    node(800, 450),
+    node(900, 360),
+    node(1000, 300),
+    node(1100, 270),
+    node(1200, 240),
+    node(1300, 210),
+    node(1400, 180),
+    node(1500, 180),
+    node(1600, 150),
 ];
 
 /// Maximum total exposure in any 24 hours at a given ppO2, interpolated
@@ -155,56 +157,24 @@ const DAILY_LIMITS: [(f64, f64); 11] = [
 /// ```
 /// use deco_core::{Bar, Minutes, cns_daily_limit_minutes, cns_limit_minutes};
 ///
-/// let oxygen_at_six_metres = Bar::new(1.6);
-/// assert_eq!(cns_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(45.0)));
-/// assert_eq!(cns_daily_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(150.0)));
-/// assert_eq!(cns_daily_limit_minutes(Bar::new(0.4)), None);
+/// let oxygen_at_six_metres = Bar::from_millibar(1600);
+/// assert_eq!(cns_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(45)));
+/// assert_eq!(cns_daily_limit_minutes(oxygen_at_six_metres), Some(Minutes::new(150)));
+/// assert_eq!(cns_daily_limit_minutes(Bar::from_millibar(0400)), None);
 /// ```
 #[must_use]
 pub fn cns_daily_limit_minutes(ppo2: Bar) -> Option<Minutes> {
-    // The same lookup as `cns_limit_minutes`, on the other column. The two are
-    // written out separately on purpose. `cns_limit_minutes` is what the Kani
-    // harnesses prove, and its slowest one has been close to its time limit;
-    // routing both through a shared function over a table reference left that
-    // code no longer the code proved, and measured about a third slower.
-    let p = ppo2.get();
-    if !p.is_finite() || p < CNS_FLOOR {
-        return None;
-    }
-
-    let &first = DAILY_LIMITS.first()?;
-    if p <= first.0 {
-        return Some(Minutes::new(first.1));
-    }
-
-    let mut previous = first;
-    for &(limit_p, limit_min) in DAILY_LIMITS.iter().skip(1) {
-        if p <= limit_p {
-            // Entries are a tenth of a bar apart, so the span is never zero,
-            // and the loop only reaches here with previous.0 < p <= limit_p.
-            let t = (p - previous.0) / (limit_p - previous.0);
-            debug_assert!(
-                (0.0..=1.0).contains(&t),
-                "interpolation stays in the bracket"
-            );
-            return Some(Minutes::new(previous.1 + (limit_min - previous.1) * t));
-        }
-        previous = (limit_p, limit_min);
-    }
-
-    // Beyond the end of the table.
-    Some(Minutes::new(previous.1))
+    interpolate(&DAILY_LIMITS, ppo2)
 }
 
 /// REPEX limits on whole-body oxygen exposure: the most oxygen tolerance
 /// units a mission of one to fifteen days should total.
-const REPEX_TOTAL_OTU: [f64; 15] = [
-    850.0, 1400.0, 1860.0, 2100.0, 2300.0, 2520.0, 2660.0, 2800.0, 2970.0, 3100.0, 3300.0, 3600.0,
-    3900.0, 4200.0, 4500.0,
+const REPEX_TOTAL_OTU: [u32; 15] = [
+    850, 1400, 1860, 2100, 2300, 2520, 2660, 2800, 2970, 3100, 3300, 3600, 3900, 4200, 4500,
 ];
 
 /// What each day past the fifteenth adds to the REPEX limit.
-const REPEX_DAILY_OTU: f64 = 300.0;
+const REPEX_DAILY_OTU: u32 = 300;
 
 /// The REPEX limit on total oxygen tolerance units for an exposure lasting
 /// `days` days.
@@ -230,30 +200,28 @@ const REPEX_DAILY_OTU: f64 = 300.0;
 /// ```
 /// use deco_core::repex_otu_limit;
 ///
-/// assert_eq!(repex_otu_limit(1), Some(850.0));
-/// assert_eq!(repex_otu_limit(10), Some(3100.0));
-/// assert_eq!(repex_otu_limit(20), Some(4500.0 + 5.0 * 300.0));
+/// assert_eq!(repex_otu_limit(1), Some(850));
+/// assert_eq!(repex_otu_limit(10), Some(3100));
+/// assert_eq!(repex_otu_limit(20), Some(4500 + 5 * 300));
 /// assert_eq!(repex_otu_limit(0), None);
 /// ```
 #[must_use]
-pub fn repex_otu_limit(days: u32) -> Option<f64> {
-    let index = usize::try_from(days.checked_sub(1)?).ok()?;
-    if let Some(&total) = REPEX_TOTAL_OTU.get(index) {
+pub fn repex_otu_limit(days: u32) -> Option<u32> {
+    let index = days.checked_sub(1)?;
+    if let Some(&total) = REPEX_TOTAL_OTU.get(usize::try_from(index).ok()?) {
         return Some(total);
     }
     let last = REPEX_TOTAL_OTU.last().copied()?;
-    let beyond = index.saturating_sub(REPEX_TOTAL_OTU.len().saturating_sub(1));
+    let beyond = days.saturating_sub(15);
     debug_assert!(beyond > 0, "days inside the table returned above");
-    // Exact: day counts are far below the range where f64 loses integers.
-    Some(last + REPEX_DAILY_OTU * f64::from(u32::try_from(beyond).ok()?))
+    Some(last.saturating_add(REPEX_DAILY_OTU.saturating_mul(beyond)))
 }
 
 /// Shortest limit the CNS clock is run against, one second.
 ///
 /// The extrapolation past the table reaches it at about 2.4 bar. Beyond that
-/// the clock fills in a second, which is as much as the number can say, and
-/// stays finite however absurd the pressure.
-const CNS_SHORTEST_LIMIT_MINUTES: f64 = 1.0 / 60.0;
+/// the clock fills in a second, which is as much as the number can say.
+const CNS_SHORTEST_LIMIT: Minutes = Minutes::from_secs(1);
 
 /// The single-exposure limit the CNS clock is run against at a given ppO2.
 ///
@@ -277,37 +245,34 @@ const CNS_SHORTEST_LIMIT_MINUTES: f64 = 1.0 / 60.0;
 /// use deco_core::{Bar, Minutes, cns_clock_limit_minutes, cns_limit_minutes};
 ///
 /// // Inside the table the two agree.
-/// assert_eq!(cns_clock_limit_minutes(Bar::new(1.4)), cns_limit_minutes(Bar::new(1.4)));
-/// assert_eq!(cns_clock_limit_minutes(Bar::new(1.6)), Some(Minutes::new(45.0)));
-/// assert_eq!(cns_clock_limit_minutes(Bar::new(0.4)), None);
+/// assert_eq!(cns_clock_limit_minutes(Bar::from_millibar(1400)), cns_limit_minutes(Bar::from_millibar(1400)));
+/// assert_eq!(cns_clock_limit_minutes(Bar::from_millibar(1600)), Some(Minutes::new(45)));
+/// assert_eq!(cns_clock_limit_minutes(Bar::from_millibar(0400)), None);
 ///
 /// // Past it the clock's limit keeps falling; the table's does not.
-/// let at_1_7 = cns_clock_limit_minutes(Bar::new(1.7)).unwrap();
-/// assert!((at_1_7.get() - 45.0 * 45.0 / 120.0).abs() < 1e-9);
-/// assert_eq!(cns_limit_minutes(Bar::new(1.7)), Some(Minutes::new(45.0)));
+/// let at_1_7 = cns_clock_limit_minutes(Bar::from_millibar(1700)).unwrap();
+/// assert_eq!(at_1_7.as_millis(), 45 * 60_000 * 45 / 120);
+/// assert_eq!(cns_limit_minutes(Bar::from_millibar(1700)), Some(Minutes::new(45)));
 /// ```
 #[must_use]
 pub fn cns_clock_limit_minutes(ppo2: Bar) -> Option<Minutes> {
     let table = cns_limit_minutes(ppo2)?;
-    let mut nodes = CNS_LIMITS.iter().rev();
-    let (&(last_p, last_limit), &(previous_p, previous_limit)) = (nodes.next()?, nodes.next()?);
-    let beyond = ppo2.get() - last_p;
-    if !crate::math::is_positive(beyond) {
+    let &(last_pressure, last_limit) = CNS_LIMITS.last()?;
+    if ppo2 <= last_pressure {
         return Some(table);
     }
-    let steps = beyond / (last_p - previous_p);
-    let limit = last_limit * powf(last_limit / previous_limit, steps);
-    debug_assert!(
-        crate::math::not_above(limit, last_limit) && crate::math::not_below(limit, 0.0),
-        "past the table the limit only falls"
-    );
-    // NaN cannot arise from a finite pressure; if it did, take the shortest.
-    let floored = if limit > CNS_SHORTEST_LIMIT_MINUTES {
-        limit
-    } else {
-        CNS_SHORTEST_LIMIT_MINUTES
-    };
-    Some(Minutes::new(floored))
+    // The shortest limit is reached within a bar; past two, stop counting.
+    let beyond = (ppo2 - last_pressure).min(Bar::from_millibar(2000));
+    // 45 * (45 / 120)^(beyond / 0.1 bar), as a power of two.
+    let steps = beyond.0.saturating_mul(1 << 16);
+    let halvings = steps
+        .saturating_mul(14)
+        .saturating_add(scale(steps, CNS_FALL_FRACTION));
+    let left = exp2(halvings.saturating_neg());
+    let millis = mul_shift(last_limit.elapsed(), left, 32);
+    let limit = Minutes(i64::try_from(millis).unwrap_or(0));
+    debug_assert!(limit <= last_limit, "past the table the limit only falls");
+    Some(limit.max(CNS_SHORTEST_LIMIT))
 }
 
 /// Running oxygen exposure, both clocks.
@@ -323,31 +288,33 @@ pub fn cns_clock_limit_minutes(ppo2: Bar) -> Option<Minutes> {
 /// let mut exposure = OxygenExposure::new();
 ///
 /// // 30 minutes at 1.4 bar: 30 of the 150 minutes NOAA allows.
-/// exposure.accumulate(Bar::new(1.4), Minutes::new(30.0))?;
-/// assert!((exposure.cns_percent() - 20.0).abs() < 1e-9);
+/// exposure.accumulate(Bar::from_millibar(1400), Minutes::new(30))?;
+/// assert_eq!(exposure.cns_percent().round(), 20);
 ///
 /// // One half-time at the surface halves the CNS clock and leaves OTU alone.
 /// let otu = exposure.otu();
-/// exposure.decay_cns(Minutes::new(90.0))?;
-/// assert!((exposure.cns_percent() - 10.0).abs() < 1e-9);
+/// exposure.decay_cns(Minutes::new(90))?;
+/// assert_eq!(exposure.cns_percent().round(), 10);
 /// assert_eq!(exposure.otu(), otu);
 /// # Ok::<(), deco_core::Error>(())
 /// ```
 ///
 /// Like [`crate::Tissues`] this is plain data that survives a power cycle.
-#[derive(Debug, Clone, Copy, PartialEq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawOxygenExposure"))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct OxygenExposure {
-    cns_fraction: f64,
-    otu: f64,
+    cns_fraction: Scalar,
+    otu: Scalar,
 }
 
 impl OxygenExposure {
     pub(crate) fn validate(&self) -> Result<(), crate::Error> {
-        crate::error::nonnegative(self.cns_percent(), Field::CnsExposure)?;
-        crate::error::nonnegative(self.otu, Field::Otu)
+        // A clock at the top of its range, eight million percent, is stopped
+        // rather than wrong: the exposure is that much or more.
+        crate::error::nonnegative(self.cns_fraction.0, Field::CnsExposure)?;
+        crate::error::nonnegative(self.otu.0, Field::Otu)
     }
 
     /// A diver with no accumulated exposure.
@@ -355,16 +322,16 @@ impl OxygenExposure {
     #[must_use]
     pub const fn new() -> Self {
         OxygenExposure {
-            cns_fraction: 0.0,
-            otu: 0.0,
+            cns_fraction: Scalar::ZERO,
+            otu: Scalar::ZERO,
         }
     }
 
     /// CNS clock as a percentage. Computers alarm as this approaches 100.
     #[inline]
     #[must_use]
-    pub fn cns_percent(&self) -> f64 {
-        self.cns_fraction * 100.0
+    pub fn cns_percent(&self) -> Scalar {
+        self.cns_fraction * 100
     }
 
     /// Accumulated oxygen tolerance units.
@@ -373,7 +340,7 @@ impl OxygenExposure {
     /// over ten. See [`repex_otu_limit`].
     #[inline]
     #[must_use]
-    pub const fn otu(&self) -> f64 {
+    pub const fn otu(&self) -> Scalar {
         self.otu
     }
 
@@ -381,12 +348,12 @@ impl OxygenExposure {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite pressure or duration;
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative pressure or duration;
     /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if either clock would become invalid. On error
     /// the exposure is unchanged.
     pub fn accumulate(&mut self, ppo2: Bar, duration: Minutes) -> Result<(), crate::Error> {
-        crate::error::nonnegative(ppo2.get(), Field::Ppo2)?;
-        crate::error::nonnegative(duration.get(), Field::Duration)?;
+        crate::error::nonnegative(ppo2.0, Field::Ppo2)?;
+        crate::error::nonnegative(duration.0, Field::Duration)?;
         let mut next = *self;
         next.accumulate_unchecked(ppo2, duration);
         crate::error::computed(next.validate())?;
@@ -395,28 +362,14 @@ impl OxygenExposure {
     }
 
     pub(crate) fn accumulate_unchecked(&mut self, ppo2: Bar, duration: Minutes) {
-        let t = duration.get();
-        if !crate::math::is_positive(t) {
+        if duration <= Minutes::ZERO || ppo2 <= CNS_FLOOR {
             return;
         }
-        let p = ppo2.get();
-        if !p.is_finite() || p <= CNS_FLOOR {
-            return;
-        }
-
         if let Some(limit) = cns_clock_limit_minutes(ppo2) {
-            let l = limit.get();
-            if l > 0.0 {
-                self.cns_fraction += t / l;
-            }
+            self.cns_fraction += Scalar(quotient(duration.elapsed(), limit.elapsed()));
         }
-
-        // OTU = t * ((ppO2 - 0.5) / 0.5) ^ 0.83
-        let dose = t * powf((p - CNS_FLOOR) / CNS_FLOOR, 0.83);
-        debug_assert!(
-            crate::math::not_below(dose, 0.0),
-            "oxygen exposure never reduces OTU"
-        );
+        let dose = otu_dose(ppo2 - CNS_FLOOR, duration);
+        debug_assert!(dose >= Scalar::ZERO, "oxygen exposure never reduces OTU");
         self.otu += dose;
     }
 
@@ -427,7 +380,7 @@ impl OxygenExposure {
     pub(crate) fn expose_unchecked(&mut self, ppo2: Bar, duration: Minutes) {
         self.accumulate_unchecked(ppo2, duration);
         // The clock recovers only while it is not being charged.
-        if ppo2.get() <= CNS_FLOOR {
+        if ppo2 <= CNS_FLOOR {
             self.decay_cns_unchecked(duration);
         }
     }
@@ -439,7 +392,7 @@ impl OxygenExposure {
     /// multi-day limit is being tracked. The CNS clock is not touched.
     #[inline]
     pub fn reset_otu(&mut self) {
-        self.otu = 0.0;
+        self.otu = Scalar::ZERO;
     }
 
     /// Decay the CNS clock over a surface interval.
@@ -450,11 +403,11 @@ impl OxygenExposure {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative or non-finite duration;
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a negative duration;
     /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the clock would become invalid. On error
     /// the exposure is unchanged.
     pub fn decay_cns(&mut self, elapsed: Minutes) -> Result<(), crate::Error> {
-        crate::error::nonnegative(elapsed.get(), Field::Duration)?;
+        crate::error::nonnegative(elapsed.0, Field::Duration)?;
         let mut next = *self;
         next.decay_cns_unchecked(elapsed);
         crate::error::computed(next.validate())?;
@@ -463,22 +416,36 @@ impl OxygenExposure {
     }
 
     pub(crate) fn decay_cns_unchecked(&mut self, elapsed: Minutes) {
-        let t = elapsed.get();
-        if !crate::math::is_positive(t) {
-            return;
-        }
-        self.cns_fraction *= crate::math::exp2(-t / CNS_HALF_TIME_MINUTES);
+        const CLOCK: HalfTime = HalfTime::from_millis(CNS_HALF_TIME_MINUTES * 60_000);
+        let recovered = CLOCK.uptake(elapsed.elapsed());
+        self.cns_fraction -= Scalar(scale(self.cns_fraction.0, recovered));
     }
 }
 
+/// OTU for `duration` at an oxygen pressure `excess` over the 0.5 bar floor:
+/// `minutes * (excess / 0.5) ^ 0.83`.
+fn otu_dose(excess: Bar, duration: Minutes) -> Scalar {
+    // The kernel reads its argument with 32 fractional bits and this has 40;
+    // dividing by a half bar then doubles it. Together that is 2^-7.
+    let Some(log) = log2(excess.0.max(0).unsigned_abs()) else {
+        return Scalar::ZERO;
+    };
+    let rate = exp2(scale(log.saturating_sub(7 << 56), OTU_EXPONENT));
+    debug_assert!(rate < 1 << 56, "16 bar of oxygen is 18 units a minute");
+    // Milliseconds times 40 fractional bits, over a minute.
+    let (high, low) = mul_wide(duration.elapsed(), rate.saturating_mul(1 << 8));
+    let dose = fixed::divide_wide(high, low, 60_000);
+    Scalar(i64::try_from(dose).unwrap_or(i64::MAX))
+}
+
 /// Surface half-time of the CNS clock, in minutes.
-pub const CNS_HALF_TIME_MINUTES: f64 = 90.0;
+pub const CNS_HALF_TIME_MINUTES: u32 = 90;
 
 #[cfg(feature = "serde")]
 #[derive(serde::Deserialize)]
 struct RawOxygenExposure {
-    cns_fraction: f64,
-    otu: f64,
+    cns_fraction: Scalar,
+    otu: Scalar,
 }
 #[cfg(feature = "serde")]
 impl TryFrom<RawOxygenExposure> for OxygenExposure {
@@ -498,7 +465,18 @@ impl TryFrom<RawOxygenExposure> for OxygenExposure {
 #[cfg(kani)]
 impl OxygenExposure {
     pub(crate) fn same_bits(&self, other: &Self) -> bool {
-        self.cns_fraction.to_bits() == other.cns_fraction.to_bits()
-            && self.otu.to_bits() == other.otu.to_bits()
+        self == other
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_table_entry_is_a_pressure_and_a_time() {
+        let entry = node(1600, 45);
+        assert_eq!(entry, (MAX_PPO2_DECO, Minutes::new(45)));
+        assert_eq!(CNS_LIMITS.last(), Some(&entry));
     }
 }

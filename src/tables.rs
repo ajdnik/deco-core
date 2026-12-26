@@ -17,15 +17,15 @@
 //! the A set, and 1.88 beside 5.0 in the C set.
 //!
 //! ```
-//! use deco_core::Variant;
+//! use deco_core::{Fraction, Minutes, Variant};
 //! use deco_core::tables::COMPARTMENTS;
 //!
 //! let n2 = Variant::C.nitrogen();
 //! assert_eq!(COMPARTMENTS, 16);
-//! assert_eq!(n2.half_times[0], 5.0);
-//! assert_eq!(n2.b[3], 0.7825); // compartment 4, as published
-//! assert_eq!(Variant::C.helium().half_times[0], 1.88);
-//! assert_eq!(Variant::A.helium().half_times[0], 1.51);
+//! assert_eq!(n2.half_times[0], Minutes::new(5));
+//! assert_eq!(n2.b[3], Fraction::from_ppm(782_500)); // compartment 4, as published
+//! assert_eq!(Variant::C.helium().half_times[0], Minutes::from_millis(112_800));
+//! assert_eq!(Variant::A.helium().half_times[0], Minutes::from_millis(90_600));
 //! assert_eq!(Variant::A.helium().a[1..], Variant::C.helium().a[1..]);
 //! ```
 //!
@@ -50,18 +50,57 @@
 //! with the schedules real dive computers produce matters more here than
 //! agreeing with the regression.
 
+use crate::fixed::HalfTime;
+use crate::units::{Bar, Fraction, Minutes};
+
 /// Number of tissue compartments in ZH-L16. The 16 in the name.
 pub const COMPARTMENTS: usize = 16;
 
 /// Coefficients for one inert gas across all 16 compartments.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct GasTable {
     /// Half-times in minutes, fastest first.
-    pub half_times: [f64; COMPARTMENTS],
+    pub half_times: [Minutes; COMPARTMENTS],
     /// The `a` intercept of each compartment's M-value line, in bar.
-    pub a: [f64; COMPARTMENTS],
+    pub a: [Bar; COMPARTMENTS],
     /// The `b` reciprocal-slope of each compartment's M-value line.
-    pub b: [f64; COMPARTMENTS],
+    pub b: [Fraction; COMPARTMENTS],
+    /// The half-times as the kernels want them.
+    pub(crate) kinetics: [HalfTime; COMPARTMENTS],
+}
+
+impl GasTable {
+    /// A table from the figures as published: half-times in hundredths of a
+    /// minute, `a` and `b` in ten-thousandths.
+    #[expect(
+        clippy::indexing_slicing,
+        reason = "evaluated at compile time, where checked access is not available"
+    )]
+    const fn published(
+        half_times: [u32; COMPARTMENTS],
+        a: [i64; COMPARTMENTS],
+        b: [u32; COMPARTMENTS],
+    ) -> Self {
+        let mut table = GasTable {
+            half_times: [Minutes::ZERO; COMPARTMENTS],
+            a: [Bar::ZERO; COMPARTMENTS],
+            b: [Fraction::ZERO; COMPARTMENTS],
+            kinetics: [HalfTime::from_millis(0); COMPARTMENTS],
+        };
+        let mut i = 0;
+        // bound: one pass per compartment.
+        while i < COMPARTMENTS {
+            // A hundredth of a minute is 600 ms.
+            let millis = half_times[i].wrapping_mul(600);
+            table.half_times[i] = Minutes::from_millis(millis as i64);
+            table.a[i] = Bar::from_microbar(a[i].wrapping_mul(100));
+            table.b[i] = Fraction::from_ppm(b[i].wrapping_mul(100));
+            table.kinetics[i] = HalfTime::from_millis(millis);
+            i = i.wrapping_add(1);
+        }
+        assert!(table.half_times[0].0 > 0, "a half-time is positive");
+        table
+    }
 }
 
 /// Which published set of nitrogen coefficients to use.
@@ -103,39 +142,39 @@ impl Variant {
 ///
 /// Reproducible in full from the half-times:
 /// `a = 2 * h^(-1/3)`, `b = 1.005 - h^(-1/2)`.
-pub static ZH_L16A_N2: GasTable = GasTable {
-    half_times: [
-        4.0, 8.0, 12.5, 18.5, 27.0, 38.3, 54.3, 77.0, 109.0, 146.0, 187.0, 239.0, 305.0, 390.0,
-        498.0, 635.0,
+pub static ZH_L16A_N2: GasTable = GasTable::published(
+    [
+        400, 800, 1_250, 1_850, 2_700, 3_830, 5_430, 7_700, 10_900, 14_600, 18_700, 23_900, 30_500,
+        39_000, 49_800, 63_500,
     ],
-    a: [
-        1.2599, 1.0000, 0.8618, 0.7562, 0.6667, 0.5933, 0.5282, 0.4701, 0.4187, 0.3798, 0.3497,
-        0.3223, 0.2971, 0.2737, 0.2523, 0.2327,
+    [
+        12_599, 10_000, 8_618, 7_562, 6_667, 5_933, 5_282, 4_701, 4_187, 3_798, 3_497, 3_223,
+        2_971, 2_737, 2_523, 2_327,
     ],
-    b: [
-        0.5050, 0.6514, 0.7222, 0.7725, 0.8125, 0.8434, 0.8693, 0.8910, 0.9092, 0.9222, 0.9319,
-        0.9403, 0.9477, 0.9544, 0.9602, 0.9653,
+    [
+        5_050, 6_514, 7_222, 7_725, 8_125, 8_434, 8_693, 8_910, 9_092, 9_222, 9_319, 9_403, 9_477,
+        9_544, 9_602, 9_653,
     ],
-};
+);
 
 /// ZH-L16C nitrogen coefficients, the dive computer set.
 ///
 /// Differs from [`ZH_L16A_N2`] in the fastest half-time (5.0 rather than 4.0)
 /// and in `a` across compartments 5 through 15.
-pub static ZH_L16C_N2: GasTable = GasTable {
-    half_times: [
-        5.0, 8.0, 12.5, 18.5, 27.0, 38.3, 54.3, 77.0, 109.0, 146.0, 187.0, 239.0, 305.0, 390.0,
-        498.0, 635.0,
+pub static ZH_L16C_N2: GasTable = GasTable::published(
+    [
+        500, 800, 1_250, 1_850, 2_700, 3_830, 5_430, 7_700, 10_900, 14_600, 18_700, 23_900, 30_500,
+        39_000, 49_800, 63_500,
     ],
-    a: [
-        1.1696, 1.0000, 0.8618, 0.7562, 0.6200, 0.5043, 0.4410, 0.4000, 0.3750, 0.3500, 0.3295,
-        0.3065, 0.2835, 0.2610, 0.2480, 0.2327,
+    [
+        11_696, 10_000, 8_618, 7_562, 6_200, 5_043, 4_410, 4_000, 3_750, 3_500, 3_295, 3_065,
+        2_835, 2_610, 2_480, 2_327,
     ],
-    b: [
-        0.5578, 0.6514, 0.7222, 0.7825, 0.8126, 0.8434, 0.8693, 0.8910, 0.9092, 0.9222, 0.9319,
-        0.9403, 0.9477, 0.9544, 0.9602, 0.9653,
+    [
+        5_578, 6_514, 7_222, 7_825, 8_126, 8_434, 8_693, 8_910, 9_092, 9_222, 9_319, 9_403, 9_477,
+        9_544, 9_602, 9_653,
     ],
-};
+);
 
 /// Helium coefficients for ZH-L16A.
 ///
@@ -147,20 +186,20 @@ pub static ZH_L16C_N2: GasTable = GasTable {
 /// The row is as Erik Baker tabulates it in "Understanding M-values" (1998):
 /// 1.51 minutes, a surfacing M-value of 41.0 msw (134.5 fsw) and a slope of
 /// 2.3557, which are `a = 1.7424` and `b = 0.4245`.
-pub static ZH_L16A_HE: GasTable = GasTable {
-    half_times: [
-        1.51, 3.02, 4.72, 6.99, 10.21, 14.48, 20.53, 29.11, 41.20, 55.19, 70.69, 90.34, 115.29,
-        147.42, 188.24, 240.03,
+pub static ZH_L16A_HE: GasTable = GasTable::published(
+    [
+        151, 302, 472, 699, 1_021, 1_448, 2_053, 2_911, 4_120, 5_519, 7_069, 9_034, 11_529, 14_742,
+        18_824, 24_003,
     ],
-    a: [
-        1.7424, 1.3830, 1.1919, 1.0458, 0.9220, 0.8205, 0.7305, 0.6502, 0.5950, 0.5545, 0.5333,
-        0.5189, 0.5181, 0.5176, 0.5172, 0.5119,
+    [
+        17_424, 13_830, 11_919, 10_458, 9_220, 8_205, 7_305, 6_502, 5_950, 5_545, 5_333, 5_189,
+        5_181, 5_176, 5_172, 5_119,
     ],
-    b: [
-        0.4245, 0.5747, 0.6527, 0.7223, 0.7582, 0.7957, 0.8279, 0.8553, 0.8757, 0.8903, 0.8997,
-        0.9073, 0.9122, 0.9171, 0.9217, 0.9267,
+    [
+        4_245, 5_747, 6_527, 7_223, 7_582, 7_957, 8_279, 8_553, 8_757, 8_903, 8_997, 9_073, 9_122,
+        9_171, 9_217, 9_267,
     ],
-};
+);
 
 /// Helium coefficients for ZH-L16C: compartment 1b and compartments 2 to 16.
 ///
@@ -170,17 +209,40 @@ pub static ZH_L16A_HE: GasTable = GasTable {
 /// compartment. Bühlmann never validated the helium table against real dive
 /// data the way he did nitrogen's, so trimix schedules out of this model are on
 /// noticeably thinner evidence than air ones.
-pub static ZH_L16_HE: GasTable = GasTable {
-    half_times: [
-        1.88, 3.02, 4.72, 6.99, 10.21, 14.48, 20.53, 29.11, 41.20, 55.19, 70.69, 90.34, 115.29,
-        147.42, 188.24, 240.03,
+pub static ZH_L16_HE: GasTable = GasTable::published(
+    [
+        188, 302, 472, 699, 1_021, 1_448, 2_053, 2_911, 4_120, 5_519, 7_069, 9_034, 11_529, 14_742,
+        18_824, 24_003,
     ],
-    a: [
-        1.6189, 1.3830, 1.1919, 1.0458, 0.9220, 0.8205, 0.7305, 0.6502, 0.5950, 0.5545, 0.5333,
-        0.5189, 0.5181, 0.5176, 0.5172, 0.5119,
+    [
+        16_189, 13_830, 11_919, 10_458, 9_220, 8_205, 7_305, 6_502, 5_950, 5_545, 5_333, 5_189,
+        5_181, 5_176, 5_172, 5_119,
     ],
-    b: [
-        0.4770, 0.5747, 0.6527, 0.7223, 0.7582, 0.7957, 0.8279, 0.8553, 0.8757, 0.8903, 0.8997,
-        0.9073, 0.9122, 0.9171, 0.9217, 0.9267,
+    [
+        4_770, 5_747, 6_527, 7_223, 7_582, 7_957, 8_279, 8_553, 8_757, 8_903, 8_997, 9_073, 9_122,
+        9_171, 9_217, 9_267,
     ],
-};
+);
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The shipped tables are built at compile time; build one here too.
+    #[test]
+    fn published_figures_are_converted_to_the_units_of_the_model() {
+        let table = GasTable::published([12_500; 16], [11_696; 16], [5_578; 16]);
+        for (((half_time, a), b), kinetics) in table
+            .half_times
+            .iter()
+            .zip(&table.a)
+            .zip(&table.b)
+            .zip(&table.kinetics)
+        {
+            assert_eq!(*half_time, Minutes::new(125));
+            assert_eq!(a.as_microbar(), 1_169_600);
+            assert_eq!(b.as_ppm(), 557_800);
+            assert_eq!(*kinetics, HalfTime::from_millis(7_500_000));
+        }
+    }
+}

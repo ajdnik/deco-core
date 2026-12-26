@@ -8,27 +8,27 @@ use deco_core::*;
 #[test]
 fn recording_by_pressure_matches_recording_by_depth() {
     let env = Environment::SEA_LEVEL_SALT;
-    let trimix = Gas::trimix(0.18, 0.45).unwrap();
+    let trimix = mix(0.18, 0.45).unwrap();
     let mut by_depth = surface_model();
     let mut by_pressure = by_depth;
 
-    let (top, bottom) = (Meters::ZERO, Meters::new(45.0));
+    let (top, bottom) = (Meters::ZERO, m(45.0));
     by_depth
-        .record_transit(top, bottom, Minutes::new(3.0), trimix)
+        .record_transit(top, bottom, mins(3.0), trimix)
         .unwrap();
     by_pressure
         .record_transit_pressure(
             env.ambient_at(top),
             env.ambient_at(bottom),
-            Minutes::new(3.0),
+            mins(3.0),
             trimix,
         )
         .unwrap();
     assert_eq!(by_depth, by_pressure);
 
-    by_depth.record(bottom, Minutes::new(20.0), trimix).unwrap();
+    by_depth.record(bottom, mins(20.0), trimix).unwrap();
     by_pressure
-        .record_pressure(env.ambient_at(bottom), Minutes::new(20.0), trimix)
+        .record_pressure(env.ambient_at(bottom), mins(20.0), trimix)
         .unwrap();
     assert_eq!(by_depth, by_pressure);
     assert!(by_pressure.in_decompression());
@@ -38,10 +38,10 @@ fn recording_by_pressure_matches_recording_by_depth() {
 fn pressure_updates_validate_and_are_atomic() {
     let mut model = loaded();
     let before = model;
-    let minute = Minutes::new(1.0);
-    for bad in [0.0, -1.0, f64::NAN, f64::INFINITY] {
-        let bad = Bar::new(bad);
-        let good = Bar::new(2.0);
+    let minute = mins(1.0);
+    for bad in [0.0, -1.0] {
+        let bad = bar(bad);
+        let good = bar(2.0);
         assert_eq!(
             model.record_pressure(bad, minute, Gas::AIR),
             Err(Error::InvalidInput(Field::AmbientPressure))
@@ -55,9 +55,9 @@ fn pressure_updates_validate_and_are_atomic() {
             Err(Error::InvalidInput(Field::EndingPressure))
         );
     }
-    for bad in [-1.0, f64::NAN, f64::INFINITY] {
-        let bad = Minutes::new(bad);
-        let at = Bar::new(2.0);
+    for bad in [-1.0, -0.001] {
+        let bad = mins(bad);
+        let at = bar(2.0);
         assert_eq!(
             model.record_pressure(at, bad, Gas::AIR),
             Err(Error::InvalidInput(Field::Duration))
@@ -68,7 +68,7 @@ fn pressure_updates_validate_and_are_atomic() {
         );
     }
     // No time passes: nothing happens, unless the pressure was meant to change.
-    let (a, b) = (Bar::new(2.0), Bar::new(3.0));
+    let (a, b) = (bar(2.0), bar(3.0));
     assert_eq!(model.record_pressure(a, Minutes::ZERO, Gas::AIR), Ok(()));
     assert_eq!(
         model.record_transit_pressure(a, a, Minutes::ZERO, Gas::AIR),
@@ -84,17 +84,13 @@ fn pressure_updates_validate_and_are_atomic() {
 #[test]
 fn a_pressure_below_the_surface_off_gasses_faster() {
     // An hour in an airliner cabin against an hour at sea level.
-    let cabin = atmospheric_pressure(Meters::new(2400.0));
+    let cabin = atmospheric_pressure(m(2400.0));
     let mut flown = loaded();
     let mut grounded = flown;
-    flown
-        .record_pressure(cabin, Minutes::new(60.0), Gas::AIR)
-        .unwrap();
-    grounded
-        .record(Meters::ZERO, Minutes::new(60.0), Gas::AIR)
-        .unwrap();
+    flown.record_pressure(cabin, mins(60.0), Gas::AIR).unwrap();
+    grounded.record(Meters::ZERO, mins(60.0), Gas::AIR).unwrap();
     for i in 0..COMPARTMENTS {
-        assert!(flown.tissues().nitrogen()[i] < grounded.tissues().nitrogen()[i]);
+        assert!(flown.tissues().nitrogen()[i].to_f64() < grounded.tissues().nitrogen()[i].to_f64());
     }
 }
 
@@ -102,33 +98,32 @@ fn a_pressure_below_the_surface_off_gasses_faster() {
 fn supersaturation_reads_zero_on_the_bottom_and_rises_on_the_way_up() {
     let model = loaded();
     let env = *model.environment();
-    let at = |depth: f64| model.supersaturation(env.ambient_at(Meters::new(depth)));
+    let at = |depth: f64| model.supersaturation(env.ambient_at(m(depth)));
 
     // At 40 m nothing is supersaturated; shallower, more and more is.
-    assert_eq!(at(40.0), 0.0);
+    assert_eq!(at(40.0), Some(Scalar::ZERO));
     let readings = [at(30.0), at(20.0), at(10.0), at(0.0)];
     assert!(readings.windows(2).all(|pair| pair[0] <= pair[1]));
     assert!(readings[3] > readings[0]);
-    assert_eq!(model.surface_supersaturation(), at(0.0));
+    assert_eq!(Some(model.surface_supersaturation()), at(0.0));
 
     // Owing decompression is the same thing as reading above GF High at the
     // surface.
-    let high = model.gradient_factors().high();
-    assert!(model.in_decompression() && model.surface_supersaturation() > high);
+    let high = model.gradient_factors().high().to_f64();
+    assert!(model.in_decompression() && model.surface_supersaturation().to_f64() > high);
     let fresh = surface_model();
-    assert!(!fresh.in_decompression() && fresh.surface_supersaturation() < high);
-    assert_eq!(fresh.surface_supersaturation(), 0.0);
+    assert!(!fresh.in_decompression() && fresh.surface_supersaturation().to_f64() < high);
+    assert_eq!(fresh.surface_supersaturation().to_f64(), 0.0);
 
     // On the raw limits, one compartment sits exactly on its M-value at the
     // raw ceiling: a reading of 1.0.
     let mut raw = raw_model();
-    raw.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)
-        .unwrap();
+    raw.record(m(40.0), mins(25.0), Gas::AIR).unwrap();
     let ceiling = raw.ceiling_pressure();
-    close(raw.supersaturation(ceiling), 1.0, 1e-6);
+    close(raw.supersaturation(ceiling).unwrap().to_f64(), 1.0, 1e-6);
 
-    for bad in [0.0, -1.0, f64::NAN] {
-        assert!(model.supersaturation(Bar::new(bad)).is_nan());
+    for bad in [0.0, -1.0, 16.1] {
+        assert_eq!(model.supersaturation(bar(bad)), None);
     }
 }
 
@@ -164,8 +159,8 @@ fn stepped(
 
 #[test]
 fn a_stepped_plan_is_the_one_call_plan() {
-    let trimix = Gas::trimix(0.18, 0.45).unwrap();
-    let hypoxic = Gas::trimix(0.10, 0.50).unwrap();
+    let trimix = mix(0.18, 0.45).unwrap();
+    let hypoxic = mix(0.10, 0.50).unwrap();
     let gas_lists: [&[Gas]; 5] = [
         &[Gas::AIR],
         &[Gas::AIR, Gas::EAN50, Gas::OXYGEN],
@@ -176,11 +171,11 @@ fn a_stepped_plan_is_the_one_call_plan() {
     let configs = [
         AscentConfig::default(),
         AscentConfig::default()
-            .with_last_stop(Meters::new(6.0))
-            .with_surfacing_rate(3.0)
+            .with_last_stop(m(6.0))
+            .with_surfacing_rate(m(3.0))
             .with_gas_switch_minutes(2),
         AscentConfig::default()
-            .with_ascent_rate(1.0)
+            .with_ascent_rate(m(1.0))
             .with_require_below_ceiling(true),
         AscentConfig::default()
             .with_max_stop_minutes(3)
@@ -191,13 +186,13 @@ fn a_stepped_plan_is_the_one_call_plan() {
     let (mut compared, mut succeeded, mut failed) = (0, 0, 0);
     for _ in 0..150 {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let depth = Meters::new(6.0 + f64::from(seed % 900) / 10.0);
-        let minutes = Minutes::new(1.0 + f64::from((seed >> 10) % 60));
+        let depth = m(6.0 + f64::from(seed % 900) / 10.0);
+        let minutes = mins(1.0 + f64::from((seed >> 10) % 60));
         let gases = gas_lists[(seed >> 16) as usize % gas_lists.len()];
         let config = &configs[(seed >> 20) as usize % configs.len()];
         // Some plans start above the ceiling, some at the bottom.
         let from = if (seed >> 24) % 4 == 0 {
-            Meters::new(depth.get() / 3.0)
+            m(depth.to_f64() / 3.0)
         } else {
             depth
         };
@@ -240,9 +235,7 @@ fn a_failed_step_leaves_the_planner_as_it_was() {
     let model = loaded();
     let config = AscentConfig::default().with_max_stop_minutes(1);
     let gases = [Gas::AIR];
-    let mut planner = model
-        .ascent_planner(Meters::new(40.0), &gases, &config)
-        .unwrap();
+    let mut planner = model.ascent_planner(m(40.0), &gases, &config).unwrap();
     let mut failure = None;
     for _ in 0..200 {
         let before = planner;
@@ -260,7 +253,7 @@ fn a_failed_step_leaves_the_planner_as_it_was() {
     let strict = AscentConfig::default().with_require_below_ceiling(true);
     let start = |from: f64, gases: &[Gas], config: &AscentConfig| {
         model
-            .ascent_planner(Meters::new(from), gases, config)
+            .ascent_planner(m(from), gases, config)
             .map(|planner| planner.depth())
     };
     assert_eq!(start(0.0, &gases, &strict), Err(PlanError::AboveCeiling));
@@ -277,7 +270,7 @@ fn a_failed_step_leaves_the_planner_as_it_was() {
             Field::MaxIterations
         )))
     );
-    assert_eq!(start(40.0, &gases, &config), Ok(Meters::new(40.0)));
+    assert_eq!(start(40.0, &gases, &config), Ok(m(40.0)));
 }
 
 #[test]
@@ -287,14 +280,14 @@ fn the_gradient_reference_is_dropped_once_the_diver_could_surface() {
     let first = model.snapshot().gradient_reference.expect("an anchor");
 
     // Decompress on the schedule the planner gives.
-    let from = Meters::new(40.0);
+    let from = m(40.0);
     let mut out = [Stop::default(); 16];
     let plan = model
         .plan_ascent(from, &[Gas::AIR], &AscentConfig::default(), &mut out)
         .unwrap();
     let mut depth = from;
     for stop in plan.stops {
-        let leg = Minutes::new((depth.get() - stop.depth.get()) / 10.0);
+        let leg = mins((depth.to_f64() - stop.depth.to_f64()) / 10.0);
         model
             .record_transit(depth, stop.depth, leg, Gas::AIR)
             .unwrap();
@@ -310,9 +303,7 @@ fn the_gradient_reference_is_dropped_once_the_diver_could_surface() {
 
     // A second, shallower obligation later in the dive gets its own anchor,
     // not the one left over from the deep part.
-    model
-        .record(Meters::new(25.0), Minutes::new(60.0), Gas::AIR)
-        .unwrap();
+    model.record(m(25.0), mins(60.0), Gas::AIR).unwrap();
     assert!(model.in_decompression());
     let second = model.snapshot().gradient_reference.expect("a new anchor");
     assert!(second < first, "second anchor {second}, first {first}");
@@ -323,18 +314,18 @@ fn no_reference_is_held_before_decompression_is_owed() {
     // Long enough at 30 m that GF Low alone would ask for a stop, but short of
     // owing one: the reference stays empty, and GF High governs.
     let mut model = surface_model();
-    let depth = Meters::new(30.0);
-    model.record(depth, Minutes::new(10.0), Gas::AIR).unwrap();
+    let depth = m(30.0);
+    model.record(depth, mins(10.0), Gas::AIR).unwrap();
     assert!(!model.in_decompression());
     assert_eq!(model.snapshot().gradient_reference, None);
-    let high = model.gradient_factors().high();
+    let high = model.gradient_factors().high().to_f64();
     let ambient = model.environment().ambient_at(depth);
-    assert_eq!(model.gradient_factor_at(ambient), high);
+    assert_eq!(model.gradient_factor_at(ambient).to_f64(), high);
 
     // Once a stop is owed there is one, and it is where the ceiling is: at
     // the anchor GF Low applies, which is what put the ceiling there.
-    model.record(depth, Minutes::new(20.0), Gas::AIR).unwrap();
+    model.record(depth, mins(20.0), Gas::AIR).unwrap();
     assert!(model.in_decompression());
     let reference = model.snapshot().gradient_reference.expect("an anchor");
-    close(reference.get(), model.ceiling_pressure().get(), 1e-6);
+    close(reference.to_f64(), model.ceiling_pressure().to_f64(), 1e-6);
 }

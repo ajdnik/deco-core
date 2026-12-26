@@ -35,8 +35,8 @@
 use crate::common::*;
 
 use deco_core::{
-    AscentConfig, Bar, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO, Meters,
-    Minutes, Stop, Variant, richest_gas_within_mod,
+    AscentConfig, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO, Meters, Minutes,
+    Stop, Variant, richest_gas_within_mod,
 };
 
 /// Subsurface's seawater test salinity, in its own units.
@@ -55,26 +55,22 @@ const ASCENT_RATE_M_PER_MIN: f64 = 9.144;
 pub(crate) fn subsurface_env(salinity: f64) -> Environment {
     let mbar_per_mm = salinity * 0.981 / 100_000.0;
     let meters_per_bar = 1000.0 / (mbar_per_mm * 1000.0);
-    Environment::new(Bar::new(SUBSURFACE_ONE_ATM_BAR), meters_per_bar).unwrap()
+    Environment::new(bar(SUBSURFACE_ONE_ATM_BAR), m(meters_per_bar)).unwrap()
 }
 
 /// Subsurface computes `droptime` with integer millimetre arithmetic:
 /// `depth_mm * 60 / descent_rate_mm`, truncated to whole seconds.
 fn droptime(depth_m: f64) -> Minutes {
     let seconds = (depth_m * 1000.0 * 60.0 / (DESCENT_RATE_M_PER_MIN * 1000.0)) as i64;
-    Minutes::from_secs(seconds as f64)
+    secs(seconds as f64)
 }
 
 #[test]
 fn water_model_matches_subsurface_specific_weight() {
     let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
     // 10 m of their seawater is 1.01043 bar, so 9.897 m per bar.
-    close(env.meters_per_bar(), 9.89678, 1e-4);
-    close(
-        env.ambient_at(Meters::new(10.0)).get(),
-        1.013 + 1.01043,
-        1e-4,
-    );
+    close(env.meters_per_bar().to_f64(), 9.89678, 1e-4);
+    close(env.ambient_at(m(10.0)).to_f64(), 1.013 + 1.01043, 1e-4);
 }
 
 /// Subsurface's `testMetric`, from `tests/testplan.cpp`.
@@ -94,50 +90,42 @@ fn subsurface_test_metric_runtime() {
     const BOTTOM_PHASE_MINUTES: f64 = 30.0;
 
     let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
-    let bottom_gas = Gas::trimix(0.15, 0.45).expect("valid mix");
-    let gases = [
-        bottom_gas,
-        Gas::nitrox(0.36).expect("valid mix"),
-        Gas::OXYGEN,
-    ];
+    let bottom_gas = mix(0.15, 0.45).expect("valid mix");
+    let gases = [bottom_gas, nitrox(0.36).expect("valid mix"), Gas::OXYGEN];
 
     let mut model = DecoModel::new(env, Variant::C, GradientFactors::RAW);
 
     let descent = droptime(79.0);
     model
-        .record_transit(Meters::ZERO, Meters::new(79.0), descent, bottom_gas)
+        .record_transit(Meters::ZERO, m(79.0), descent, bottom_gas)
         .unwrap();
     model
-        .record(
-            Meters::new(79.0),
-            Minutes::new(BOTTOM_PHASE_MINUTES) - descent,
-            bottom_gas,
-        )
+        .record(m(79.0), mins(BOTTOM_PHASE_MINUTES) - descent, bottom_gas)
         .unwrap();
 
     let config = AscentConfig::default()
-        .with_stop_interval(Meters::new(3.0))
-        .with_ascent_rate(ASCENT_RATE_M_PER_MIN)
+        .with_stop_interval(m(3.0))
+        .with_ascent_rate(m(ASCENT_RATE_M_PER_MIN))
         .with_max_ppo2(MAX_PPO2_DECO)
         // setupPrefs() sets prefs.last_stop = true, meaning 6 m.
-        .with_last_stop(Meters::new(6.0));
+        .with_last_stop(m(6.0));
 
     let mut stops = [Stop::default(); 32];
     let plan = model
-        .plan_ascent(Meters::new(79.0), &gases, &config, &mut stops)
+        .plan_ascent(m(79.0), &gases, &config, &mut stops)
         .expect("schedule fits");
 
-    let runtime = BOTTOM_PHASE_MINUTES + plan.time_to_surface.get();
+    let runtime = BOTTOM_PHASE_MINUTES + plan.time_to_surface.to_f64();
     close(runtime, EXPECTED_RUNTIME_MINUTES, 2.0);
 
     // Sanity on the shape: stops get shallower, and the 6 m stop is the longest
     // because it is absorbing everything the 3 m stop would otherwise take.
     for pair in plan.stops.windows(2) {
-        assert!(pair[0].depth.get() > pair[1].depth.get());
+        assert!(pair[0].depth.to_f64() > pair[1].depth.to_f64());
     }
     let last = plan.stops.last().expect("at least one stop");
-    close(last.depth.get(), 6.0, 1e-9);
-    assert!(last.duration.get() > 20.0);
+    close(last.depth.to_f64(), 6.0, 1e-9);
+    assert!(last.duration.to_f64() > 20.0);
 }
 
 /// One foot, in metres.
@@ -158,59 +146,49 @@ fn subsurface_test_imperial_runtime() {
     const BOTTOM_PHASE_MINUTES: f64 = 30.0;
 
     let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
-    let bottom_gas = Gas::trimix(0.15, 0.45).expect("valid mix");
-    let ean36 = Gas::nitrox(0.36).expect("valid mix");
+    let bottom_gas = mix(0.15, 0.45).expect("valid mix");
+    let ean36 = nitrox(0.36).expect("valid mix");
     let gases = [bottom_gas, ean36, Gas::OXYGEN];
-    let depth = Meters::new(260.0 * FOOT);
+    let depth = m(260.0 * FOOT);
 
     // Subsurface: 79248 mm * 60 / 22860 mm (75 ft/min) = 208 s exactly.
-    let descent = Minutes::from_secs(208.0);
+    let descent = secs(208.0);
     let mut model = DecoModel::new(env, Variant::C, GradientFactors::RAW);
     model
         .record_transit(Meters::ZERO, depth, descent, bottom_gas)
         .unwrap();
     model
-        .record(
-            depth,
-            Minutes::new(BOTTOM_PHASE_MINUTES) - descent,
-            bottom_gas,
-        )
+        .record(depth, mins(BOTTOM_PHASE_MINUTES) - descent, bottom_gas)
         .unwrap();
 
     let config = AscentConfig::default()
-        .with_stop_interval(Meters::new(10.0 * FOOT))
-        .with_last_stop(Meters::new(20.0 * FOOT))
-        .with_ascent_rate(30.0 * FOOT)
+        .with_stop_interval(m(10.0 * FOOT))
+        .with_last_stop(m(20.0 * FOOT))
+        .with_ascent_rate(m(30.0 * FOOT))
         .with_max_ppo2(MAX_PPO2_DECO);
     let mut stops = [Stop::default(); 32];
     let plan = model
         .plan_ascent(depth, &gases, &config, &mut stops)
         .expect("schedule fits");
 
-    let runtime = BOTTOM_PHASE_MINUTES + plan.time_to_surface.get();
+    let runtime = BOTTOM_PHASE_MINUTES + plan.time_to_surface.to_f64();
     close(runtime, EXPECTED_RUNTIME_SECONDS / 60.0, 2.0);
 
     // Every stop sits on the 10 ft grid, and the last one is at 20 ft.
     for stop in plan.stops {
-        let feet = stop.depth.get() / FOOT;
+        let feet = stop.depth.to_f64() / FOOT;
         close(feet, feet.round(), 1e-9);
         assert_eq!(feet.round() as i64 % 10, 0, "stop at {feet} ft");
     }
     let last = plan.stops.last().expect("at least one stop");
-    close(last.depth.get(), 20.0 * FOOT, 1e-9);
+    close(last.depth.to_f64(), 20.0 * FOOT, 1e-9);
 
     // Gas changes where Subsurface asserts them: EAN36 is usable at 110 ft but
     // not at 120 ft, and oxygen at the 20 ft stop.
     let tolerance = config.gas_switch_tolerance();
     let pick = |feet: f64| {
-        richest_gas_within_mod(
-            &gases,
-            Meters::new(feet * FOOT),
-            MAX_PPO2_DECO,
-            tolerance,
-            &env,
-        )
-        .expect("something is breathable")
+        richest_gas_within_mod(&gases, m(feet * FOOT), MAX_PPO2_DECO, tolerance, &env)
+            .expect("something is breathable")
     };
     assert_eq!(pick(120.0), bottom_gas);
     assert_eq!(pick(110.0), ean36);
@@ -226,21 +204,17 @@ fn subsurface_test_imperial_runtime() {
 #[test]
 fn last_stop_depth_barely_changes_total_runtime() {
     let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
-    let bottom_gas = Gas::trimix(0.15, 0.45).expect("valid mix");
-    let gases = [
-        bottom_gas,
-        Gas::nitrox(0.36).expect("valid mix"),
-        Gas::OXYGEN,
-    ];
+    let bottom_gas = mix(0.15, 0.45).expect("valid mix");
+    let gases = [bottom_gas, nitrox(0.36).expect("valid mix"), Gas::OXYGEN];
 
     let build = || {
         let mut model = DecoModel::new(env, Variant::C, GradientFactors::RAW);
         let descent = droptime(79.0);
         model
-            .record_transit(Meters::ZERO, Meters::new(79.0), descent, bottom_gas)
+            .record_transit(Meters::ZERO, m(79.0), descent, bottom_gas)
             .unwrap();
         model
-            .record(Meters::new(79.0), Minutes::new(30.0) - descent, bottom_gas)
+            .record(m(79.0), mins(30.0) - descent, bottom_gas)
             .unwrap();
         model
     };
@@ -248,13 +222,13 @@ fn last_stop_depth_barely_changes_total_runtime() {
     let mut totals = [0.0f64; 2];
     for (slot, last_stop) in totals.iter_mut().zip([6.0, 3.0]) {
         let config = AscentConfig::default()
-            .with_ascent_rate(ASCENT_RATE_M_PER_MIN)
-            .with_last_stop(Meters::new(last_stop));
+            .with_ascent_rate(m(ASCENT_RATE_M_PER_MIN))
+            .with_last_stop(m(last_stop));
         let mut stops = [Stop::default(); 32];
         let plan = build()
-            .plan_ascent(Meters::new(79.0), &gases, &config, &mut stops)
+            .plan_ascent(m(79.0), &gases, &config, &mut stops)
             .expect("schedule fits");
-        *slot = 30.0 + plan.time_to_surface.get();
+        *slot = 30.0 + plan.time_to_surface.to_f64();
     }
 
     // Both land on Subsurface's 109, and within a minute of each other.
@@ -274,35 +248,31 @@ fn last_stop_depth_barely_changes_total_runtime() {
 #[test]
 fn last_stop_holds_until_the_ceiling_reaches_the_surface() {
     let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
-    let bottom_gas = Gas::trimix(0.15, 0.45).expect("valid mix");
-    let gases = [
-        bottom_gas,
-        Gas::nitrox(0.36).expect("valid mix"),
-        Gas::OXYGEN,
-    ];
+    let bottom_gas = mix(0.15, 0.45).expect("valid mix");
+    let gases = [bottom_gas, nitrox(0.36).expect("valid mix"), Gas::OXYGEN];
 
     let mut model = DecoModel::new(env, Variant::C, GradientFactors::RAW);
     let descent = droptime(79.0);
     model
-        .record_transit(Meters::ZERO, Meters::new(79.0), descent, bottom_gas)
+        .record_transit(Meters::ZERO, m(79.0), descent, bottom_gas)
         .unwrap();
     model
-        .record(Meters::new(79.0), Minutes::new(30.0) - descent, bottom_gas)
+        .record(m(79.0), mins(30.0) - descent, bottom_gas)
         .unwrap();
 
     let config = AscentConfig::default()
-        .with_ascent_rate(ASCENT_RATE_M_PER_MIN)
-        .with_last_stop(Meters::new(6.0));
+        .with_ascent_rate(m(ASCENT_RATE_M_PER_MIN))
+        .with_last_stop(m(6.0));
     let mut stops = [Stop::default(); 32];
     let plan = model
-        .plan_ascent(Meters::new(79.0), &gases, &config, &mut stops)
+        .plan_ascent(m(79.0), &gases, &config, &mut stops)
         .expect("fits");
 
     // Replay the schedule and confirm the diver is genuinely clear at the end.
     let mut replay = model;
-    let mut depth = Meters::new(79.0);
+    let mut depth = m(79.0);
     for stop in plan.stops {
-        let leg = Minutes::new((depth.get() - stop.depth.get()) / ASCENT_RATE_M_PER_MIN);
+        let leg = mins((depth.to_f64() - stop.depth.to_f64()) / ASCENT_RATE_M_PER_MIN);
         replay
             .record_transit(depth, stop.depth, leg, stop.gas)
             .unwrap();
@@ -312,7 +282,7 @@ fn last_stop_holds_until_the_ceiling_reaches_the_surface() {
     assert!(
         !replay.in_decompression(),
         "schedule ends with a live ceiling of {:.2} m",
-        replay.ceiling().get()
+        replay.ceiling().to_f64()
     );
 }
 
@@ -326,13 +296,13 @@ fn last_stop_holds_until_the_ceiling_reaches_the_surface() {
 #[test]
 fn gas_switch_depths_match_subsurface() {
     let env = subsurface_env(SUBSURFACE_TEST_SALINITY);
-    let bottom_gas = Gas::trimix(0.15, 0.45).expect("valid mix");
-    let ean36 = Gas::nitrox(0.36).expect("valid mix");
+    let bottom_gas = mix(0.15, 0.45).expect("valid mix");
+    let ean36 = nitrox(0.36).expect("valid mix");
     let gases = [bottom_gas, ean36, Gas::OXYGEN];
-    let tolerance = Meters::new(0.3);
+    let tolerance = m(0.3);
 
     let pick = |depth: f64| {
-        richest_gas_within_mod(&gases, Meters::new(depth), MAX_PPO2_DECO, tolerance, &env)
+        richest_gas_within_mod(&gases, m(depth), MAX_PPO2_DECO, tolerance, &env)
             .expect("something is breathable")
     };
 
@@ -346,7 +316,7 @@ fn gas_switch_depths_match_subsurface() {
     // tolerance is what gets us there too.
     assert_eq!(pick(6.0), Gas::OXYGEN);
     assert_eq!(
-        richest_gas_within_mod(&gases, Meters::new(6.0), MAX_PPO2_DECO, Meters::ZERO, &env)
+        richest_gas_within_mod(&gases, m(6.0), MAX_PPO2_DECO, Meters::ZERO, &env)
             .expect("something is breathable"),
         ean36,
         "without tolerance oxygen is correctly but unhelpfully rejected at 6 m"
@@ -364,14 +334,10 @@ fn recreational_ndl_boundaries_match_subsurface() {
         let mut model = DecoModel::new(env, Variant::C, GradientFactors::RAW);
         let descent = droptime(depth_m);
         model
-            .record_transit(Meters::ZERO, Meters::new(depth_m), descent, Gas::AIR)
+            .record_transit(Meters::ZERO, m(depth_m), descent, Gas::AIR)
             .unwrap();
         model
-            .record(
-                Meters::new(depth_m),
-                Minutes::new(total_minutes) - descent,
-                Gas::AIR,
-            )
+            .record(m(depth_m), mins(total_minutes) - descent, Gas::AIR)
             .unwrap();
         model.in_decompression()
     };
@@ -413,8 +379,8 @@ fn coefficient_tables_match_subsurface() {
         147.42, 188.24, 240.03,
     ];
 
-    let ours_n2 = Variant::C.nitrogen();
-    let ours_he = Variant::C.helium();
+    let ours_n2 = n2_table(Variant::C);
+    let ours_he = he_table(Variant::C);
     for i in 0..deco_core::COMPARTMENTS {
         close(ours_n2.a[i], n2_a[i], 1e-9);
         close(ours_n2.b[i], n2_b[i], 1e-9);

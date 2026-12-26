@@ -16,6 +16,16 @@ VECTORS = ROOT / "tests/fixed_vectors/vectors.rs"
 LN2 = D(2).ln()
 NODES = 32
 SEED = 20261226
+SCALARS = [
+    ("OTU_EXPONENT", "The exponent of the OTU dose, 0.83.", D("0.83")),
+    ("CNS_FALL_FRACTION",
+     "How many times the CNS limit halves per bar past its table, less 14:\n"
+     "/// `10 log2(120 / 45) - 14`.", 10 * (D(120) / 45).ln() / LN2 - 14),
+    ("ALTITUDE_LOSS", "The barometric formula's `2.25577e-5` per metre, as `2^-32` steps per\n"
+     "/// micrometre.", D("2.25577e-11") * 2**32),
+    ("ALTITUDE_EXPONENT_FRACTION", "The barometric formula's exponent, 5.25588, less 5.",
+     D("0.25588")),
+]
 
 
 def nearest(value: D) -> int:
@@ -44,6 +54,8 @@ def render_tables() -> str:
              f"pub(crate) const LN_2: u64 = {grouped(q64(LN2))};", "",
              "/// `1 / ln 2 - 1`.",
              f"pub(crate) const INV_LN_2_FRACTION: u64 = {grouped(q64(1 / LN2 - 1))};", ""]
+    for name, doc, value in SCALARS:
+        lines += [f"/// {doc}", f"pub(crate) const {name}: u64 = {grouped(q64(value))};", ""]
     lines += array("NODE_UPTAKE", f"`1 - 2^(-i/{NODES})`.",
                    [q64(1 - (-LN2 * i / NODES).exp()) for i in range(NODES)])
     lines += [""] + array("INV_FACTORIAL", "`1 / (i + 2)!`.",

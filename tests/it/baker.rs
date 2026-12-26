@@ -16,9 +16,10 @@
 
 use crate::common::*;
 
-use deco_core::{
-    Bar, COMPARTMENTS, DecoModel, Environment, Gas, GradientFactors, Meters, Minutes, Variant,
-};
+use deco_core::{Bar, COMPARTMENTS, DecoModel, Environment, GradientFactors, Meters, Variant};
+
+/// Two steps of a gas fraction, gradient factor or `b`, held to 2^-31.
+const FRACTION_STEP: f64 = 1e-9;
 
 /// Baker's fsw: 33 fsw is one standard atmosphere.
 const BAR_PER_FSW: f64 = 1.013_25 / 33.0;
@@ -105,7 +106,7 @@ const BAKER_ZHL16A_HE: [(f64, f64, f64); COMPARTMENTS] = [
 
 #[test]
 fn zh_l16c_nitrogen_m_values_match_baker() {
-    let table = Variant::C.nitrogen();
+    let table = n2_table(Variant::C);
     for (i, &(msw, fsw, expected_slope)) in BAKER_ZHL16C_N2.iter().enumerate() {
         let (a, b) = (table.a[i], table.b[i]);
         assert_eq!(m0_msw(a, b), msw, "compartment {} M0 (msw)", i + 1);
@@ -116,7 +117,7 @@ fn zh_l16c_nitrogen_m_values_match_baker() {
 
 #[test]
 fn zh_l16_helium_m_values_match_baker() {
-    let table = Variant::C.helium();
+    let table = he_table(Variant::C);
     for (i, &(msw, fsw, expected_slope)) in BAKER_ZHL16A_HE.iter().enumerate() {
         let (a, b) = (table.a[i], table.b[i]);
         assert_eq!(m0_msw(a, b), msw, "compartment {} M0 (msw)", i + 1);
@@ -131,22 +132,22 @@ fn zh_l16_helium_m_values_match_baker() {
 /// two helium tables are the same.
 #[test]
 fn zh_l16a_helium_compartment_one_matches_baker() {
-    let table = Variant::A.helium();
+    let table = he_table(Variant::A);
     assert_eq!(table.half_times[0], 1.51);
     let (a, b) = (table.a[0], table.b[0]);
     assert_eq!(m0_msw(a, b), 41.0);
     assert_eq!(m0_fsw(a, b), 134.5);
     assert_eq!(slope(b), 2.3557);
 
-    let shared = Variant::C.helium();
+    let shared = he_table(Variant::C);
     assert_eq!(shared.half_times[0], 1.88);
     for i in 1..COMPARTMENTS {
         assert_eq!(table.half_times[i], shared.half_times[i]);
         assert_eq!((table.a[i], table.b[i]), (shared.a[i], shared.b[i]));
     }
     // The nitrogen side of the same pairing.
-    assert_eq!(Variant::A.nitrogen().half_times[0], 4.0);
-    assert_eq!(Variant::C.nitrogen().half_times[0], 5.0);
+    assert_eq!(n2_table(Variant::A).half_times[0], 4.0);
+    assert_eq!(n2_table(Variant::C).half_times[0], 5.0);
 }
 
 /// ZH-L16A surfacing M-values match Baker everywhere except compartment 4.
@@ -163,7 +164,7 @@ fn zh_l16a_helium_compartment_one_matches_baker() {
 /// 1 / 0.5050 = 1.9802, which his own M0 of 32.4 msw confirms.
 #[test]
 fn zh_l16a_nitrogen_m_values_match_baker_except_compartment_four() {
-    let table = Variant::A.nitrogen();
+    let table = n2_table(Variant::A);
     for (i, &(msw, fsw)) in BAKER_ZHL16A_N2.iter().enumerate() {
         let (a, b) = (table.a[i], table.b[i]);
         if i == 3 {
@@ -182,8 +183,8 @@ fn zh_l16a_nitrogen_m_values_match_baker_except_compartment_four() {
 /// the same lessons as 2.042 fsw.
 #[test]
 fn water_vapour_matches_baker() {
-    approx(Bar::WATER_VAPOUR.get(), 0.0627);
-    close(Bar::WATER_VAPOUR.get() / BAR_PER_FSW, 2.042, 5e-4);
+    approx(Bar::WATER_VAPOUR.to_f64(), 0.0627);
+    close(Bar::WATER_VAPOUR.to_f64() / BAR_PER_FSW, 2.042, 5e-4);
 }
 
 /// The Schreiner example from "Introductory Deco Lessons".
@@ -197,26 +198,26 @@ fn water_vapour_matches_baker() {
 #[test]
 fn schreiner_descent_matches_baker() {
     // Sea level at one atmosphere, depth measured in pressure.
-    let env = Environment::new(Bar::new(1.013_25), 10.0).unwrap();
-    let depth_for = |fsw: f64| Meters::new(fsw * BAR_PER_FSW * 10.0);
+    let env = Environment::new(bar(1.013_25), m(10.0)).unwrap();
+    let depth_for = |fsw: f64| m(fsw * BAR_PER_FSW * 10.0);
     let mut model = DecoModel::new(env, Variant::A, GradientFactors::RAW);
-    assert_eq!(Variant::A.nitrogen().half_times[0], 4.0);
+    assert_eq!(n2_table(Variant::A).half_times[0], 4.0);
 
-    let start = model.tissues().nitrogen()[0] / BAR_PER_FSW;
+    let start = model.tissues().nitrogen()[0].to_f64() / BAR_PER_FSW;
     close(start, 24.46, 0.005);
 
-    let trimix = Gas::trimix(0.15, 0.45).unwrap();
+    let trimix = mix(0.15, 0.45).unwrap();
     model
-        .record_transit(Meters::ZERO, depth_for(120.0), Minutes::new(2.0), trimix)
+        .record_transit(Meters::ZERO, depth_for(120.0), mins(2.0), trimix)
         .unwrap();
-    let arrived = model.tissues().nitrogen()[0] / BAR_PER_FSW;
+    let arrived = model.tissues().nitrogen()[0].to_f64() / BAR_PER_FSW;
     close(arrived, 28.36, 0.005);
 
-    assert_eq!(Variant::A.helium().half_times[0], 1.51);
+    assert_eq!(he_table(Variant::A).half_times[0], 1.51);
     // 27.035 here against his printed 27.03: within a hundredth of a foot of
     // sea water, though not within half of one. The 1.88 minute compartment
     // would arrive at about 23 fsw.
-    let helium = model.tissues().helium()[0] / BAR_PER_FSW;
+    let helium = model.tissues().helium()[0].to_f64() / BAR_PER_FSW;
     close(helium, 27.03, 0.01);
 }
 
@@ -224,15 +225,13 @@ fn schreiner_descent_matches_baker() {
 /// "Clearing Up The Confusion About Deep Stops": 90 msw, leaving the bottom at
 /// 20 minutes.
 fn bakers_trimix_dive(gf: GradientFactors) -> DecoModel {
-    let env = Environment::new(Bar::new(1.0), 10.0).unwrap();
-    let trimix = Gas::trimix(0.13, 0.50).unwrap();
+    let env = Environment::new(bar(1.0), m(10.0)).unwrap();
+    let trimix = mix(0.13, 0.50).unwrap();
     let mut model = DecoModel::new(env, Variant::C, gf);
     model
-        .record_transit(Meters::ZERO, Meters::new(90.0), Minutes::new(3.0), trimix)
+        .record_transit(Meters::ZERO, m(90.0), mins(3.0), trimix)
         .unwrap();
-    model
-        .record(Meters::new(90.0), Minutes::new(17.0), trimix)
-        .unwrap();
+    model.record(m(90.0), mins(17.0), trimix).unwrap();
     model
 }
 
@@ -242,13 +241,21 @@ fn bakers_trimix_dive(gf: GradientFactors) -> DecoModel {
 fn mixed_gas_coefficients_match_baker() {
     let model = bakers_trimix_dive(GradientFactors::RAW);
     let tissues = model.tissues();
-    let (n2, he) = (Variant::C.nitrogen(), Variant::C.helium());
+    let (n2, he) = (n2_table(Variant::C), he_table(Variant::C));
     for i in 0..COMPARTMENTS {
-        let (p_n2, p_he) = (tissues.nitrogen()[i], tissues.helium()[i]);
+        let (p_n2, p_he) = (tissues.nitrogen()[i].to_f64(), tissues.helium()[i].to_f64());
         let a = (he.a[i] * p_he + n2.a[i] * p_n2) / (p_he + p_n2);
         let b = (he.b[i] * p_he + n2.b[i] * p_n2) / (p_he + p_n2);
-        close(tissues.blended_a(i, Variant::C).unwrap(), a, 1e-12);
-        close(tissues.blended_b(i, Variant::C).unwrap(), b, 1e-12);
+        close(
+            tissues.blended_a(i, Variant::C).unwrap().to_f64(),
+            a,
+            FRACTION_STEP,
+        );
+        close(
+            tissues.blended_b(i, Variant::C).unwrap().to_f64(),
+            b,
+            FRACTION_STEP,
+        );
     }
 }
 
@@ -263,18 +270,18 @@ fn mixed_gas_coefficients_match_baker() {
 #[test]
 fn constant_gradient_factor_ceiling_matches_baker() {
     for gf in [0.2, 0.3, 0.5, 0.75, 0.85, 1.0] {
-        let model = bakers_trimix_dive(GradientFactors::new(gf, gf).unwrap());
+        let model = bakers_trimix_dive(factors(gf, gf));
         let tissues = model.tissues();
         let mut tolerated = f64::NEG_INFINITY;
-        let mut resolution = 0.0f64;
+        // The search closes on steps of 2^-27 bar, and rounds a few of them deeper.
+        let resolution = 4.0 * 2f64.powi(-27);
         for i in 0..COMPARTMENTS {
-            let a = tissues.blended_a(i, Variant::C).unwrap();
-            let b = tissues.blended_b(i, Variant::C).unwrap();
-            let tension = tissues.tension(i).unwrap();
+            let a = tissues.blended_a(i, Variant::C).unwrap().to_f64();
+            let b = tissues.blended_b(i, Variant::C).unwrap().to_f64();
+            let tension = tissues.tension(i).map(Bar::to_f64).unwrap();
             tolerated = tolerated.max((tension - gf * a) / (gf / b - gf + 1.0));
-            resolution = resolution.max(tension / 2f64.powi(30));
         }
-        close(model.ceiling_pressure().get(), tolerated, resolution);
+        close(model.ceiling_pressure().to_f64(), tolerated, resolution);
     }
 }
 
@@ -287,14 +294,14 @@ fn raw_m_value_matches_baker() {
     let tissues = model.tissues();
     for ambient in [1.0, 2.2, 4.0, 7.3, 10.0] {
         for i in 0..COMPARTMENTS {
-            let a = tissues.blended_a(i, Variant::C).unwrap();
-            let b = tissues.blended_b(i, Variant::C).unwrap();
+            let a = tissues.blended_a(i, Variant::C).unwrap().to_f64();
+            let b = tissues.blended_b(i, Variant::C).unwrap().to_f64();
             let m = tissues
-                .m_value(i, Bar::new(ambient), Variant::C)
+                .m_value(i, bar(ambient), Variant::C)
                 .unwrap()
-                .get();
+                .to_f64();
             let gf = 1.0;
-            close(m, ambient * (gf / b - gf + 1.0) + gf * a, 1e-12);
+            close(m, ambient * (gf / b - gf + 1.0) + gf * a, 1e-11);
         }
     }
 }
@@ -306,17 +313,17 @@ fn raw_m_value_matches_baker() {
 #[test]
 fn gradient_factor_slope_matches_baker() {
     let (low, high, first_stop) = (0.20, 0.75, 54.0);
-    let gf = GradientFactors::new(low, high).unwrap();
-    let env = Environment::new(Bar::new(1.0), 10.0).unwrap();
+    let gf = factors(low, high);
+    let env = Environment::new(bar(1.0), m(10.0)).unwrap();
     let gf_slope = (high - low) / (0.0 - first_stop);
     let mut depth = first_stop;
     while depth >= 0.0 {
         let ours = gf.at(
-            env.ambient_at(Meters::new(depth)),
-            env.ambient_at(Meters::new(first_stop)),
+            env.ambient_at(m(depth)),
+            env.ambient_at(m(first_stop)),
             env.surface_pressure(),
         );
-        close(ours, gf_slope * depth + high, 1e-12);
+        close(ours.to_f64(), gf_slope * depth + high, FRACTION_STEP);
         depth -= 3.0;
     }
 }

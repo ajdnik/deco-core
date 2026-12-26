@@ -18,13 +18,13 @@
 
 use deco_core::{
     AscentConfig, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO, MAX_PPO2_WORKING,
-    Meters, Minutes, SALT_WATER_M_PER_BAR, Stop, Variant,
+    Meters, Minutes, Ndl, SALT_WATER_M_PER_BAR, Stop, Variant,
 };
 
 fn main() {
-    let bottom_mix = Gas::trimix(0.21, 0.35).expect("valid mix");
+    let bottom_mix = Gas::from_percent(21, 35).expect("valid mix");
     let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
-    let bottom = Meters::new(45.0);
+    let bottom = Meters::new(45);
 
     print_gas_plan(&gases);
     let model = dive(bottom, bottom_mix);
@@ -38,18 +38,14 @@ fn print_gas_plan(gases: &[Gas]) {
     for gas in gases {
         let working = gas
             .max_operating_depth(MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR)
-            .map(|d| d.get())
-            .unwrap_or(f64::INFINITY);
+            .map_or("any depth".into(), |d| format!("{d:.1}"));
         let deco = gas
             .max_operating_depth(MAX_PPO2_DECO, SALT_WATER_M_PER_BAR)
-            .map(|d| d.get())
-            .unwrap_or(f64::INFINITY);
+            .map_or("any depth".into(), |d| format!("{d:.1}"));
         println!(
-            "  {:>3.0}/{:<3.0}  MOD {:>5.1} m working, {:>5.1} m at a stop",
-            gas.o2() * 100.0,
-            gas.he() * 100.0,
-            working,
-            deco,
+            "  {:>3}/{:<3}  MOD {working:>9} working, {deco:>9} at a stop",
+            gas.o2().as_percent(),
+            gas.he().as_percent(),
         );
     }
 }
@@ -60,26 +56,19 @@ fn dive(bottom: Meters, bottom_mix: Gas) -> DecoModel {
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85).unwrap(),
+        GradientFactors::MODERATE,
     );
 
     model
-        .record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)
+        .record_transit(Meters::ZERO, bottom, Minutes::from_secs(135), bottom_mix)
         .unwrap();
-    println!(
-        "\nno-decompression limit on arrival: {:.0} min",
-        model
-            .no_decompression_limit(bottom, bottom_mix)
-            .map(|m| match m {
-                deco_core::Ndl::Limit(m) | deco_core::Ndl::BeyondHorizon(m) => m.get(),
-                deco_core::Ndl::Unlimited => f64::INFINITY,
-                deco_core::Ndl::AlreadyInDecompression => 0.0,
-            })
-            .unwrap_or(0.0)
-    );
+    match model.no_decompression_limit(bottom, bottom_mix).unwrap() {
+        Ndl::Limit(time) => println!("\nno-decompression limit on arrival: {time:.0}"),
+        other => println!("\nno-decompression limit on arrival: {other:?}"),
+    }
 
     for minute in 1..=20 {
-        model.record(bottom, Minutes::new(1.0), bottom_mix).unwrap();
+        model.record(bottom, Minutes::new(1), bottom_mix).unwrap();
         if minute % 5 == 0 {
             println!(
                 "  {minute:>2} min: ceiling {:>5.1}   CNS {:>4.0}%   OTU {:>4.0}",
@@ -102,11 +91,11 @@ fn print_schedule(model: &DecoModel, bottom: Meters, gases: &[Gas]) {
     println!("\nascent schedule");
     for stop in plan.stops {
         println!(
-            "  {:>4.0}  {:>3.0}  on {:.0}/{:.0}",
+            "  {:>4.0}  {:>3.0}  on {}/{}",
             stop.depth,
             stop.duration,
-            stop.gas.o2() * 100.0,
-            stop.gas.he() * 100.0,
+            stop.gas.o2().as_percent(),
+            stop.gas.he().as_percent(),
         );
     }
     println!(

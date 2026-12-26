@@ -16,7 +16,7 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+    model.record(Meters::new(40), Minutes::new(25), Gas::AIR)?;
 
     let saved = model.snapshot();
     let restored = DecoModel::restore(saved)?;
@@ -52,8 +52,8 @@ checks everything before returning a model.
 | Problem | Error |
 |---|---|
 | `version` is not 1 | `Error::UnsupportedVersion` |
-| Gradient reference not finite and positive, or shallower than the surface | `Error::InvalidInput(Field::GradientReference)` |
-| Tissue tensions or oxygen clocks invalid, or the resulting ceiling not finite | `Error::NumericalFailure` |
+| Gradient reference over `Bar::MAX`, or shallower than the surface | `Error::InvalidInput(Field::GradientReference)` |
+| Tissue tensions or oxygen clocks out of range | `Error::NumericalFailure` |
 
 Corrupted values are rejected, never silently replaced with a default.
 
@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+    model.record(Meters::new(40), Minutes::new(25), Gas::AIR)?;
 
     // Save.
     let json = serde_json::to_string(&model.snapshot())?;
@@ -128,11 +128,14 @@ use deco_core::{Gas, GradientFactors};
 
 # #[cfg(feature = "serde")]
 fn main() {
-    // Fractions summing above 1.0.
-    assert!(serde_json::from_str::<Gas>(r#"{"o2":0.8,"he":0.5}"#).is_err());
+    // Values are stored as raw steps, and a whole gas is 2^31 of them. These
+    // two shares sum to more than the whole.
+    let gas = r#"{"o2":1717986918,"he":1073741824}"#;
+    assert!(serde_json::from_str::<Gas>(gas).is_err());
 
-    // Percentages instead of fractions.
-    assert!(serde_json::from_str::<GradientFactors>(r#"{"low":40,"high":85}"#).is_err());
+    // More than all of the allowed gradient.
+    let factors = r#"{"low":858993459,"high":2147483649}"#;
+    assert!(serde_json::from_str::<GradientFactors>(factors).is_err());
 }
 # #[cfg(not(feature = "serde"))]
 # fn main() {}
@@ -154,7 +157,7 @@ it was taken, and the elapsed time since is what the model needs to hear about.
 
 ## Format stability
 
-`version` is 1. The snapshot format is not yet covered by a stability promise:
+`version` is 2. Version 1 held floating-point values and is rejected. The snapshot format is not yet covered by a stability promise:
 the crate is unreleased, and a breaking change to the layout will bump the
 version so that old data is rejected with `UnsupportedVersion` instead of being
 misread.

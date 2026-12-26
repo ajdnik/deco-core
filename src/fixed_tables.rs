@@ -8,6 +8,20 @@ pub(crate) const LN_2: u64 = 0xb172_17f7_d1cf_79ac;
 /// `1 / ln 2 - 1`.
 pub(crate) const INV_LN_2_FRACTION: u64 = 0x7154_7652_b82f_e177;
 
+/// The exponent of the OTU dose, 0.83.
+pub(crate) const OTU_EXPONENT: u64 = 0xd47a_e147_ae14_7ae1;
+
+/// How many times the CNS limit halves per bar past its table, less 14:
+/// `10 log2(120 / 45) - 14`.
+pub(crate) const CNS_FALL_FRACTION: u64 = 0x267e_f9bc_299e_b3c4;
+
+/// The barometric formula's `2.25577e-5` per metre, as `2^-32` steps per
+/// micrometre.
+pub(crate) const ALTITUDE_LOSS: u64 = 0x18cd_6d96_caa0_eba8;
+
+/// The barometric formula's exponent, 5.25588, less 5.
+pub(crate) const ALTITUDE_EXPONENT_FRACTION: u64 = 0x4181_5a07_b352_a844;
+
 /// `1 - 2^(-i/32)`.
 pub(crate) const NODE_UPTAKE: [u64; 32] = [
     0x0000_0000_0000_0000,

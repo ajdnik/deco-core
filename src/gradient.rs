@@ -23,10 +23,10 @@
 //! have drifted upward since. This crate does not pick for you.
 
 use crate::error::Field;
-use crate::math::clamp;
-use crate::units::Bar;
+use crate::fixed::{scale, share};
+use crate::units::{Bar, Fraction};
 
-/// A GF Low / GF High pair, as fractions in `0.0..=1.0`.
+/// A GF Low / GF High pair, each a fraction of the M-value gradient.
 ///
 /// GF Low applies at the first, deepest stop and GF High at the surface; the
 /// factor in force slides linearly between them. See the
@@ -35,20 +35,19 @@ use crate::units::Bar;
 /// ```
 /// use deco_core::GradientFactors;
 ///
-/// let gf = GradientFactors::new(0.40, 0.85)?;
+/// let gf = GradientFactors::from_percent(40, 85)?;
 /// assert_eq!(gf, GradientFactors::MODERATE);
 ///
-/// // Percentages are rejected: factors are fractions.
-/// assert!(GradientFactors::new(40.0, 85.0).is_err());
+/// // Past the M-value is refused.
+/// assert!(GradientFactors::from_percent(40, 120).is_err());
 /// # Ok::<(), deco_core::Error>(())
 /// ```
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(try_from = "RawGradientFactors"))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct GradientFactors {
-    low: f64,
-    high: f64,
+    low: Fraction,
+    high: Fraction,
 }
 
 impl GradientFactors {
@@ -57,53 +56,57 @@ impl GradientFactors {
     /// This is the least conservative thing the crate can produce and is
     /// intended for comparison, not for diving.
     pub const RAW: GradientFactors = GradientFactors {
-        low: 1.0,
-        high: 1.0,
+        low: Fraction::ONE,
+        high: Fraction::ONE,
     };
 
     /// A widely used moderate setting, 40/85.
     pub const MODERATE: GradientFactors = GradientFactors {
-        low: 0.40,
-        high: 0.85,
+        low: Fraction::from_percent(40),
+        high: Fraction::from_percent(85),
     };
 
     /// A conservative setting, 30/70.
     pub const CONSERVATIVE: GradientFactors = GradientFactors {
-        low: 0.30,
-        high: 0.70,
+        low: Fraction::from_percent(30),
+        high: Fraction::from_percent(70),
     };
 
-    /// Build a pair from two fractions in `0.0..=1.0`.
-    ///
-    /// Rejects non-finite values and fractions outside the unit interval.
+    /// Build a pair from two fractions.
+    #[must_use]
+    pub const fn new(low: Fraction, high: Fraction) -> Self {
+        Self { low, high }
+    }
+
+    /// Build a pair from percentages, the way they are usually quoted.
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if either factor is not finite or lies outside
-    /// `[0, 1]`.
-    pub fn new(low: f64, high: f64) -> Result<Self, crate::Error> {
-        crate::error::nonnegative(low, Field::GfLow)?;
-        crate::error::nonnegative(high, Field::GfHigh)?;
-        if low > 1.0 {
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if either factor is over 100.
+    pub fn from_percent(low: u32, high: u32) -> Result<Self, crate::Error> {
+        if low > 100 {
             return Err(crate::Error::InvalidInput(Field::GfLow));
         }
-        if high > 1.0 {
+        if high > 100 {
             return Err(crate::Error::InvalidInput(Field::GfHigh));
         }
-        Ok(Self { low, high })
+        Ok(Self::new(
+            Fraction::from_percent(low),
+            Fraction::from_percent(high),
+        ))
     }
 
     /// GF Low, applied at the first stop.
     #[inline]
     #[must_use]
-    pub const fn low(&self) -> f64 {
+    pub const fn low(&self) -> Fraction {
         self.low
     }
 
     /// GF High, applied at the surface.
     #[inline]
     #[must_use]
-    pub const fn high(&self) -> f64 {
+    pub const fn high(&self) -> Fraction {
         self.high
     }
 
@@ -113,16 +116,27 @@ impl GradientFactors {
     /// Above the first stop (deeper than it) this returns `low`; at or shallower
     /// than the surface it returns `high`.
     #[must_use]
-    pub fn at(&self, pressure: Bar, first_stop: Bar, surface: Bar) -> f64 {
-        let span = first_stop.get() - surface.get();
-        if !crate::math::is_positive(span) {
-            // No deco obligation was ever established, so there is no deep end
-            // to interpolate from. GF High governs the whole ascent.
+    pub fn at(&self, pressure: Bar, first_stop: Bar, surface: Bar) -> Fraction {
+        if first_stop <= surface || pressure <= surface {
+            // Without a first stop there is no deep end to interpolate from,
+            // and GF High governs the whole ascent.
             return self.high;
         }
-        let fraction = clamp((first_stop.get() - pressure.get()) / span, 0.0, 1.0);
-        debug_assert!((0.0..=1.0).contains(&fraction), "clamp maps NaN to 0");
-        crate::math::lerp(self.low, self.high, fraction)
+        let risen = (first_stop - pressure).non_negative();
+        let along = share(
+            risen.0.unsigned_abs(),
+            (first_stop - surface).0.unsigned_abs(),
+        );
+        let (low, high) = (
+            i64::from(self.low.to_bits()),
+            i64::from(self.high.to_bits()),
+        );
+        let factor = low.saturating_add(scale(high.saturating_sub(low), along));
+        debug_assert!(
+            factor >= low.min(high) && factor <= low.max(high),
+            "the factor lies between the two settings"
+        );
+        Fraction::from_bits(u32::try_from(factor).unwrap_or(0))
     }
 }
 
@@ -130,19 +144,5 @@ impl Default for GradientFactors {
     /// 40/85, a common middle-of-the-road setting.
     fn default() -> Self {
         GradientFactors::MODERATE
-    }
-}
-
-#[cfg(feature = "serde")]
-#[derive(serde::Deserialize)]
-struct RawGradientFactors {
-    low: f64,
-    high: f64,
-}
-#[cfg(feature = "serde")]
-impl TryFrom<RawGradientFactors> for GradientFactors {
-    type Error = crate::Error;
-    fn try_from(raw: RawGradientFactors) -> Result<Self, Self::Error> {
-        Self::new(raw.low, raw.high)
     }
 }
