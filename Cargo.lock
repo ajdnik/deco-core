@@ -136,7 +136,6 @@ version = "0.3.1"
 dependencies = [
  "criterion",
  "deco-core 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
- "libm",
  "proc-macro2",
  "serde",
  "serde_json",

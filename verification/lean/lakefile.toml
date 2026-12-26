@@ -4,7 +4,7 @@ defaultTargets = ["DecoSpec"]
 
 [leanOptions]
 warningAsError = true
-# This linter reduces literal powers such as 2^-1074 all the way and fails on
+# This linter reduces literal powers such as 2^64 all the way and fails on
 # maximum recursion depth (Lean v4.36). It only checks variable names.
 linter.constructorNameAsVariable = false
 

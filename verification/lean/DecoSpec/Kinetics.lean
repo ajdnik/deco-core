@@ -8,7 +8,7 @@ import Mathlib.Tactic.Positivity
 /-!
 Real-number specification of one inert gas in one tissue compartment.
 Pressures use bar, time uses minutes, and k is the positive decay rate (1/min).
-These theorems do not assert anything about f64 rounding or libm accuracy.
+These theorems say nothing about the library's arithmetic; the `Fixed*` files do.
 -/
 namespace DecoSpec
 

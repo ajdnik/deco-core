@@ -7,17 +7,13 @@ not guarantees about physiological risk.
 For valid nonnegative durations, the specification leaves both clocks unchanged
 at pressure at or below 0.5 bar. Above that threshold, CNS adds `duration/limit`
 and OTU adds `duration * ((pressure - 0.5)/0.5)^(83/100)`. The CNS theorem requires
-a positive limit. Separate unstubbed Kani verification of the actual
-`cns_limit_minutes` establishes that finite pressures at or above 0.5 receive a
-finite table limit between 45 and 720 minutes. The clock charges against
-`cns_clock_limit_minutes`, which is that table up to 1.6 bar and above it a
+a positive limit; Kani proves the implemented one is, at every pressure
+(`cns_clock_limit_is_positive_and_bounded`). The clock charges against
+`cns_clock_limit_minutes`, which is the NOAA table up to 1.6 bar and above it a
 log-linear continuation floored at one second. `DecoSpec/OxygenLimits.lean`
-specifies that continuation; see [below](#the-limit-past-the-table). Its
-floating-point evaluation is covered by tests, not by Kani: the harness for it,
-`cns_clock_limit_is_positive_and_bounded`, goes through `libm::pow` on a
-symbolic exponent and exceeds the 15-minute timeout, so it sits under
-`cfg(kani_expensive)` outside the passing inventory. The exact-threshold lookup returns a
-limit, while accumulation deliberately makes no charge at that threshold.
+specifies that continuation; see [below](#the-limit-past-the-table). The
+exact-threshold lookup returns a limit, while accumulation deliberately makes no
+charge at that threshold.
 
 The checked real properties are:
 
@@ -34,42 +30,23 @@ Recovery reuses the already-proved Haldane specification with zero inspired valu
 and half-time 90. The split identities are algebraic; negative durations outside
 the public API's domain are not justified by these specifications.
 
-Kani also proves the actual table is nonincreasing in pressure: every table
-node returns its published limit exactly (`cns_limit_nodes_are_exact`), and ten
-per-segment harnesses prove `p <= q` implies `limit(q) <= limit(p)` within each
-segment, endpoints included. Exact nodes let the segments compose by
-transitivity; together with the tails this gives a nonincreasing limit on all
-finite pressures at or above 0.5 bar.
+## In fixed point
 
-The node harness runs by default. The ten segment harnesses exceed the
-default 5-minute per-harness timeout, even restricted to adjacent pairs of
-binary64 values, and sit under `cfg(kani_expensive)` outside the passing
-inventory. Run them with
-`RUSTFLAGS="--cfg kani_expensive" cargo kani --harness cns_limit_monotone_segment_0`.
+`DecoSpec/FixedOxygen.lean` models two parts of `src/oxygen.rs`; see
+[FIXED.md](FIXED.md) for the number formats.
 
-Monotonicity is instead proved under the binary64 rounding model, in
-`DecoSpec/CnsMonotone.lean` (1 theorem). Within a segment the limit is
-`m0 + (m1 - m0) * ((p - p0) / (p1 - p0))` with every operation rounded; each
-step is monotone under nearest rounding, the span is positive and the table
-falls, so the rounded limit never rises with pressure (`fpCnsInterp_antitone`).
-With the exact nodes from Kani, the limit is nonincreasing over the whole
-table. As with the other rounding results, the operation sequence is matched to
-the Rust code by reading.
+- Recovery never raises the clock or takes it below zero
+  (`cnsRecoveryFx_range`). For a clock `c` and `t` milliseconds it is within
+  `2^-41 + c (t + 8) / 2^64` of the real `cnsRecovery` (`cnsRecoveryFx_error`).
+- Within a segment of the table a higher pressure never gives a longer limit, and
+  the limit lies between the segment's two (`cnsInterpFx_antitone`). A segment
+  ends on the table's own entry (`cnsInterpFx_end`), so the limit never rises with
+  pressure along the whole table.
 
-## Remaining implementation obligations
-
-The OTU specification uses the exact decimal exponent `83/100`. Rust's `0.83`
-literal is a nearby binary64 value, so a future implementation error bound must
-include exponent conversion as well as `libm::pow` accuracy. CNS table
-interpolation rounding, accumulation rounding and overflow rejection/rollback
-also need refinement proofs. The `exp2`-based recovery is refined in
-`DecoSpec/OxygenRounding.lean` (2 theorems): libm's exp2 is within
-`2^-47 + 2^-1074` of `2^x` on every finite nonpositive argument
-(`exp2Output_accuracy`), and the computed recovery of a clock up to 16 is
-within `2^-47 + 16 (2^-47 + 2^-1074)` plus the rounded division's share of the
-real `cnsRecovery` (`fpCnsRecovery_error`). Table range
-verification alone does not establish those properties. The specifications do
-not model OTU recovery; the production surface-interval code retains OTU.
+Still open: error bounds for the oxygen units, whose exponent `0.83` goes through
+`log2` and `exp2`, for the limit past the table, which does too, and for charges
+added up over a dive. Tests compare all three with high-precision or
+floating-point references.
 
 ## The limit past the table
 
@@ -94,6 +71,5 @@ clock limit(p)  = table(p)                        for p <= 1.6
 
 These are facts about the formula. They do not say the formula describes oxygen
 tolerance: no published table names limits above 1.6 bar, and the continuation
-is an extrapolation. Nor do they cover `libm::pow`, which evaluates it; the Kani
-harness for the implemented function's range exceeds its time limit and sits
-outside the passing inventory.
+is an extrapolation. Nor do they bound the error of the fixed-point `exp2` that
+evaluates it.

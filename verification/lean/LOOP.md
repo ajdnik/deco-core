@@ -35,7 +35,8 @@ the specification is of the total.
   is why a loop leg can be integrated in closed form, and why the
   implementation cuts a leg at the two band edges.
 
-Not covered: the split between the two inert gases, the oxygen partial pressure
-charged to the oxygen clocks, legs that cross a band edge as a whole (each piece
-is covered; their composition is the split theorem in `Kinetics.lean`), and all
-floating-point behaviour.
+Not covered in this file: the oxygen partial pressure charged to the oxygen
+clocks, the split between the two inert gases, and legs that cross a band edge as
+a whole (each piece is covered; their composition is the split theorem in
+`Kinetics.lean`). [FIXED.md](FIXED.md) covers the last two, and the library's own
+arithmetic.

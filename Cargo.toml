@@ -18,9 +18,6 @@ serde = { version = "1", optional = true, default-features = false, features = [
 # The last floating-point release, as the reference the fixed-point model is
 # held to.
 deco-core-f64 = { package = "deco-core", version = "=0.3.1" }
-# What the Lean model of `exp2` is checked against in tests/exp2_model, until the
-# fixed-point proofs replace it.
-libm = "=0.2.16"
 # Benchmarks only. Default features off: no plotting, no rayon.
 criterion = { version = "0.7", default-features = false }
 # Round-trips the serde impls in the integration tests.

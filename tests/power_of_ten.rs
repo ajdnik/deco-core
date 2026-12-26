@@ -146,7 +146,7 @@ impl BodyVisitor<'_> {
             [module] if self.modules.contains(*module) => String::new(),
             [ty] if ty.starts_with(char::is_uppercase) => (*ty).to_owned(),
             [module, ty] if self.modules.contains(*module) => (*ty).to_owned(),
-            // External crates (libm::exp2) and anything else.
+            // External crates and anything else.
             _ => return,
         };
         self.calls.insert((owner, name.clone()));

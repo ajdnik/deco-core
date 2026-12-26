@@ -209,17 +209,17 @@ nightly workspace; the library's Rust 1.85 and `no_std` builds remain unchanged.
 Two kinds of proof sit alongside the tests. [Kani](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
 checks contracts on the compiled Rust code: constructors and validators accept
 exactly their documented domains, rejected updates leave the model unchanged,
-snapshots round-trip, the numerical kernels stay finite and between their
-endpoint tensions for every finite input, and the planner's guards and stop
+snapshots round-trip, the numerical kernels stay between their endpoint
+tensions for every input, and the planner's guards and stop
 search behave as specified. A [Lean specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/README.md)
 proves the model's mathematics over the reals: tissue kinetics, gradient
 factors and the sliding-GF ceiling, the planner's stop search, oxygen clocks
-and rebreather loops. It also models the library's binary64 rounding operation
-by operation, and bounds how far rounding can move the reported ceiling after a
-dive of constant-depth segments, from depth and gas through to the ceiling.
+and rebreather loops. It also models the library's fixed-point arithmetic
+operation by operation, and bounds how far it can move the reported ceiling after
+a dive, from depth and gas through to the ceiling.
 
 Both run in CI on every pull request and are required to merge. The
 [verification overview](https://github.com/ajdnik/deco-core/blob/main/verification/OVERVIEW.md)
-summarises what is guaranteed, what each guarantee rests on (the rounding
-model, facts imported from Kani, and the working domain), and what is still
+summarises what is guaranteed, what each guarantee rests on (the model of
+the arithmetic, and the working domain), and what is still
 open. None of it is a claim that the model is physiologically safe.

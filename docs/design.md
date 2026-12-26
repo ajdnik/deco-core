@@ -10,7 +10,7 @@ depending on the device not to reset or hang.
 
 | Property | How |
 |---|---|
-| `no_std` | Always. `libm` supplies the transcendentals. Verified by building for `riscv32imac-unknown-none-elf`. |
+| `no_std` | Always, with no dependency unless `serde` is on. Verified by building for `riscv32imac-unknown-none-elf`. |
 | No allocation | No `alloc` dependency. The planner writes into a slice you own. |
 | No `unsafe` | `unsafe_code = "forbid"` in `[lints]`. |
 | Panic-free paths | Checked accessors and explicit validation errors. Clippy's `indexing_slicing` and `arithmetic_side_effects` lints are on. |
@@ -97,11 +97,13 @@ are checked from the source by `tests/power_of_ten.rs`:
 | 8. Limited preprocessor | Only allowlisted macros. |
 | 9. Restricted indirection | No `dyn` or function pointer types outside an allowlist. |
 
-## Pinned numerics
+## No floating point
 
-`libm` is pinned to an exact version (`=0.2.16`). The numerical proofs target
-that implementation and its exact tables, so a silent upgrade would invalidate
-them. See [Validation](crate::guide::validation).
+The library computes in integers, so a result does not depend on the target, the
+compiler's flags or a math library, and a processor without an FPU needs no
+soft-float routines. The constants of the math core are generated, and CI checks
+them. How far the arithmetic can be from the real-number model is proved; see
+[Validation](crate::guide::validation).
 
 ## One path per item
 
