@@ -1,0 +1,31 @@
+[package]
+name = "deco-core-mcu"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+# Separate from the library, like the fuzz crate: it needs a bare-metal target.
+[workspace]
+
+[dependencies]
+cortex-m = "0.7"
+cortex-m-rt = "0.7"
+cortex-m-semihosting = "0.5"
+deco-core = { path = "../.." }
+panic-halt = "1"
+
+[[bin]]
+name = "bench"
+test = false
+bench = false
+
+[[bin]]
+name = "empty"
+test = false
+bench = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+debug = 1

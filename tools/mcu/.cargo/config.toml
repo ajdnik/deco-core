@@ -1,0 +1,7 @@
+[build]
+target = "thumbv6m-none-eabi"
+
+[target.thumbv6m-none-eabi]
+rustflags = ["-C", "link-arg=-Tlink.x"]
+# One virtual nanosecond per instruction, so timers count instructions.
+runner = "qemu-system-arm -M microbit -nographic -icount shift=0 -semihosting-config enable=on,target=native -kernel"
