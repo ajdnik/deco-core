@@ -19,7 +19,7 @@ theorem round_forty (q : ℕ) : (q + 2 ^ 39) / 2 ^ 40 = q / 2 ^ 40 + q / 2 ^ 39 
 theorem low_bit (q : ℕ) : q % 2 ^ 64 / 2 ^ 39 % 2 = q / 2 ^ 39 % 2 := by omega
 
 /-- `mul_shift` by 40, where the result fits 63 bits: rounded to nearest. -/
-theorem mul_shift_forty_spec (a b : Std.U64) (h : a.val * b.val < 2 ^ 80) :
+theorem mul_shift_forty_spec (a b : Std.U64) (h : a.val * b.val < 2 ^ 103) :
     deco_core.fixed.mul_shift a b 40#u32 ⦃ r => r.val = (a.val * b.val + 2 ^ 39) / 2 ^ 40 ⦄ := by
   have h64 : core.num.U64.BITS.val = 64 := by simp [core.num.U64.BITS]
   unfold deco_core.fixed.mul_shift
@@ -36,7 +36,7 @@ theorem mul_shift_forty_spec (a b : Std.U64) (h : a.val * b.val < 2 ^ 80) :
   refine spec_ok_bind ?_
   step as ⟨high, low, hhigh, hlow⟩
   generalize a.val * b.val = q at h hhigh hlow ⊢
-  have hhigh' : high.val < 2 ^ 16 := by omega
+  have hhigh' : high.val < 2 ^ 39 := by omega
   step as ⟨i, hi⟩
   have hi0 : ¬ (i != 0#u64) = true := by
     have : i = 0#u64 := by

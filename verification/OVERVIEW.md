@@ -92,8 +92,8 @@ specification and fails unless each depends only on `propext`,
 
 **The Lean definitions stand in for the Rust code.** They are the same integer
 operations in the same order. For the arithmetic kernels, the model's ceiling, the
-oxygen clocks, and stays and moves on open circuit or a loop that is
-[proved](extracted/README.md); for the rest it is by reading. What a script can
+oxygen clocks, stays and moves on open circuit or a loop, and a step of the planner
+that is [proved](extracted/README.md); for the rest it is by reading. What a script can
 compare, `check_fixed_model.py` does, in CI: the constant tables, the published
 coefficients, and the kernels against the Rust unit tests' vectors. There is no
 rounding mode to trust. Lean's integers do not wrap; Kani checks the functions it
@@ -123,14 +123,17 @@ theorem states its own.
 - **The planner loop.** Termination is proved for a model of the step machine
   through any number of stops and gas switches, given that waiting and
   ascending do not raise the ceiling, which is proved only for off-gassing
-  compartments. Continuous ascent clearance remains open, and so does the
-  correspondence of the model with the Rust code outside the stop search.
+  compartments. Continuous ascent clearance remains open. What one step of the Rust
+  planner does is [proved](extracted/README.md); that the model of the loop is the
+  same machine is by reading, except for the stop search and that no leg goes down.
 - **A proved Rust-to-Lean link**, which would make the fixed-point results
   unconditional. [`extracted`](extracted/README.md) translates the Rust code to
   Lean and proves that the arithmetic kernels, the model's ceiling, the
   oxygen clocks, and stays and moves on open circuit or a rebreather loop are the
-  definitions in `lean`, and so is the planner's stop search. The planner's travel
-  between stops is still to be linked.
+  definitions in `lean`, and so is the planner's stop search. It also proves what a
+  step of the planner does. Still by reading are `plan_ascent`, the constructors and
+  the settings' checks, and the tools and their models of the Rust library are
+  trusted.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 

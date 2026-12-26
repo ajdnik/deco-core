@@ -81,8 +81,9 @@ through any number of stops and gas switches, given
   the next stop up;
 - the leg right after a stop goes up.
 
-The last three hold when waiting and ascending do not raise the ceiling, proved
-for off-gassing compartments in `DecoSpec/StopCeiling.lean`; beyond that case
+[`../extracted`](../extracted/README.md) proves the second for the Rust code. The
+last three hold when waiting and ascending do not raise the ceiling, proved for
+off-gassing compartments in `DecoSpec/StopCeiling.lean`; beyond that case
 they are assumptions. Without the third, `plan_leg` can cap a leg at the
 diver's depth when the ceiling on arrival would be deeper than the start, and
 the planner would repeat that step until its budget runs out. A sweep of 2,400

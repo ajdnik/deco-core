@@ -413,4 +413,87 @@ theorem meters_le_spec (x y : deco_core.units.Meters) :
     deco_core.units.Meters.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
   split_ifs <;> simp <;> omega
 
+theorem meters_lt_eq (x y : deco_core.units.Meters) :
+    core.cmp.PartialOrd.lt.default deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters x y =
+      ok (decide (x.val < y.val)) := by
+  obtain ⟨r, hr, hp⟩ := WP.spec_imp_exists (meters_lt_spec x y)
+  rw [hr, hp]
+
+theorem meters_le_eq (x y : deco_core.units.Meters) :
+    core.cmp.PartialOrd.le.default deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters x y =
+      ok (decide (x.val ≤ y.val)) := by
+  obtain ⟨r, hr, hp⟩ := WP.spec_imp_exists (meters_le_spec x y)
+  rw [hr, hp]
+
+theorem meters_gt_eq (x y : deco_core.units.Meters) :
+    core.cmp.PartialOrd.gt.default deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters x y =
+      ok (decide (y.val < x.val)) := by
+  simp only [core.cmp.PartialOrd.gt.default,
+    deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters.partial_cmp,
+    deco_core.units.Meters.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+theorem meters_ge_eq (x y : deco_core.units.Meters) :
+    core.cmp.PartialOrd.ge.default deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters x y =
+      ok (decide (y.val ≤ x.val)) := by
+  simp only [core.cmp.PartialOrd.ge.default,
+    deco_core.units.Meters.Insts.CoreCmpPartialOrdMeters.partial_cmp,
+    deco_core.units.Meters.Insts.CoreCmpOrd.cmp, i64_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+theorem meters_ne_eq (x y : deco_core.units.Meters) :
+    core.cmp.PartialEq.ne.default deco_core.units.Meters.Insts.CoreCmpPartialEqMeters x y =
+      ok (decide (x.val ≠ y.val)) := by
+  have h : x = y ↔ x.val = y.val := ⟨fun h => by rw [h], fun h => IScalar.eq_of_val_eq h⟩
+  simp only [core.cmp.PartialEq.ne.default,
+    deco_core.units.Meters.Insts.CoreCmpPartialEqMeters.eq, bind_ok, h]
+  by_cases h' : x.val = y.val <;> simp [h']
+
+theorem meters_min_spec (x y : deco_core.units.Meters) :
+    core.cmp.Ord.min.default deco_core.units.Meters.Insts.CoreCmpOrd x y ⦃ r =>
+      r.val = min x.val y.val ⦄ := by
+  simp only [core.cmp.Ord.min.default, deco_core.units.Meters.Insts.CoreCmpOrd.cmp, i64_cmp_eq,
+    bind_ok]
+  split_ifs <;> simp only [WP.spec_ok] <;> omega
+
+theorem meters_zero : deco_core.units.Meters.ZERO.val = 0 := by simp [deco_core.units.Meters.ZERO]
+
+theorem meters_sub_spec (x y : deco_core.units.Meters) (h1 : -2 ^ 63 ≤ x.val - y.val)
+    (h2 : x.val - y.val < 2 ^ 63) :
+    deco_core.units.Meters.Insts.CoreOpsArithSubMetersMeters.sub x y ⦃ r =>
+      r.val = x.val - y.val ⦄ := by
+  unfold deco_core.units.Meters.Insts.CoreOpsArithSubMetersMeters.sub
+  step as ⟨r, hr⟩
+  exact hr
+
+theorem meters_add_spec (x y : deco_core.units.Meters) (h : 0 ≤ y.val) :
+    deco_core.units.Meters.Insts.CoreOpsArithAddMetersMeters.add x y ⦃ r =>
+      r.val = min (x.val + y.val) (2 ^ 63 - 1) ⦄ := by
+  unfold deco_core.units.Meters.Insts.CoreOpsArithAddMetersMeters.add
+  step with i64_saturating_add_top_spec x y h as ⟨r, hr⟩
+  exact hr
+
+theorem fraction_lt_eq (x y : deco_core.units.Fraction) :
+    core.cmp.PartialOrd.lt.default deco_core.units.Fraction.Insts.CoreCmpPartialOrdFraction x y =
+      ok (decide (x.val < y.val)) := by
+  simp only [core.cmp.PartialOrd.lt.default,
+    deco_core.units.Fraction.Insts.CoreCmpPartialOrdFraction.partial_cmp,
+    deco_core.units.Fraction.Insts.CoreCmpOrd.cmp, u32_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+theorem fraction_le_eq (x y : deco_core.units.Fraction) :
+    core.cmp.PartialOrd.le.default deco_core.units.Fraction.Insts.CoreCmpPartialOrdFraction x y =
+      ok (decide (x.val ≤ y.val)) := by
+  simp only [core.cmp.PartialOrd.le.default,
+    deco_core.units.Fraction.Insts.CoreCmpPartialOrdFraction.partial_cmp,
+    deco_core.units.Fraction.Insts.CoreCmpOrd.cmp, u32_cmp_eq, bind_ok]
+  split_ifs <;> simp <;> omega
+
+theorem bar_ne_eq (x y : deco_core.units.Bar) :
+    core.cmp.PartialEq.ne.default deco_core.units.Bar.Insts.CoreCmpPartialEqBar x y =
+      ok (decide (x ≠ y)) := by
+  have h : x.val = y.val ↔ x = y := ⟨fun h => IScalar.eq_of_val_eq h, fun h => by rw [h]⟩
+  simp only [core.cmp.PartialEq.ne.default, bar_eq, bind_ok, h]
+  by_cases h' : x = y <;> simp [h']
+
 end DecoLink
