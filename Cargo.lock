@@ -135,11 +135,20 @@ name = "deco-core"
 version = "0.3.1"
 dependencies = [
  "criterion",
- "libm",
+ "deco-core 0.3.1 (registry+https://github.com/rust-lang/crates.io-index)",
  "proc-macro2",
  "serde",
  "serde_json",
  "syn 3.0.10",
+]
+
+[[package]]
+name = "deco-core"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ecd7c4e55e54c33a16e90137fba5075ec63e5d2c7461bf67a84fd1b7108dcb4"
+dependencies = [
+ "libm",
 ]
 
 [[package]]

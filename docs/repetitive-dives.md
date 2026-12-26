@@ -22,7 +22,7 @@ use deco_core::prelude::*;
 fn no_stop_time(model: &DecoModel, depth: Meters) -> Result<Minutes, Error> {
     match model.no_decompression_limit(depth, Gas::AIR)? {
         Ndl::Limit(time) | Ndl::BeyondHorizon(time) => Ok(time),
-        Ndl::Unlimited => Ok(Minutes::new(f64::INFINITY)),
+        Ndl::Unlimited => Ok(Minutes::from_millis(i64::MAX)),
         Ndl::AlreadyInDecompression => Ok(Minutes::ZERO),
     }
 }
@@ -33,20 +33,20 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    let second_dive = Meters::new(18.0);
+    let second_dive = Meters::new(18);
     let fresh = no_stop_time(&model, second_dive)?;
 
     // First dive: 12 minutes at 30 m, then a direct ascent at 10 m/min.
-    let first_dive = Meters::new(30.0);
-    model.record(first_dive, Minutes::new(12.0), Gas::AIR)?;
-    model.record_transit(first_dive, Meters::ZERO, Minutes::new(3.0), Gas::AIR)?;
+    let first_dive = Meters::new(30);
+    model.record(first_dive, Minutes::new(12), Gas::AIR)?;
+    model.record_transit(first_dive, Meters::ZERO, Minutes::new(3), Gas::AIR)?;
 
     // One hour at the surface.
-    model.surface_interval(Minutes::new(60.0))?;
+    model.surface_interval(Minutes::new(60))?;
     let after_one_hour = no_stop_time(&model, second_dive)?;
 
     // Two more hours.
-    model.surface_interval(Minutes::new(120.0))?;
+    model.surface_interval(Minutes::new(120))?;
     let after_three_hours = no_stop_time(&model, second_dive)?;
 
     // Residual nitrogen shortens the second dive, less so as time passes.
@@ -87,10 +87,10 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    on_air.record(Meters::new(30.0), Minutes::new(20.0), Gas::AIR)?;
+    on_air.record(Meters::new(30), Minutes::new(20), Gas::AIR)?;
     let mut on_oxygen = on_air;
 
-    let half_hour = Minutes::new(30.0);
+    let half_hour = Minutes::new(30);
     on_air.surface_interval(half_hour)?;
     on_oxygen.surface_interval_on(half_hour, Gas::OXYGEN)?;
 
@@ -135,14 +135,14 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    assert!(model.permits_altitude(Meters::new(2400.0)));
+    assert!(model.permits_altitude(Meters::new(2400)));
 
-    model.record(Meters::new(30.0), Minutes::new(10.0), Gas::AIR)?;
-    model.record_transit(Meters::new(30.0), Meters::ZERO, Minutes::new(3.0), Gas::AIR)?;
+    model.record(Meters::new(30), Minutes::new(10), Gas::AIR)?;
+    model.record_transit(Meters::new(30), Meters::ZERO, Minutes::new(3), Gas::AIR)?;
 
     // Clear to surface, but not to go straight up to cabin altitude.
     assert!(!model.in_decompression());
-    assert!(!model.permits_altitude(Meters::new(2400.0)));
+    assert!(!model.permits_altitude(Meters::new(2400)));
     Ok(())
 }
 ```
@@ -169,7 +169,7 @@ surface pressure:
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Error> {
-    let lake = Environment::fresh_at_altitude(Meters::new(1800.0))?;
+    let lake = Environment::fresh_at_altitude(Meters::new(1800))?;
     let model = DecoModel::new(lake, Variant::C, GradientFactors::MODERATE);
 
     assert!(model.environment().surface_pressure() < Bar::STANDARD_ATMOSPHERE);
@@ -186,7 +186,7 @@ they had there, and their no-stop times are shorter for it.
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Error> {
-    let lake = Environment::fresh_at_altitude(Meters::new(2000.0))?;
+    let lake = Environment::fresh_at_altitude(Meters::new(2000))?;
     let (variant, gf) = (Variant::C, GradientFactors::MODERATE);
 
     // Drove up from the coast three hours ago.
@@ -195,7 +195,7 @@ fn main() -> Result<(), Error> {
         variant,
         gf,
         Bar::STANDARD_ATMOSPHERE,
-        Minutes::new(180.0),
+        Minutes::new(180),
     )?;
     let local = DecoModel::new(lake, variant, gf);
     assert!(arrived.tissues().nitrogen()[15] > local.tissues().nitrogen()[15]);
@@ -219,11 +219,11 @@ fn main() -> Result<(), Error> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record(Meters::new(25.0), Minutes::new(20.0), Gas::AIR)?;
-    model.surface_interval(Minutes::new(90.0))?;
+    model.record(Meters::new(25), Minutes::new(20), Gas::AIR)?;
+    model.surface_interval(Minutes::new(90))?;
     let at_sea = model.surface_supersaturation();
 
-    model.set_environment(Environment::fresh_at_altitude(Meters::new(1800.0))?)?;
+    model.set_environment(Environment::fresh_at_altitude(Meters::new(1800))?)?;
     // The same loading is closer to its limits under less atmosphere.
     assert!(model.surface_supersaturation() > at_sea);
     Ok(())

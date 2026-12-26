@@ -6,31 +6,43 @@ use libfuzzer_sys::fuzz_target;
 
 fuzz_target!(|data: &[u8]| {
     let mut input = Input::new(data);
-    let a = input.float();
-    let b = input.float();
-    let c = input.float();
-    let gas = Gas::new(a, b);
+    // Each value serves as the raw steps of whatever is under test.
+    let a = input.raw();
+    let b = input.raw();
+    let c = input.raw();
+    let (bar_a, bar_b) = (Bar::from_bits(a), Bar::from_bits(b));
+    let (meters_a, meters_b) = (Meters::from_bits(a), Meters::from_bits(b));
+    let (minutes_b, minutes_c) = (Minutes::from_bits(b), Minutes::from_bits(c));
+    let in_range = |pressure: Bar| pressure > Bar::ZERO && pressure <= Bar::MAX;
+
+    let (part_a, part_b) = (Fraction::from_bits(a as u32), Fraction::from_bits(b as u32));
+    let gas = Gas::new(part_a, part_b);
+    // One step over the whole is two shares that were each rounded.
     assert_eq!(
         gas.is_ok(),
-        a.is_finite() && b.is_finite() && a >= 0.0 && b >= 0.0 && a + b <= 1.0
+        u64::from(part_a.to_bits()) + u64::from(part_b.to_bits())
+            <= u64::from(Fraction::ONE.to_bits()) + 1
     );
     if let Ok(gas) = gas {
         assert_gas(gas);
     }
+    let (percent_a, percent_b) = (a as u32, b as u32);
     assert_eq!(
-        GradientFactors::new(a, b).is_ok(),
-        a.is_finite() && b.is_finite() && (0.0..=1.0).contains(&a) && (0.0..=1.0).contains(&b)
+        GradientFactors::from_percent(percent_a, percent_b).is_ok(),
+        percent_a <= 100 && percent_b <= 100
     );
     assert_eq!(
-        Environment::new(Bar::new(a), b).is_ok(),
-        a.is_finite() && a > Bar::WATER_VAPOUR.get() && b.is_finite() && b > 0.0
+        Environment::new(bar_a, meters_b).is_ok(),
+        in_range(bar_a)
+            && bar_a > Bar::WATER_VAPOUR
+            && (Meters::new(1)..=Meters::new(100)).contains(&meters_b)
     );
 
     let gas = input.gas();
     let initial = Tissues::equilibrated(Bar::STANDARD_ATMOSPHERE, Gas::AIR).unwrap();
     let mut tissues = initial;
     if tissues
-        .constant_depth(Bar::new(a), gas, Minutes::new(b), Variant::C)
+        .constant_depth(bar_a, gas, minutes_b, Variant::C)
         .is_err()
     {
         assert_eq!(tissues, initial);
@@ -38,43 +50,40 @@ fuzz_target!(|data: &[u8]| {
     assert_tissues(&tissues);
     let before = tissues;
     if tissues
-        .transit(Bar::new(a), Bar::new(b), gas, Minutes::new(c), Variant::C)
+        .transit(bar_a, bar_b, gas, minutes_c, Variant::C)
         .is_err()
     {
         assert_eq!(tissues, before);
     }
     assert_tissues(&tissues);
-    if let Ok(tissues) = Tissues::from_tensions([a; 16], [b; 16]) {
+    if let Ok(tissues) = Tissues::from_tensions([bar_a; 16], [bar_b; 16]) {
         assert_tissues(&tissues);
     }
 
     let mut oxygen = OxygenExposure::new();
     oxygen
-        .accumulate(Bar::new(1.0), Minutes::new(30.0))
+        .accumulate(Bar::from_millibar(1000), Minutes::new(30))
         .unwrap();
     let before = oxygen;
-    if oxygen.accumulate(Bar::new(a), Minutes::new(b)).is_err() {
+    if oxygen.accumulate(bar_a, minutes_b).is_err() {
         assert_eq!(oxygen, before);
     }
     assert_oxygen(&oxygen);
     let before = oxygen;
-    if oxygen.decay_cns(Minutes::new(c)).is_err() {
+    if oxygen.decay_cns(minutes_c).is_err() {
         assert_eq!(oxygen, before);
     }
     assert_oxygen(&oxygen);
 
-    let mut rebreather = Rebreather::new(Bar::new(1.3), gas).unwrap();
+    let mut rebreather = Rebreather::new(Bar::from_millibar(1300), gas).unwrap();
     let before = rebreather;
-    if rebreather.set_setpoint(Bar::new(a)).is_err() {
+    if rebreather.set_setpoint(bar_a).is_err() {
         assert_eq!(rebreather, before);
     }
-    if let Ok(loop_gas) = rebreather.loop_gas(Bar::new(b)) {
+    if let Ok(loop_gas) = rebreather.loop_gas(bar_b) {
         assert_gas(loop_gas);
     }
-    assert_eq!(
-        rebreather.can_hold_setpoint(Bar::new(b)).is_ok(),
-        b.is_finite() && b > 0.0
-    );
+    assert_eq!(rebreather.can_hold_setpoint(bar_b).is_ok(), in_range(bar_b));
 
     let mut model = DecoModel::new(
         Environment::default(),
@@ -82,20 +91,20 @@ fuzz_target!(|data: &[u8]| {
         GradientFactors::default(),
     );
     let before = model;
-    if model.record(Meters::new(a), Minutes::new(b), gas).is_err() {
+    if model.record(meters_a, minutes_b, gas).is_err() {
         assert_eq!(model, before);
     }
     assert_model(&model);
     let before = model;
     if model
-        .record_transit(Meters::new(a), Meters::new(b), Minutes::new(c), gas)
+        .record_transit(meters_a, meters_b, minutes_c, gas)
         .is_err()
     {
         assert_eq!(model, before);
     }
     assert_model(&model);
     let before = model;
-    if model.surface_interval(Minutes::new(c)).is_err() {
+    if model.surface_interval(minutes_c).is_err() {
         assert_eq!(model, before);
     }
     assert_model(&model);

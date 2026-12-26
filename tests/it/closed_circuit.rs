@@ -6,19 +6,17 @@ use deco_core::*;
 const WATER_VAPOUR: f64 = 0.0627;
 
 fn air_loop() -> Rebreather {
-    Rebreather::new(Bar::new(1.3), Gas::AIR).unwrap()
+    Rebreather::new(bar(1.3), Gas::AIR).unwrap()
 }
 
 fn trimix_loop() -> Rebreather {
-    Rebreather::new(Bar::new(1.3), Gas::trimix(0.10, 0.50).unwrap()).unwrap()
+    Rebreather::new(bar(1.3), mix(0.10, 0.50).unwrap()).unwrap()
 }
 
 /// A model held on the loop at `depth` long enough to reach equilibrium.
 fn saturated_on(ccr: &Rebreather, depth: f64) -> DecoModel {
     let mut model = surface_model();
-    model
-        .record_loop(Meters::new(depth), Minutes::new(100_000.0), ccr)
-        .unwrap();
+    model.record_loop(m(depth), mins(100_000.0), ccr).unwrap();
     model
 }
 
@@ -27,38 +25,50 @@ fn the_loop_delivers_what_is_left_after_vapour_and_the_setpoint() {
     let env = Environment::SEA_LEVEL_SALT;
     // 30 m on an air diluent: the setpoint is held, and the tissues settle at
     // ambient less water vapour less 1.3 bar of oxygen, all of it nitrogen.
-    let ambient = env.ambient_at(Meters::new(30.0)).get();
+    let ambient = env.ambient_at(m(30.0)).to_f64();
     let model = saturated_on(&air_loop(), 30.0);
     for i in 0..COMPARTMENTS {
         close(
-            model.tissues().nitrogen()[i],
+            model.tissues().nitrogen()[i].to_f64(),
             ambient - WATER_VAPOUR - 1.3,
             1e-9,
         );
-        assert_eq!(model.tissues().helium()[i], 0.0);
+        assert_eq!(model.tissues().helium()[i].to_f64(), 0.0);
     }
 
     // A trimix diluent splits the same inert pressure in its own ratio.
     let model = saturated_on(&trimix_loop(), 60.0);
-    let inert = env.ambient_at(Meters::new(60.0)).get() - WATER_VAPOUR - 1.3;
-    close(model.tissues().helium()[0], inert * 0.50 / 0.90, 1e-9);
-    close(model.tissues().nitrogen()[0], inert * 0.40 / 0.90, 1e-9);
+    let inert = env.ambient_at(m(60.0)).to_f64() - WATER_VAPOUR - 1.3;
+    close(
+        model.tissues().helium()[0].to_f64(),
+        inert * 0.50 / 0.90,
+        1e-9,
+    );
+    close(
+        model.tissues().nitrogen()[0].to_f64(),
+        inert * 0.40 / 0.90,
+        1e-9,
+    );
 
     // At the surface 1.3 bar cannot be reached: the loop is oxygen and the
     // tissues wash out completely.
     let model = saturated_on(&air_loop(), 0.0);
-    assert!(model.tissues().nitrogen().iter().all(|n2| *n2 < 1e-9));
+    assert!(
+        model
+            .tissues()
+            .nitrogen()
+            .iter()
+            .all(|n2| n2.to_f64() < 1e-9)
+    );
 
     // Past 52 m an air diluent alone delivers 1.3 bar: the loop is air.
     let deep = saturated_on(&air_loop(), 70.0);
     let mut on_air = surface_model();
-    on_air
-        .record(Meters::new(70.0), Minutes::new(100_000.0), Gas::AIR)
-        .unwrap();
+    on_air.record(m(70.0), mins(100_000.0), Gas::AIR).unwrap();
     for i in 0..COMPARTMENTS {
         close(
-            deep.tissues().nitrogen()[i],
-            on_air.tissues().nitrogen()[i],
+            deep.tissues().nitrogen()[i].to_f64(),
+            on_air.tissues().nitrogen()[i].to_f64(),
             1e-9,
         );
     }
@@ -70,9 +80,9 @@ fn the_three_loop_regimes_meet_without_a_step() {
     let inspired = |ambient: f64| {
         let mut model = surface_model();
         model
-            .record_loop_pressure(Bar::new(ambient), Minutes::new(100_000.0), &ccr)
+            .record_loop_pressure(bar(ambient), mins(100_000.0), &ccr)
             .unwrap();
-        model.tissues().nitrogen()[0]
+        model.tissues().nitrogen()[0].to_f64()
     };
     // Oxygen only up to setpoint plus vapour; diluent only from 1.3 / 0.21
     // plus vapour.
@@ -100,12 +110,7 @@ fn a_loop_transit_matches_the_same_leg_taken_in_tiny_holds() {
             let minutes = 6.0;
             let mut exact = loaded();
             exact
-                .record_loop_transit(
-                    Meters::new(from),
-                    Meters::new(to),
-                    Minutes::new(minutes),
-                    &ccr,
-                )
+                .record_loop_transit(m(from), m(to), mins(minutes), &ccr)
                 .unwrap();
 
             let pieces = 20_000;
@@ -113,31 +118,31 @@ fn a_loop_transit_matches_the_same_leg_taken_in_tiny_holds() {
             for i in 0..pieces {
                 let mid = from + (to - from) * (f64::from(i) + 0.5) / f64::from(pieces);
                 stepped
-                    .record_loop(
-                        Meters::new(mid),
-                        Minutes::new(minutes / f64::from(pieces)),
-                        &ccr,
-                    )
+                    .record_loop(m(mid), mins(minutes / f64::from(pieces)), &ccr)
                     .unwrap();
             }
             for i in 0..COMPARTMENTS {
                 close(
-                    exact.tissues().nitrogen()[i],
-                    stepped.tissues().nitrogen()[i],
+                    exact.tissues().nitrogen()[i].to_f64(),
+                    stepped.tissues().nitrogen()[i].to_f64(),
                     1e-6,
                 );
                 close(
-                    exact.tissues().helium()[i],
-                    stepped.tissues().helium()[i],
+                    exact.tissues().helium()[i].to_f64(),
+                    stepped.tissues().helium()[i].to_f64(),
                     1e-6,
                 );
             }
             // Oxygen on a leg is charged at the mean of its two ends, as it is
             // on open circuit, so the clocks agree closely but not exactly.
-            close(exact.oxygen().otu(), stepped.oxygen().otu(), 0.05);
             close(
-                exact.oxygen().cns_percent(),
-                stepped.oxygen().cns_percent(),
+                exact.oxygen().otu().to_f64(),
+                stepped.oxygen().otu().to_f64(),
+                0.05,
+            );
+            close(
+                exact.oxygen().cns_percent().to_f64(),
+                stepped.oxygen().cns_percent().to_f64(),
                 0.1,
             );
         }
@@ -147,15 +152,17 @@ fn a_loop_transit_matches_the_same_leg_taken_in_tiny_holds() {
 #[test]
 fn the_oxygen_clocks_run_at_the_setpoint() {
     let mut model = surface_model();
-    model
-        .record_loop(Meters::new(30.0), Minutes::new(60.0), &air_loop())
-        .unwrap();
+    model.record_loop(m(30.0), mins(60.0), &air_loop()).unwrap();
     // NOAA allows 180 minutes at 1.3 bar.
-    close(model.oxygen().cns_percent(), 100.0 * 60.0 / 180.0, 1e-9);
     close(
-        model.oxygen().otu(),
-        60.0 * ((1.3_f64 - 0.5) / 0.5).powf(0.83),
+        model.oxygen().cns_percent().to_f64(),
+        100.0 * 60.0 / 180.0,
         1e-9,
+    );
+    close(
+        model.oxygen().otu().to_f64(),
+        60.0 * ((1.3_f64 - 0.5) / 0.5).powf(0.83),
+        1e-8, // the rate is held to 32 fractional bits
     );
 }
 
@@ -165,19 +172,16 @@ fn the_dedicated_loop_path_loads_a_little_less_than_recording_the_loop_gas() {
     // inert fraction as well as off the oxygen: (1 - sp / P) * (P - wv). The
     // loop path takes it off once: P - wv - sp. The difference is sp * wv / P.
     let ccr = air_loop();
-    let depth = Meters::new(30.0);
+    let depth = m(30.0);
     let ambient = Environment::SEA_LEVEL_SALT.ambient_at(depth);
     let on_loop = saturated_on(&ccr, 30.0);
     let mut as_gas = surface_model();
     as_gas
-        .record(
-            depth,
-            Minutes::new(100_000.0),
-            ccr.loop_gas(ambient).unwrap(),
-        )
+        .record(depth, mins(100_000.0), ccr.loop_gas(ambient).unwrap())
         .unwrap();
-    let difference = as_gas.tissues().nitrogen()[0] - on_loop.tissues().nitrogen()[0];
-    close(difference, 1.3 * WATER_VAPOUR / ambient.get(), 1e-9);
+    let difference =
+        as_gas.tissues().nitrogen()[0].to_f64() - on_loop.tissues().nitrogen()[0].to_f64();
+    close(difference, 1.3 * WATER_VAPOUR / ambient.to_f64(), 1e-9);
 }
 
 #[test]
@@ -185,14 +189,14 @@ fn loop_updates_validate_and_are_atomic() {
     let ccr = air_loop();
     let mut model = loaded();
     let before = model;
-    let minute = Minutes::new(1.0);
-    let ten = Meters::new(10.0);
+    let minute = mins(1.0);
+    let ten = m(10.0);
     assert_eq!(
-        model.record_loop(Meters::new(-1.0), minute, &ccr),
+        model.record_loop(m(-1.0), minute, &ccr),
         Err(Error::InvalidInput(Field::Depth))
     );
     assert_eq!(
-        model.record_loop(ten, Minutes::new(f64::NAN), &ccr),
+        model.record_loop(ten, mins(-1.0), &ccr),
         Err(Error::InvalidInput(Field::Duration))
     );
     assert_eq!(
@@ -200,27 +204,27 @@ fn loop_updates_validate_and_are_atomic() {
         Err(Error::InvalidInput(Field::AmbientPressure))
     );
     assert_eq!(
-        model.record_loop_transit(Meters::new(-1.0), ten, minute, &ccr),
+        model.record_loop_transit(m(-1.0), ten, minute, &ccr),
         Err(Error::InvalidInput(Field::FromDepth))
     );
     assert_eq!(
-        model.record_loop_transit(ten, Meters::new(f64::NAN), minute, &ccr),
+        model.record_loop_transit(ten, m(-1.0), minute, &ccr),
         Err(Error::InvalidInput(Field::ToDepth))
     );
     assert_eq!(
-        model.record_loop_transit_pressure(Bar::ZERO, Bar::new(2.0), minute, &ccr),
+        model.record_loop_transit_pressure(Bar::ZERO, bar(2.0), minute, &ccr),
         Err(Error::InvalidInput(Field::StartingPressure))
     );
     assert_eq!(
-        model.record_loop_transit_pressure(Bar::new(2.0), Bar::new(-1.0), minute, &ccr),
+        model.record_loop_transit_pressure(bar(2.0), bar(-1.0), minute, &ccr),
         Err(Error::InvalidInput(Field::EndingPressure))
     );
     assert_eq!(
-        model.record_loop_transit(ten, Meters::new(20.0), Minutes::ZERO, &ccr),
+        model.record_loop_transit(ten, m(20.0), Minutes::ZERO, &ccr),
         Err(Error::InvalidInput(Field::Duration))
     );
     assert_eq!(
-        model.record_loop_transit(ten, ten, Minutes::new(-1.0), &ccr),
+        model.record_loop_transit(ten, ten, mins(-1.0), &ccr),
         Err(Error::InvalidInput(Field::Duration))
     );
     // No time passes: nothing happens.
@@ -239,32 +243,32 @@ fn loop_updates_validate_and_are_atomic() {
 
     // A diluent with no oxygen never delivers the setpoint on its own, so the
     // loop holds the setpoint however deep it goes.
-    let anoxic = Rebreather::new(Bar::new(1.3), Gas::new(0.0, 0.5).unwrap()).unwrap();
-    let deep = saturated_on(&anoxic, 200.0);
-    let inert = Environment::SEA_LEVEL_SALT
-        .ambient_at(Meters::new(200.0))
-        .get()
-        - WATER_VAPOUR
-        - 1.3;
-    close(deep.tissues().helium()[0], inert / 2.0, 1e-9);
-    close(deep.tissues().nitrogen()[0], inert / 2.0, 1e-9);
+    let anoxic = Rebreather::new(bar(1.3), mix(0.0, 0.5).unwrap()).unwrap();
+    let deep = saturated_on(&anoxic, 140.0);
+    let inert = Environment::SEA_LEVEL_SALT.ambient_at(m(140.0)).to_f64() - WATER_VAPOUR - 1.3;
+    close(deep.tissues().helium()[0].to_f64(), inert / 2.0, 1e-9);
+    close(deep.tissues().nitrogen()[0].to_f64(), inert / 2.0, 1e-9);
 
     // An oxygen diluent is an oxygen loop at any depth.
-    let oxygen = Rebreather::new(Bar::new(1.3), Gas::OXYGEN).unwrap();
+    let oxygen = Rebreather::new(bar(1.3), Gas::OXYGEN).unwrap();
     let washed = saturated_on(&oxygen, 6.0);
-    assert!(washed.tissues().nitrogen().iter().all(|n2| *n2 < 1e-9));
+    assert!(
+        washed
+            .tissues()
+            .nitrogen()
+            .iter()
+            .all(|n2| n2.to_f64() < 1e-9)
+    );
 }
 
 /// A dive to `depth` on `ccr`: three minutes down, `minutes` on the bottom.
 fn loop_dive(ccr: &Rebreather, depth: f64, minutes: f64) -> DecoModel {
     let mut model = surface_model();
-    let depth = Meters::new(depth);
+    let depth = m(depth);
     model
-        .record_loop_transit(Meters::ZERO, depth, Minutes::new(3.0), ccr)
+        .record_loop_transit(Meters::ZERO, depth, mins(3.0), ccr)
         .unwrap();
-    model
-        .record_loop(depth, Minutes::new(minutes), ccr)
-        .unwrap();
+    model.record_loop(depth, mins(minutes), ccr).unwrap();
     model
 }
 
@@ -275,12 +279,12 @@ fn a_loop_ascent_clears_every_stop_and_no_sooner() {
     for config in [
         AscentConfig::default(),
         AscentConfig::default()
-            .with_last_stop(Meters::new(6.0))
-            .with_surfacing_rate(3.0),
+            .with_last_stop(m(6.0))
+            .with_surfacing_rate(m(3.0)),
     ] {
         let mut model = loop_dive(&ccr, 60.0, 25.0);
         let before = model;
-        let from = Meters::new(60.0);
+        let from = m(60.0);
         let mut out = [Stop::default(); 32];
         let plan = model
             .plan_loop_ascent(from, &ccr, &config, &mut out)
@@ -308,11 +312,11 @@ fn a_loop_ascent_clears_every_stop_and_no_sooner() {
                 } else {
                     config.ascent_rate()
                 };
-                let leg = Minutes::new((depth.get() - next.get()) / rate);
+                let leg = mins((depth.to_f64() - next.to_f64()) / rate.to_f64());
                 model.record_loop_transit(*depth, next, leg, &ccr).unwrap();
-                travel += leg.get();
+                travel += leg.to_f64();
                 *depth = next;
-                assert!(model.ceiling().get() <= next.get() + 1e-6);
+                assert!(model.ceiling().to_f64() <= next.to_f64() + 1e-6);
             }
         };
         for (index, stop) in plan.stops.iter().enumerate() {
@@ -322,7 +326,7 @@ fn a_loop_ascent_clears_every_stop_and_no_sooner() {
             let next = plan.stops.get(index + 1).map_or(Meters::ZERO, |s| s.depth);
             let mut early = model;
             early
-                .record_loop(stop.depth, stop.duration - Minutes::new(1.0), &ccr)
+                .record_loop(stop.depth, stop.duration - mins(1.0), &ccr)
                 .unwrap();
             assert!(
                 early.ceiling() > next,
@@ -335,8 +339,8 @@ fn a_loop_ascent_clears_every_stop_and_no_sooner() {
         ascend(&mut model, &mut depth, Meters::ZERO);
         assert!(!model.in_decompression());
         close(
-            plan.time_to_surface.get(),
-            plan.stop_time.get() + travel,
+            plan.time_to_surface.to_f64(),
+            plan.stop_time.to_f64() + travel,
             1e-9,
         );
     }
@@ -344,10 +348,10 @@ fn a_loop_ascent_clears_every_stop_and_no_sooner() {
 
 #[test]
 fn staying_on_the_loop_beats_bailing_out_onto_the_diluent() {
-    let diluent = Gas::trimix(0.18, 0.45).unwrap();
-    let ccr = Rebreather::new(Bar::new(1.3), diluent).unwrap();
+    let diluent = mix(0.18, 0.45).unwrap();
+    let ccr = Rebreather::new(bar(1.3), diluent).unwrap();
     let model = loop_dive(&ccr, 50.0, 30.0);
-    let from = Meters::new(50.0);
+    let from = m(50.0);
     let config = AscentConfig::default();
     let mut out = [Stop::default(); 32];
     let on_loop = model
@@ -372,7 +376,7 @@ fn staying_on_the_loop_beats_bailing_out_onto_the_diluent() {
 fn a_stepped_loop_plan_is_the_one_call_plan() {
     let ccr = trimix_loop();
     let model = loop_dive(&ccr, 70.0, 20.0);
-    let from = Meters::new(70.0);
+    let from = m(70.0);
     let config = AscentConfig::default();
     let mut out = [Stop::default(); 32];
     let plan = model
@@ -399,7 +403,7 @@ fn a_stepped_loop_plan_is_the_one_call_plan() {
 fn a_loop_plan_checks_the_loop_and_its_limits() {
     let ccr = trimix_loop();
     let model = loop_dive(&ccr, 60.0, 25.0);
-    let from = Meters::new(60.0);
+    let from = m(60.0);
     let config = AscentConfig::default();
     let mut out = [Stop::default(); 32];
     let plan = |from: Meters, ccr: &Rebreather, config: &AscentConfig, out: &mut [Stop]| {
@@ -409,23 +413,23 @@ fn a_loop_plan_checks_the_loop_and_its_limits() {
     };
 
     // A setpoint the configuration calls hypoxic, or one past its limit.
-    let lean = Rebreather::new(Bar::new(0.12), Gas::AIR).unwrap();
+    let lean = Rebreather::new(bar(0.12), Gas::AIR).unwrap();
     assert_eq!(
         plan(from, &lean, &config, &mut out),
         Err(PlanError::NoBreathableGas)
     );
-    let rich = Rebreather::new(Bar::new(1.7), Gas::AIR).unwrap();
+    let rich = Rebreather::new(bar(1.7), Gas::AIR).unwrap();
     assert_eq!(
         plan(from, &rich, &config, &mut out),
         Err(PlanError::NoGasWithinMod)
     );
     // An air diluent at 70 m delivers 1.68 bar on its own.
-    let air_at_depth = plan(Meters::new(70.0), &air_loop(), &config, &mut out);
+    let air_at_depth = plan(m(70.0), &air_loop(), &config, &mut out);
     assert_eq!(air_at_depth, Err(PlanError::NoGasWithinMod));
 
     // The same request checks as `plan_ascent` makes.
     assert_eq!(
-        plan(Meters::new(-1.0), &ccr, &config, &mut out),
+        plan(m(-1.0), &ccr, &config, &mut out),
         Err(PlanError::Calculation(Error::InvalidInput(
             Field::StartingDepth
         )))
@@ -464,37 +468,33 @@ fn a_loop_plan_checks_the_loop_and_its_limits() {
     // No obligation: straight up.
     let fresh = surface_model();
     let direct = fresh
-        .plan_loop_ascent(Meters::new(10.0), &air_loop(), &config, &mut [])
+        .plan_loop_ascent(m(10.0), &air_loop(), &config, &mut [])
         .unwrap();
-    assert_eq!(direct.time_to_surface, Minutes::new(1.0));
+    assert_eq!(direct.time_to_surface, mins(1.0));
 }
 
 #[test]
 fn a_loop_ascent_follows_the_surfacing_rate_and_a_deepening_ceiling() {
     // No stops: 7 m at 10 m/min, then the last 3 m at 3 m/min.
-    let slow = AscentConfig::default().with_surfacing_rate(3.0);
+    let slow = AscentConfig::default().with_surfacing_rate(m(3.0));
     let direct = surface_model()
-        .plan_loop_ascent(Meters::new(10.0), &air_loop(), &slow, &mut [])
+        .plan_loop_ascent(m(10.0), &air_loop(), &slow, &mut [])
         .unwrap();
-    close(direct.time_to_surface.get(), 0.7 + 1.0, 1e-9);
+    close(direct.time_to_surface.to_f64(), 0.7 + 1.0, 1e-9);
 
     // A short deep dive on a low setpoint and a very slow ascent: the ceiling
     // on arrival is deeper than the one the diver left the bottom with.
-    let ccr = Rebreather::new(Bar::new(0.7), Gas::AIR).unwrap();
-    let mut model = DecoModel::new(
-        Environment::SEA_LEVEL_SALT,
-        Variant::C,
-        GradientFactors::new(0.85, 0.85).unwrap(),
-    );
-    let from = Meters::new(60.0);
+    let ccr = Rebreather::new(bar(0.7), Gas::AIR).unwrap();
+    let mut model = DecoModel::new(Environment::SEA_LEVEL_SALT, Variant::C, factors(0.85, 0.85));
+    let from = m(60.0);
     model
-        .record_loop_transit(Meters::ZERO, from, Minutes::new(3.0), &ccr)
+        .record_loop_transit(Meters::ZERO, from, mins(3.0), &ccr)
         .unwrap();
-    model.record_loop(from, Minutes::new(5.0), &ccr).unwrap();
+    model.record_loop(from, mins(5.0), &ccr).unwrap();
     let rate = 1.0;
-    let planned_from_the_bottom = next_stop_depth(model.ceiling(), Meters::new(3.0));
+    let planned_from_the_bottom = next_stop_depth(model.ceiling(), m(3.0));
     let mut naive = model;
-    let leg = Minutes::new((60.0 - planned_from_the_bottom.get()) / rate);
+    let leg = mins((60.0 - planned_from_the_bottom.to_f64()) / rate);
     naive
         .record_loop_transit(from, planned_from_the_bottom, leg, &ccr)
         .unwrap();
@@ -503,7 +503,7 @@ fn a_loop_ascent_follows_the_surfacing_rate_and_a_deepening_ceiling() {
         "the scenario needs a ceiling that deepens during the ascent"
     );
 
-    let config = AscentConfig::default().with_ascent_rate(rate);
+    let config = AscentConfig::default().with_ascent_rate(m(rate));
     let mut out = [Stop::default(); 32];
     let plan = model
         .plan_loop_ascent(from, &ccr, &config, &mut out)
@@ -511,7 +511,7 @@ fn a_loop_ascent_follows_the_surfacing_rate_and_a_deepening_ceiling() {
     let first = plan.stops.first().unwrap();
     assert!(first.depth > planned_from_the_bottom);
     let mut arrived = model;
-    let leg = Minutes::new((60.0 - first.depth.get()) / rate);
+    let leg = mins((60.0 - first.depth.to_f64()) / rate);
     arrived
         .record_loop_transit(from, first.depth, leg, &ccr)
         .unwrap();
@@ -520,14 +520,14 @@ fn a_loop_ascent_follows_the_surfacing_rate_and_a_deepening_ceiling() {
 
 #[test]
 fn the_setpoint_can_be_raised_on_the_way_up() {
-    let diluent = Gas::trimix(0.10, 0.50).unwrap();
-    let deep = Rebreather::new(Bar::new(1.3), diluent).unwrap();
-    let rich = Rebreather::new(Bar::new(1.6), diluent).unwrap();
+    let diluent = mix(0.10, 0.50).unwrap();
+    let deep = Rebreather::new(bar(1.3), diluent).unwrap();
+    let rich = Rebreather::new(bar(1.6), diluent).unwrap();
     let env = Environment::SEA_LEVEL_SALT;
     let model = loop_dive(&deep, 60.0, 25.0);
-    let from = Meters::new(60.0);
+    let from = m(60.0);
     let single = AscentConfig::default();
-    let raised = single.with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+    let raised = single.with_setpoint_from(m(6.0), bar(1.6));
     assert_eq!(raised.validate(), Ok(()));
 
     let (mut a, mut b) = ([Stop::default(); 32], [Stop::default(); 32]);
@@ -541,11 +541,7 @@ fn the_setpoint_can_be_raised_on_the_way_up() {
 
     // Stops report the loop at the setpoint in force at their depth.
     let loop_at = |depth: Meters| {
-        if depth <= Meters::new(6.0) {
-            rich
-        } else {
-            deep
-        }
+        if depth <= m(6.0) { rich } else { deep }
     };
     for stop in plan.stops {
         let ambient = env.ambient_at(stop.depth);
@@ -553,7 +549,7 @@ fn the_setpoint_can_be_raised_on_the_way_up() {
     }
     // Deeper than the change the two plans are the same.
     for (ours, theirs) in plan.stops.iter().zip(at_one.stops) {
-        if ours.depth > Meters::new(6.0) {
+        if ours.depth > m(6.0) {
             assert_eq!(ours, theirs);
         }
     }
@@ -561,18 +557,18 @@ fn the_setpoint_can_be_raised_on_the_way_up() {
     // Replay: each leg on the setpoint in force where it starts, cut at 6 m.
     let mut diver = model;
     let mut depth = from;
-    let mut waypoints: Vec<f64> = plan.stops.iter().map(|s| s.depth.get()).collect();
+    let mut waypoints: Vec<f64> = plan.stops.iter().map(|s| s.depth.to_f64()).collect();
     waypoints.extend([6.0, 0.0]);
     waypoints.sort_by(|a, b| b.total_cmp(a));
     waypoints.dedup();
     for next in waypoints {
-        let next = Meters::new(next);
-        let leg = Minutes::new((depth.get() - next.get()) / 10.0);
+        let next = m(next);
+        let leg = mins((depth.to_f64() - next.to_f64()) / 10.0);
         diver
             .record_loop_transit(depth, next, leg, &loop_at(depth))
             .unwrap();
         depth = next;
-        assert!(diver.ceiling().get() <= next.get() + 1e-6);
+        assert!(diver.ceiling().to_f64() <= next.to_f64() + 1e-6);
         let Some((index, stop)) = plan.stops.iter().enumerate().find(|(_, s)| s.depth == next)
         else {
             continue;
@@ -580,7 +576,7 @@ fn the_setpoint_can_be_raised_on_the_way_up() {
         let after = plan.stops.get(index + 1).map_or(Meters::ZERO, |s| s.depth);
         let mut early = diver;
         early
-            .record_loop(next, stop.duration - Minutes::new(1.0), &loop_at(next))
+            .record_loop(next, stop.duration - mins(1.0), &loop_at(next))
             .unwrap();
         assert!(early.ceiling() > after, "stop at {next} is a minute long");
         diver
@@ -607,13 +603,13 @@ fn the_setpoint_can_be_raised_on_the_way_up() {
 
 #[test]
 fn setpoint_changes_apply_from_a_stop_depth_and_in_any_order() {
-    let deep = Bar::new(1.0);
+    let deep = bar(1.0);
     let config = AscentConfig::default()
-        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3))
-        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+        .with_setpoint_from(m(21.0), bar(1.3))
+        .with_setpoint_from(m(6.0), bar(1.6));
     let reversed = AscentConfig::default()
-        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6))
-        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3));
+        .with_setpoint_from(m(6.0), bar(1.6))
+        .with_setpoint_from(m(21.0), bar(1.3));
     for (depth, setpoint) in [
         (40.0, 1.0),
         (21.1, 1.0),
@@ -622,30 +618,26 @@ fn setpoint_changes_apply_from_a_stop_depth_and_in_any_order() {
         (6.0, 1.6),
         (0.0, 1.6),
     ] {
-        let depth = Meters::new(depth);
-        assert_eq!(
-            config.setpoint_at(depth, deep),
-            Bar::new(setpoint),
-            "at {depth}"
-        );
-        assert_eq!(reversed.setpoint_at(depth, deep), Bar::new(setpoint));
+        let depth = m(depth);
+        assert_eq!(config.setpoint_at(depth, deep), bar(setpoint), "at {depth}");
+        assert_eq!(reversed.setpoint_at(depth, deep), bar(setpoint));
     }
     // Given off the stop grid, a change waits for the stop above: the richer
     // setpoint is never run deeper than asked.
-    let off_grid = AscentConfig::default().with_setpoint_from(Meters::new(5.0), Bar::new(1.6));
-    assert_eq!(off_grid.setpoint_at(Meters::new(5.0), deep), deep);
-    assert_eq!(off_grid.setpoint_at(Meters::new(3.0), deep), Bar::new(1.6));
+    let off_grid = AscentConfig::default().with_setpoint_from(m(5.0), bar(1.6));
+    assert_eq!(off_grid.setpoint_at(m(5.0), deep), deep);
+    assert_eq!(off_grid.setpoint_at(m(3.0), deep), bar(1.6));
 
     // With no stops owed, a leg still ends where the setpoint changes, so the
     // rest of the way up is taken on the new one.
     let ccr = Rebreather::new(deep, Gas::AIR).unwrap();
     let fresh = surface_model();
-    let from = Meters::new(30.0);
+    let from = m(30.0);
     let mut planner = fresh.loop_ascent_planner(from, &ccr, &config).unwrap();
     let mut waypoints = Vec::new();
     for _ in 0..8 {
         let step = planner.step().unwrap();
-        waypoints.push(planner.depth().get());
+        waypoints.push(planner.depth().to_f64());
         if matches!(step, AscentStep::Surfaced(_)) {
             break;
         }
@@ -657,7 +649,7 @@ fn setpoint_changes_apply_from_a_stop_depth_and_in_any_order() {
         .loop_ascent_planner(from, &air_loop(), &config)
         .unwrap();
     assert!(matches!(same.step().unwrap(), AscentStep::Working));
-    assert_eq!(same.depth(), Meters::new(6.0));
+    assert_eq!(same.depth(), m(6.0));
     // One setpoint all the way: one leg.
     let mut single = fresh
         .loop_ascent_planner(from, &ccr, &AscentConfig::default())
@@ -667,7 +659,7 @@ fn setpoint_changes_apply_from_a_stop_depth_and_in_any_order() {
     // An open-circuit plan takes no notice.
     let model = loaded();
     let (mut a, mut b) = ([Stop::default(); 16], [Stop::default(); 16]);
-    let from = Meters::new(40.0);
+    let from = m(40.0);
     let plain = model
         .plan_ascent(from, &[Gas::AIR], &AscentConfig::default(), &mut a)
         .unwrap();
@@ -681,7 +673,7 @@ fn setpoint_changes_apply_from_a_stop_depth_and_in_any_order() {
 fn each_setpoint_is_checked_where_it_is_run_deepest() {
     let ccr = trimix_loop();
     let model = loop_dive(&ccr, 60.0, 25.0);
-    let from = Meters::new(60.0);
+    let from = m(60.0);
     let config = AscentConfig::default();
     let mut out = [Stop::default(); 32];
     let plan = |config: &AscentConfig, out: &mut [Stop]| {
@@ -689,9 +681,7 @@ fn each_setpoint_is_checked_where_it_is_run_deepest() {
             .plan_loop_ascent(from, &ccr, config, out)
             .map(|plan| plan.stops.len())
     };
-    let change = |depth: f64, setpoint: f64| {
-        config.with_setpoint_from(Meters::new(depth), Bar::new(setpoint))
-    };
+    let change = |depth: f64, setpoint: f64| config.with_setpoint_from(m(depth), bar(setpoint));
 
     // 1.6 bar from 6 m is at the limit there, and allowed.
     assert!(plan(&change(6.0, 1.6), &mut out).is_ok());
@@ -714,26 +704,18 @@ fn each_setpoint_is_checked_where_it_is_run_deepest() {
     assert!(plan(&change(90.0, 1.5), &mut out).is_ok());
 
     // Bad changes, and a fourth.
-    for (depth, setpoint) in [
-        (0.0, 1.3),
-        (-1.0, 1.3),
-        (f64::NAN, 1.3),
-        (6.0, 0.0),
-        (6.0, f64::INFINITY),
-    ] {
+    for (depth, setpoint) in [(0.0, 1.3), (-1.0, 1.3), (6.0, 0.0), (6.0, 16.1)] {
         assert_eq!(
             change(depth, setpoint).validate(),
             Err(Error::InvalidInput(Field::SetpointChange))
         );
     }
     let three = change(30.0, 1.1)
-        .with_setpoint_from(Meters::new(21.0), Bar::new(1.3))
-        .with_setpoint_from(Meters::new(6.0), Bar::new(1.6));
+        .with_setpoint_from(m(21.0), bar(1.3))
+        .with_setpoint_from(m(6.0), bar(1.6));
     assert_eq!(three.validate(), Ok(()));
     assert_eq!(
-        three
-            .with_setpoint_from(Meters::new(3.0), Bar::new(1.6))
-            .validate(),
+        three.with_setpoint_from(m(3.0), bar(1.6)).validate(),
         Err(Error::InvalidInput(Field::SetpointChange))
     );
 }

@@ -24,7 +24,7 @@ fn main() -> Result<(), Error> {
     let model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85)?,
+        GradientFactors::from_percent(40, 85)?,
     );
 
     assert!(!model.in_decompression());
@@ -47,11 +47,11 @@ fn main() -> Result<(), PlanError> {
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85)?,
+        GradientFactors::from_percent(40, 85)?,
     );
 
     // Spend 25 minutes at 40 m breathing air.
-    model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR)?;
+    model.record(Meters::new(40), Minutes::new(25), Gas::AIR)?;
     assert!(model.in_decompression());
     println!("ceiling: {:.1}", model.ceiling());
 
@@ -59,7 +59,7 @@ fn main() -> Result<(), PlanError> {
     let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
     let mut stops = [Stop::default(); 16];
     let plan = model.plan_ascent(
-        Meters::new(40.0),
+        Meters::new(40),
         &gases,
         &AscentConfig::default(),
         &mut stops,
@@ -97,7 +97,7 @@ fn main() -> Result<(), Error> {
         GradientFactors::MODERATE,
     );
 
-    match model.no_decompression_limit(Meters::new(30.0), Gas::AIR)? {
+    match model.no_decompression_limit(Meters::new(30), Gas::AIR)? {
         Ndl::Limit(time) => println!("{time:.0} of no-stop time left"),
         Ndl::BeyondHorizon(horizon) => println!("more than {horizon:.0}"),
         Ndl::Unlimited => println!("no limit at this depth"),

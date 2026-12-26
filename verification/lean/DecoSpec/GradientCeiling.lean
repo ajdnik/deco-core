@@ -1,4 +1,4 @@
-import DecoSpec.Binary64
+import DecoSpec.Basic
 
 /-! Real specifications for gradient factors, blended coefficients and a
 constant-GF ceiling. These are mathematical contracts, not physiological claims

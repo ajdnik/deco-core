@@ -2,7 +2,8 @@ Reference tests, fuzzing, Kani proofs and the Lean specification.
 
 ## Reference tests
 
-Four independent references, all encoded as tests.
+Four independent references and the last floating-point release, all encoded as
+tests.
 
 ### Against Subsurface
 
@@ -21,7 +22,7 @@ with EAN36 and oxygen, GF 100/100, ZH-L16C — asserts a 109 minute runtime:
 | Subsurface `testMetric` | 109 min |
 | deco-core, same setup | 109.6 min |
 | Subsurface `testImperial` (260 ft, 10 ft stops, last stop 20 ft) | 110.97 min |
-| deco-core, same setup | 110.67 min |
+| deco-core, same setup | 109.67 min |
 
 Gas switch depths (33 m to EAN36, 6 m to oxygen; 110 ft and 20 ft in
 imperial), the recreational NDL boundaries, and both coefficient tables match
@@ -101,7 +102,7 @@ replays them without going above the ceiling.
 
 | | result |
 |---|---|
-| Tissue tensions after the bottom phase, all 1000 profiles | agree to 2.3e-13 bar |
+| Tissue tensions after the bottom phase, all 1000 profiles | agree to 2.9e-7 bar, nearly all of it from rounding DecoTengu's metres of water per bar to a micrometre |
 | Schedules with policies aligned, single gas (750) | every stop within 1 min, runtime within 1 min, 741 identical |
 | Schedules with policies aligned, multi-gas (250) | every stop within 1 min, runtime within 1 min, 248 identical |
 | Schedules as DecoTengu ships them | runtime within 5 min + 10% |
@@ -127,6 +128,18 @@ fails both the tissue test and the aligned schedule test.
 Both reference corpora include hypoxic bottom mixes planned to the surface,
 which neither tool checks. The comparisons run with this crate's minimum oxygen
 check turned off.
+
+### Against the floating-point release
+
+Release 0.3.1 computed in `f64`. It is a development dependency, and the tests
+run it next to the fixed-point model on the same inputs:
+
+| | largest difference |
+|---|---|
+| Tissue tensions after the bottom phase, all 1000 DecoTengu profiles | 3.7e-11 bar |
+| Tissue tensions over ten hours sampled every second | 6.8e-11 bar |
+
+Both tests fail above 1e-8 bar.
 
 ### Against the article
 
@@ -173,7 +186,11 @@ plausible descent rates, so any match would be fitted rather than checked.
 cargo test
 cargo clippy --all-targets
 cargo build --target riscv32imac-unknown-none-elf --release   # no_std proof
+tools/mcu/check_soft_float.sh                                 # no soft-float routine
 ```
+
+The integration tests compare against figures in `f64`, so they need the `float`
+feature: `cargo test --all-features`.
 
 ## Coverage
 
@@ -209,17 +226,17 @@ nightly workspace; the library's Rust 1.85 and `no_std` builds remain unchanged.
 Two kinds of proof sit alongside the tests. [Kani](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
 checks contracts on the compiled Rust code: constructors and validators accept
 exactly their documented domains, rejected updates leave the model unchanged,
-snapshots round-trip, the numerical kernels stay finite and between their
-endpoint tensions for every finite input, and the planner's guards and stop
+snapshots round-trip, the numerical kernels stay between their endpoint
+tensions for every input, and the planner's guards and stop
 search behave as specified. A [Lean specification](https://github.com/ajdnik/deco-core/blob/main/verification/lean/README.md)
 proves the model's mathematics over the reals: tissue kinetics, gradient
 factors and the sliding-GF ceiling, the planner's stop search, oxygen clocks
-and rebreather loops. It also models the library's binary64 rounding operation
-by operation, and bounds how far rounding can move the reported ceiling after a
-dive of constant-depth segments, from depth and gas through to the ceiling.
+and rebreather loops. It also models the library's fixed-point arithmetic
+operation by operation, and bounds how far it can move the reported ceiling and
+the oxygen clocks after a dive, from depth and gas through to the result.
 
 Both run in CI on every pull request and are required to merge. The
 [verification overview](https://github.com/ajdnik/deco-core/blob/main/verification/OVERVIEW.md)
-summarises what is guaranteed, what each guarantee rests on (the rounding
-model, facts imported from Kani, and the working domain), and what is still
+summarises what is guaranteed, what each guarantee rests on (the model of
+the arithmetic, and the working domain), and what is still
 open. None of it is a claim that the model is physiologically safe.

@@ -27,17 +27,21 @@
 //! `aligned` the two planners should agree to rounding; against `native` they
 //! should agree within the reach of the policy differences.
 
+use crate::common::*;
 use deco_core::{
     AscentConfig, Bar, DecoModel, Environment, Gas, GradientFactors, MAX_PLAN_ITERATIONS, Meters,
-    Minutes, Stop, Variant,
+    Stop, Variant,
 };
 use serde_json::Value;
 
 const FIXTURE: &str = include_str!("fixtures/decotengu.json");
 
-/// Agreement of two independent float implementations of the same closed-form
-/// equations. The worst observed difference is around 2e-13 bar.
-const TISSUE_TOLERANCE_BAR: f64 = 1e-9;
+/// Agreement of two independent implementations of the same closed-form
+/// equations. Nearly all of the difference is DecoTengu's metres of water per
+/// bar, 10.0..., being rounded to a whole micrometre on the way in: 5e-8 of the
+/// pressure. `tissues_match_the_floating_point_release` compares the same
+/// inputs, and holds to 1e-8 bar.
+const TISSUE_TOLERANCE_BAR: f64 = 5e-7;
 
 /// Both planners hold stops in whole minutes and test the ceiling at minute
 /// boundaries, so a tension that lands within rounding of a boundary can move
@@ -107,21 +111,21 @@ impl Case<'_> {
     }
 
     fn gradient_factors(&self) -> GradientFactors {
-        GradientFactors::new(number(&self.raw["gf_low"]), number(&self.raw["gf_high"])).unwrap()
+        factors(number(&self.raw["gf_low"]), number(&self.raw["gf_high"]))
     }
 
     fn bottom_gas(&self) -> Gas {
-        let mix = &self.raw["bottom_gas"];
-        Gas::new(number(&mix[0]) / 100.0, number(&mix[1]) / 100.0).unwrap()
+        let parts = &self.raw["bottom_gas"];
+        mix(number(&parts[0]) / 100.0, number(&parts[1]) / 100.0).unwrap()
     }
 
     fn gases(&self) -> Vec<Gas> {
         let mut gases = vec![self.bottom_gas()];
         for name in self.raw["deco_gases"].as_array().expect("deco_gases") {
             gases.push(match name.as_str() {
-                Some("EAN36") => Gas::nitrox(0.36).unwrap(),
+                Some("EAN36") => nitrox(0.36).unwrap(),
                 Some("EAN50") => Gas::EAN50,
-                Some("EAN80") => Gas::nitrox(0.80).unwrap(),
+                Some("EAN80") => nitrox(0.80).unwrap(),
                 Some("OXYGEN") => Gas::OXYGEN,
                 other => panic!("{}: unknown gas {other:?}", self.id()),
             });
@@ -178,8 +182,8 @@ impl Schedule {
 
 fn environment(root: &Value) -> Environment {
     Environment::new(
-        Bar::new(number(&root["surface_pressure"])),
-        1.0 / number(&root["meter_to_bar"]),
+        bar(number(&root["surface_pressure"])),
+        m(1.0 / number(&root["meter_to_bar"])),
     )
     .unwrap()
 }
@@ -189,14 +193,14 @@ fn environment(root: &Value) -> Environment {
 /// descent as bottom time.
 fn at_bottom(root: &Value, case: &Case<'_>) -> DecoModel {
     let mut model = DecoModel::new(environment(root), case.variant(), case.gradient_factors());
-    let depth = Meters::new(case.depth());
+    let depth = m(case.depth());
     let descent = case.depth() / number(&root["descent_rate"]);
     let gas = case.bottom_gas();
     model
-        .record_transit(Meters::ZERO, depth, Minutes::new(descent), gas)
+        .record_transit(Meters::ZERO, depth, mins(descent), gas)
         .unwrap();
     model
-        .record(depth, Minutes::new(case.bottom_time() - descent), gas)
+        .record(depth, mins(case.bottom_time() - descent), gas)
         .unwrap();
     model
 }
@@ -206,30 +210,25 @@ fn plan(root: &Value, case: &Case<'_>, anchor: Option<f64>) -> Schedule {
     let mut model = at_bottom(root, case);
     if let Some(anchor) = anchor {
         let mut snapshot = model.snapshot();
-        snapshot.gradient_reference = Some(model.environment().ambient_at(Meters::new(anchor)));
+        snapshot.gradient_reference = Some(model.environment().ambient_at(m(anchor)));
         model = DecoModel::restore(snapshot).unwrap();
     }
     let config = AscentConfig::default()
-        .with_ascent_rate(number(&root["ascent_rate"]))
+        .with_ascent_rate(m(number(&root["ascent_rate"])))
         // DecoTengu plans hypoxic bottom mixes to the surface.
         .with_min_ppo2(Bar::ZERO)
         .with_max_iterations(MAX_PLAN_ITERATIONS);
     let mut buffer = [Stop::default(); 64];
     let summary = model
-        .plan_ascent(
-            Meters::new(case.depth()),
-            &case.gases(),
-            &config,
-            &mut buffer,
-        )
+        .plan_ascent(m(case.depth()), &case.gases(), &config, &mut buffer)
         .unwrap_or_else(|e| panic!("{}: planning failed: {e:?}", case.id()));
     Schedule {
         stops: summary
             .stops
             .iter()
-            .map(|stop| (stop.depth.get(), stop.duration.get()))
+            .map(|stop| (stop.depth.to_f64(), stop.duration.to_f64()))
             .collect(),
-        runtime: case.bottom_time() + summary.time_to_surface.get(),
+        runtime: case.bottom_time() + summary.time_to_surface.to_f64(),
     }
 }
 
@@ -255,7 +254,11 @@ fn fixture_covers_the_intended_corpus() {
         .count();
     assert!(with_stops > 700, "only {with_stops} profiles need stops");
     assert!(cases.iter().any(|case| case.variant() == Variant::A));
-    assert!(cases.iter().any(|case| case.bottom_gas().he() > 0.0));
+    assert!(
+        cases
+            .iter()
+            .any(|case| case.bottom_gas().he().to_f64() > 0.0)
+    );
     assert!(cases.iter().any(|case| case.gases().len() == 4));
 }
 
@@ -271,7 +274,7 @@ fn bottom_tissue_loading_matches_decotengu() {
         ] {
             let theirs = expected[gas].as_array().expect("tensions");
             for (i, (ours, theirs)) in ours.iter().zip(theirs).enumerate() {
-                let theirs = number(theirs);
+                let (ours, theirs) = (ours.to_f64(), number(theirs));
                 assert!(
                     (ours - theirs).abs() <= TISSUE_TOLERANCE_BAR,
                     "{}: {gas} compartment {} is {ours} bar, DecoTengu has {theirs}",
@@ -365,23 +368,23 @@ fn decotengu_rejects_what_this_crate_plans_cleanly() {
             "A" => Variant::A,
             _ => Variant::C,
         };
-        let gf = GradientFactors::new(number(&profile["gf_low"]), number(&profile["gf_high"]));
-        let mix = profile["bottom_gas"].as_array().unwrap();
-        let gas = Gas::trimix(number(&mix[0]) / 100.0, number(&mix[1]) / 100.0).unwrap();
-        let depth = Meters::new(number(&profile["depth"]));
+        let gf = factors(number(&profile["gf_low"]), number(&profile["gf_high"]));
+        let parts = profile["bottom_gas"].as_array().unwrap();
+        let gas = mix(number(&parts[0]) / 100.0, number(&parts[1]) / 100.0).unwrap();
+        let depth = m(number(&profile["depth"]));
         let bottom_time = number(&profile["bottom_time"]);
 
-        let mut model = DecoModel::new(env, variant, gf.unwrap());
-        let descent = Minutes::new(depth.get() / number(&root["descent_rate"]));
+        let mut model = DecoModel::new(env, variant, gf);
+        let descent = mins(depth.to_f64() / number(&root["descent_rate"]));
         model
             .record_transit(Meters::ZERO, depth, descent, gas)
             .unwrap();
         model
-            .record(depth, Minutes::new(bottom_time) - descent, gas)
+            .record(depth, mins(bottom_time) - descent, gas)
             .unwrap();
 
         let config = AscentConfig::default()
-            .with_ascent_rate(ascent_rate)
+            .with_ascent_rate(m(ascent_rate))
             .with_min_ppo2(Bar::ZERO);
         let mut buffer = [Stop::default(); 64];
         let plan = model
@@ -390,10 +393,10 @@ fn decotengu_rejects_what_this_crate_plans_cleanly() {
         // Replay: never above the ceiling on arrival, and clean at the top.
         let mut at = depth;
         for stop in plan.stops.iter().copied().chain([Stop::default()]) {
-            let leg = Minutes::new((at.get() - stop.depth.get()) / ascent_rate);
+            let leg = mins((at.to_f64() - stop.depth.to_f64()) / ascent_rate);
             model.record_transit(at, stop.depth, leg, gas).unwrap();
             assert!(
-                model.ceiling().get() <= stop.depth.get() + 1e-6,
+                model.ceiling().to_f64() <= stop.depth.to_f64() + 1e-6,
                 "arrived at {} above a ceiling of {}",
                 stop.depth,
                 model.ceiling()
@@ -403,4 +406,55 @@ fn decotengu_rejects_what_this_crate_plans_cleanly() {
         }
         assert!(!model.in_decompression());
     }
+}
+
+/// Every profile again, against the last release that computed in `f64`, with
+/// each input as the fixed-point types hold it. What is left is arithmetic.
+#[test]
+fn tissues_match_the_floating_point_release() {
+    use deco_core_f64 as float;
+    let root = fixture();
+    let mut worst = 0.0_f64;
+    for case in Case::all(&root) {
+        let ours = at_bottom(&root, &case);
+        let env = ours.environment();
+        let gas = case.bottom_gas();
+        let gas = float::Gas::trimix(gas.o2().to_f64(), gas.he().to_f64()).unwrap();
+        let mut theirs = float::DecoModel::new(
+            float::Environment::new(
+                float::Bar::new(env.surface_pressure().to_f64()),
+                env.meters_per_bar().to_f64(),
+            )
+            .unwrap(),
+            match case.variant() {
+                Variant::A => float::Variant::A,
+                Variant::C => float::Variant::C,
+            },
+            float::GradientFactors::RAW,
+        );
+        let depth = float::Meters::new(m(case.depth()).to_f64());
+        let descent = case.depth() / number(&root["descent_rate"]);
+        let hold = mins(case.bottom_time() - descent).to_f64();
+        theirs
+            .record_transit(
+                float::Meters::ZERO,
+                depth,
+                float::Minutes::new(mins(descent).to_f64()),
+                gas,
+            )
+            .unwrap();
+        theirs
+            .record(depth, float::Minutes::new(hold), gas)
+            .unwrap();
+        for (ours, theirs) in [
+            (ours.tissues().nitrogen(), theirs.tissues().nitrogen()),
+            (ours.tissues().helium(), theirs.tissues().helium()),
+        ] {
+            for (ours, theirs) in ours.iter().zip(theirs) {
+                worst = worst.max((ours.to_f64() - theirs).abs());
+            }
+        }
+    }
+    println!("worst difference: {worst:e} bar");
+    assert!(worst <= 1e-8, "{worst:e} bar apart");
 }

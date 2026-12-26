@@ -20,7 +20,7 @@ fuzz_target!(|data: &[u8]| {
         round_trip(&gas);
     }
     if let Ok(gf) = serde_json::from_slice::<GradientFactors>(data) {
-        assert_eq!(GradientFactors::new(gf.low(), gf.high()), Ok(gf));
+        assert_eq!(GradientFactors::new(gf.low(), gf.high()), gf);
         round_trip(&gf);
     }
     if let Ok(env) = serde_json::from_slice::<Environment>(data) {
@@ -76,12 +76,12 @@ fuzz_target!(|data: &[u8]| {
     assert_model(&restored);
 
     let mut modified = snapshot;
-    modified.version = u32::from(input.byte() % 3);
-    modified.gradient_reference = Some(Bar::new(input.float()));
+    modified.version = u32::from(input.byte() % 4);
+    modified.gradient_reference = Some(Bar::from_bits(input.raw()));
     let result = DecoModel::restore(modified);
     let reference = modified.gradient_reference.unwrap();
-    if modified.version != 1
-        || !reference.is_finite()
+    if modified.version != 2
+        || reference > Bar::MAX
         || reference < modified.environment.surface_pressure()
     {
         assert!(result.is_err());

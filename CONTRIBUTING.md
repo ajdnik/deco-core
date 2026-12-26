@@ -19,7 +19,8 @@ RUSTDOCFLAGS="-D warnings" cargo doc --locked --no-deps --all-features
 ```
 
 Further checks run in CI: coverage (95% of lines), a bare-metal build on
-`riscv32imac-unknown-none-elf`, fuzzing (see [`fuzz/README.md`](fuzz/README.md)),
+`riscv32imac-unknown-none-elf`, a Cortex-M0+ build that must not call a soft-float
+routine (`tools/mcu/check_soft_float.sh`), fuzzing (see [`fuzz/README.md`](fuzz/README.md)),
 Kani contracts and Lean proofs (see [`verification/OVERVIEW.md`](verification/OVERVIEW.md)
 for what they guarantee and assume).
 

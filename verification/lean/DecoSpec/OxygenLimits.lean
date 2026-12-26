@@ -5,8 +5,8 @@ import DecoSpec.Oxygen
 The table stops at 1.6 bar with a 45 minute limit, the entry before it being
 120 minutes at 1.5 bar. The clock continues that last segment as a straight
 line in the logarithm of the limit, and never takes the limit below one second.
-These are properties of that formula. They say nothing about oxygen tolerance,
-and nothing about the floating-point `pow` that evaluates it. -/
+These are properties of that formula and say nothing about oxygen tolerance.
+`FixedOxygenClock` bounds the error of the integer code that evaluates it. -/
 namespace DecoSpec
 
 /-- The last table segment continued: each further 0.1 bar multiplies the

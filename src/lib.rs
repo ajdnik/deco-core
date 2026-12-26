@@ -26,6 +26,9 @@
 //!
 //! - **`no_std` and allocation-free.** No `alloc`, no `std`, no heap. The
 //!   planner writes into a slice the caller owns.
+//! - **No floating point.** Pressures, depths, times and fractions are
+//!   integers underneath, so a processor without an FPU needs no soft-float
+//!   routines and every target computes the same result.
 //! - **No unsafe, no panics.** `unsafe_code` is forbidden. Indexing goes through
 //!   checked accessors and validated state boundaries reject invalid updates.
 //! - **State is plain data.** [`ModelSnapshot`] is `Copy` with no references
@@ -39,8 +42,9 @@
 //! |---|---|
 //! | *(none)* | `no_std`, allocation-free. The default. |
 //! | `serde` | `Serialize`/`Deserialize` on the persistable state types. |
+//! | `float` | `from_f64` and `to_f64` on the unit types, for hosts that work in `f64`. The model never uses them. |
 //!
-//! Neither pulls in `std` or `alloc`. The minimum supported Rust version is
+//! None of them pulls in `std` or `alloc`. The minimum supported Rust version is
 //! 1.85.
 //!
 //! # Guides
@@ -69,17 +73,17 @@
 //! let mut model = DecoModel::new(
 //!     Environment::SEA_LEVEL_SALT,
 //!     Variant::C,
-//!     GradientFactors::new(0.40, 0.85).unwrap(),
+//!     GradientFactors::from_percent(40, 85).unwrap(),
 //! );
 //!
-//! model.record(Meters::new(40.0), Minutes::new(25.0), Gas::AIR).unwrap();
+//! model.record(Meters::new(40), Minutes::new(25), Gas::AIR).unwrap();
 //!
 //! assert!(model.in_decompression());
 //!
 //! let gases = [Gas::AIR, Gas::EAN50, Gas::OXYGEN];
 //! let mut stops = [Stop::default(); 16];
 //! let plan = model
-//!     .plan_ascent(Meters::new(40.0), &gases, &AscentConfig::default(), &mut stops)
+//!     .plan_ascent(Meters::new(40), &gases, &AscentConfig::default(), &mut stops)
 //!     .expect("schedule fits");
 //!
 //! for stop in plan.stops {
@@ -106,11 +110,13 @@
 extern crate std;
 
 mod ccr;
+mod ceiling;
 mod environment;
 mod error;
+mod fixed;
+mod fixed_tables;
 mod gas;
 mod gradient;
-mod math;
 mod model;
 mod oxygen;
 mod plan;
@@ -138,7 +144,7 @@ pub use plan::{
 };
 pub use tables::{COMPARTMENTS, Variant};
 pub use tissue::Tissues;
-pub use units::{Bar, Meters, Minutes};
+pub use units::{Bar, Fraction, Meters, Minutes, Scalar};
 
 /// The types most programs need, for a single glob import.
 ///
@@ -148,14 +154,14 @@ pub use units::{Bar, Meters, Minutes};
 /// let model = DecoModel::new(
 ///     Environment::SEA_LEVEL_SALT,
 ///     Variant::C,
-///     GradientFactors::new(0.30, 0.85).unwrap(),
+///     GradientFactors::from_percent(30, 85).unwrap(),
 /// );
 /// assert!(!model.in_decompression());
 /// ```
 pub mod prelude {
     pub use crate::{
-        AscentConfig, AscentSummary, Bar, DecoModel, Environment, Error, Gas, GradientFactors,
-        Meters, Minutes, Ndl, PlanError, Stop, Variant,
+        AscentConfig, AscentSummary, Bar, DecoModel, Environment, Error, Fraction, Gas,
+        GradientFactors, Meters, Minutes, Ndl, PlanError, Scalar, Stop, Variant,
     };
 }
 

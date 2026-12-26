@@ -14,8 +14,9 @@
 //! schedule.
 
 use crate::error::Field;
+use crate::fixed::{divide_by_share, share, to_share};
 use crate::gas::Gas;
-use crate::units::Bar;
+use crate::units::{Bar, Fraction};
 
 /// A closed-circuit rebreather loop.
 ///
@@ -38,16 +39,16 @@ use crate::units::Bar;
 ///     Variant::C,
 ///     GradientFactors::MODERATE,
 /// );
-/// let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR)?;
+/// let ccr = Rebreather::new(Bar::from_millibar(1300), Gas::AIR)?;
 ///
-/// let depth = Meters::new(30.0);
-/// model.record_loop_transit(Meters::ZERO, depth, Minutes::new(1.5), &ccr)?;
-/// model.record_loop(depth, Minutes::new(20.0), &ccr)?;
+/// let depth = Meters::new(30);
+/// model.record_loop_transit(Meters::ZERO, depth, Minutes::from_secs(90), &ccr)?;
+/// model.record_loop(depth, Minutes::new(20), &ccr)?;
 ///
 /// // The loop holds 1.3 bar of oxygen at 30 m.
 /// let ambient = model.environment().ambient_at(depth);
 /// let loop_gas = ccr.loop_gas(ambient)?;
-/// assert!((loop_gas.ppo2(ambient).get() - 1.3).abs() < 1e-9);
+/// assert_eq!(loop_gas.ppo2(ambient).as_microbar(), 1_300_000);
 /// # Ok::<(), Error>(())
 /// ```
 ///
@@ -65,7 +66,7 @@ use crate::units::Bar;
 /// 30 m on a 1.3 bar setpoint, and unlike the first it is linear in ambient
 /// pressure, so a depth change can be integrated exactly. Use one or the other
 /// throughout a dive.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "serde", serde(try_from = "RawRebreather"))]
 pub struct Rebreather {
@@ -78,10 +79,10 @@ impl Rebreather {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `setpoint` is not a finite positive pressure.
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `setpoint` is not positive or is above [`Bar::MAX`].
     #[inline]
     pub fn new(setpoint: Bar, diluent: Gas) -> Result<Self, crate::Error> {
-        crate::error::positive(setpoint.get(), Field::Setpoint)?;
+        crate::error::pressure(setpoint, Field::Setpoint)?;
         Ok(Rebreather { setpoint, diluent })
     }
 
@@ -112,7 +113,7 @@ impl Rebreather {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `setpoint` is not a finite positive pressure.
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `setpoint` is not positive or is above [`Bar::MAX`].
     /// The loop is left unchanged.
     #[inline]
     pub fn set_setpoint(&mut self, setpoint: Bar) -> Result<(), crate::Error> {
@@ -136,85 +137,83 @@ impl Rebreather {
     /// the diluent's own ratio.
     ///
     /// ```
-    /// use deco_core::{Bar, Gas, Rebreather};
+    /// use deco_core::{Bar, Fraction, Gas, Rebreather};
     ///
-    /// let ccr = Rebreather::new(Bar::new(1.3), Gas::trimix(0.10, 0.50)?)?;
+    /// let ccr = Rebreather::new(Bar::from_millibar(1300), Gas::from_percent(10, 50)?)?;
     ///
     /// // At the surface 1.3 bar is unreachable: the loop is pure oxygen.
-    /// assert_eq!(ccr.loop_gas(Bar::new(1.0))?.o2(), 1.0);
-    /// assert!(!ccr.can_hold_setpoint(Bar::new(1.0))?);
+    /// assert_eq!(ccr.loop_gas(Bar::from_millibar(1000))?.o2(), Fraction::ONE);
+    /// assert!(!ccr.can_hold_setpoint(Bar::from_millibar(1000))?);
     ///
     /// // At 6.5 bar the loop is 20% oxygen, the rest in the diluent's He:N2 ratio.
-    /// let deep = ccr.loop_gas(Bar::new(6.5))?;
-    /// assert!((deep.o2() - 0.20).abs() < 1e-12);
-    /// assert!((deep.he() / deep.n2() - 0.50 / 0.40).abs() < 1e-9);
+    /// let deep = ccr.loop_gas(Bar::from_millibar(6500))?;
+    /// assert_eq!(deep.o2().as_ppm(), 200_000);
+    /// assert_eq!(deep.he().as_ppm(), 444_444); // five ninths of 80%
     /// # Ok::<(), deco_core::Error>(())
     /// ```
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not a finite positive pressure;
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not positive or is above
+    /// [`Bar::MAX`];
     /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if the computed mix is not a valid gas.
     pub fn loop_gas(&self, ambient: Bar) -> Result<Gas, crate::Error> {
-        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
+        crate::error::pressure(ambient, Field::AmbientPressure)?;
         let gas = self.loop_gas_internal(ambient);
         crate::error::computed(Gas::new(gas.o2(), gas.he()))
     }
     fn loop_gas_internal(&self, ambient: Bar) -> Gas {
-        let ambient = ambient.get();
-        if !crate::math::is_positive(ambient) {
+        if ambient <= Bar::ZERO {
             return self.diluent;
         }
-
         let diluent_o2 = self.diluent.o2();
-        let mut fraction_o2 = self.setpoint.get() / ambient;
-        if fraction_o2 > 1.0 {
-            fraction_o2 = 1.0;
-        }
-        if fraction_o2 < diluent_o2 {
-            fraction_o2 = diluent_o2;
-        }
-
+        let held = share(self.setpoint.0.unsigned_abs(), ambient.0.unsigned_abs());
+        let fraction_o2 = to_share(held).max(diluent_o2);
         let diluent_inert = self.diluent.inert();
-        if diluent_inert <= 0.0 {
-            // Pure oxygen diluent. The loop is pure oxygen regardless.
+        if diluent_inert == Fraction::ZERO {
             return Gas::OXYGEN;
         }
 
-        let inert = 1.0 - fraction_o2;
-        let he = inert * (self.diluent.he() / diluent_inert);
+        // What the oxygen leaves is split in the diluent's proportions.
+        let inert = i64::from(fraction_o2.complement().to_bits());
+        let he = crate::fixed::portion(inert, self.helium_share());
         debug_assert!(
-            crate::math::not_below(fraction_o2, diluent_o2)
-                && crate::math::not_above(fraction_o2, 1.0),
+            fraction_o2 >= diluent_o2 && he <= inert,
             "loop oxygen stays between the diluent's and pure oxygen"
         );
-        Gas::new_unchecked(fraction_o2, he)
+        Gas::new_unchecked(
+            fraction_o2,
+            Fraction::from_bits(u32::try_from(he).unwrap_or(0)),
+        )
     }
 
-    /// The oxygen partial pressure actually in the loop at `ambient`: the
-    /// setpoint where the loop can hold it, ambient pressure where even pure
-    /// oxygen falls short, and the diluent's own where it already exceeds the
-    /// setpoint.
+    /// Helium's share of the diluent's inert gas. All of it for a diluent
+    /// with no inert gas, which no caller asks about.
+    fn helium_share(&self) -> Fraction {
+        to_share(share(
+            u64::from(self.diluent.he().to_bits()),
+            u64::from(self.diluent.inert().to_bits()),
+        ))
+    }
+
     pub(crate) fn loop_ppo2(&self, ambient: Bar) -> Bar {
-        self.loop_gas_internal(ambient).ppo2(ambient)
+        if self.diluent.inert() == Fraction::ZERO {
+            return ambient;
+        }
+        self.setpoint.min(ambient).max(self.diluent.ppo2(ambient))
     }
 
     /// Ambient pressure at or below which the lungs hold nothing but oxygen
     /// and water vapour, so no inert gas is inspired.
-    pub(crate) fn oxygen_only_below(&self) -> f64 {
-        self.setpoint.get() + Bar::WATER_VAPOUR.get()
+    pub(crate) fn oxygen_only_below(&self) -> Bar {
+        self.setpoint + Bar::WATER_VAPOUR
     }
 
     /// Ambient pressure at or above which the diluent alone already delivers
-    /// the setpoint, so the loop is plain diluent. Infinite for a diluent
+    /// the setpoint, so the loop is plain diluent. Out of reach for a diluent
     /// with no oxygen.
-    pub(crate) fn diluent_only_above(&self) -> f64 {
-        let o2 = self.diluent.o2();
-        if o2 > 0.0 {
-            self.setpoint.get() / o2 + Bar::WATER_VAPOUR.get()
-        } else {
-            f64::INFINITY
-        }
+    pub(crate) fn diluent_only_above(&self) -> Bar {
+        Bar(divide_by_share(self.setpoint.0, self.diluent.o2())) + Bar::WATER_VAPOUR
     }
 
     /// How the loop loads the tissues at `ambient`, as an open-circuit
@@ -229,20 +228,15 @@ impl Rebreather {
     /// what lets a depth change on the loop be integrated exactly. Outside the
     /// band where the setpoint can be held the loop is pure oxygen or plain
     /// diluent, and the three pieces meet without a step.
-    pub(crate) fn drive_at(&self, ambient: f64) -> (f64, Gas) {
-        let inert = self.diluent.inert();
-        if inert <= 0.0 || ambient <= self.oxygen_only_below() {
-            return (0.0, Gas::OXYGEN);
+    pub(crate) fn drive_at(&self, ambient: Bar) -> (Bar, Gas) {
+        if self.diluent.inert() == Fraction::ZERO || ambient <= self.oxygen_only_below() {
+            return (Bar::ZERO, Gas::OXYGEN);
         }
         if ambient >= self.diluent_only_above() {
-            return (0.0, self.diluent);
+            return (Bar::ZERO, self.diluent);
         }
-        let helium = self.diluent.he() / inert;
-        debug_assert!(
-            crate::math::not_below(helium, 0.0) && crate::math::not_above(helium, 1.0),
-            "the diluent's helium share of its inert gas is a fraction"
-        );
-        (self.setpoint.get(), Gas::new_unchecked(0.0, helium))
+        let gas = Gas::new_unchecked(Fraction::ZERO, self.helium_share());
+        (self.setpoint, gas)
     }
 
     /// Whether the loop can still hold its setpoint at this depth.
@@ -254,10 +248,13 @@ impl Rebreather {
     ///
     /// # Errors
     ///
-    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not a finite positive pressure.
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) if `ambient` is not positive or is above [`Bar::MAX`].
     pub fn can_hold_setpoint(&self, ambient: Bar) -> Result<bool, crate::Error> {
-        crate::error::positive(ambient.get(), Field::AmbientPressure)?;
-        Ok(self.setpoint <= ambient && self.diluent.ppo2(ambient).get() <= self.setpoint.get())
+        crate::error::pressure(ambient, Field::AmbientPressure)?;
+        // The diluent's oxygen fraction is held to one step in 2^31, so its
+        // pressure at the exact limit may come out that much over.
+        let slack = Bar(ambient.0 >> 31);
+        Ok(self.setpoint <= ambient && self.diluent.ppo2(ambient) <= self.setpoint + slack)
     }
 }
 
@@ -282,13 +279,12 @@ mod tests {
     #[test]
     fn loop_gas_falls_back_to_the_diluent_without_ambient_pressure() {
         // `loop_gas` rejects these before they get here; the internal fallback
-        // keeps a non-positive or NaN pressure from producing a nonsense mix.
+        // keeps a non-positive pressure from producing a nonsense mix.
         let ccr = Rebreather {
-            setpoint: Bar::new(1.3),
+            setpoint: Bar::from_millibar(1300),
             diluent: Gas::AIR,
         };
-        assert_eq!(ccr.loop_gas_internal(Bar::new(0.0)), Gas::AIR);
-        assert_eq!(ccr.loop_gas_internal(Bar::new(-1.0)), Gas::AIR);
-        assert_eq!(ccr.loop_gas_internal(Bar::new(f64::NAN)), Gas::AIR);
+        assert_eq!(ccr.loop_gas_internal(Bar::ZERO), Gas::AIR);
+        assert_eq!(ccr.loop_gas_internal(Bar::from_millibar(-1000)), Gas::AIR);
     }
 }

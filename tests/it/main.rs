@@ -23,6 +23,7 @@ mod boundaries;
 mod closed_circuit;
 mod decotengu_parity;
 mod environment;
+mod float_reference;
 mod long_exposures;
 mod oxygen;
 mod parity;

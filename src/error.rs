@@ -3,6 +3,7 @@
 //! Every error type is `#[non_exhaustive]`: match with a wildcard arm so new
 //! failure modes can be added without a breaking release.
 
+use crate::units::Bar;
 use core::fmt;
 
 /// The input or stored value an [`Error::InvalidInput`] refers to.
@@ -133,7 +134,7 @@ impl fmt::Display for Field {
 /// [`Error::InvalidInput`] means the caller passed something out of range, and
 /// names it. [`Error::NumericalFailure`] means the inputs were individually
 /// acceptable but the state computed from them was not, for example tensions
-/// so large that the ceiling overflows. No field is reported in that case: it
+/// over the range the model covers. No field is reported in that case: it
 /// would mislead callers into blaming their input.
 ///
 /// A failed update leaves state unchanged.
@@ -148,17 +149,17 @@ impl fmt::Display for Field {
 ///     GradientFactors::MODERATE,
 /// );
 ///
-/// let result = model.record(Meters::new(-1.0), Minutes::new(1.0), Gas::AIR);
+/// let result = model.record(Meters::new(-1), Minutes::new(1), Gas::AIR);
 /// assert_eq!(result, Err(Error::InvalidInput(Field::Depth)));
 ///
 /// // Messages are short and lowercase, fit for a log line or a small screen.
 /// assert_eq!(Error::InvalidInput(Field::GfLow).to_string(), "invalid GF low");
 ///
 /// // A gas error converts with `?` and is kept as the cause.
-/// fn mix(o2: f64, he: f64) -> Result<Gas, Error> {
-///     Ok(Gas::trimix(o2, he)?)
+/// fn mix(o2: u32, he: u32) -> Result<Gas, Error> {
+///     Ok(Gas::from_percent(o2, he)?)
 /// }
-/// assert_eq!(mix(0.8, 0.5), Err(Error::Gas(GasError::ImpossibleMix)));
+/// assert_eq!(mix(80, 50), Err(Error::Gas(GasError::ImpossibleMix)));
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
@@ -205,15 +206,12 @@ pub enum GasError {
     /// A fraction was negative, or the oxygen and helium fractions summed to
     /// more than 1.0, leaving no room for nitrogen.
     ImpossibleMix,
-    /// A fraction was NaN or infinite.
-    NotFinite,
 }
 
 impl fmt::Display for GasError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::ImpossibleMix => f.write_str("gas fractions do not sum to a usable mix"),
-            Self::NotFinite => f.write_str("gas fraction was not a finite number"),
         }
     }
 }
@@ -295,7 +293,7 @@ impl From<Error> for PlanError {
 /// Classify a failed validation of a state this crate computed itself.
 ///
 /// Every caller validates its inputs first, so when the state it then computes
-/// fails validation the arithmetic went wrong (overflow, NaN), whichever field
+/// fails validation the arithmetic went out of range, whichever field
 /// the validator happened to name. That is reported as
 /// [`Error::NumericalFailure`] by design; the field would mislead callers into
 /// blaming their input.
@@ -307,16 +305,23 @@ pub(crate) fn computed<T, E>(result: Result<T, E>) -> Result<T, Error> {
     result.map_err(|_| Error::NumericalFailure)
 }
 
-pub(crate) fn nonnegative(value: f64, field: Field) -> Result<(), Error> {
-    if value.is_finite() && value >= 0.0 {
+pub(crate) fn nonnegative(value: i64, field: Field) -> Result<(), Error> {
+    if value >= 0 {
         Ok(())
     } else {
         Err(Error::InvalidInput(field))
     }
 }
-pub(crate) fn positive(value: f64, field: Field) -> Result<(), Error> {
-    nonnegative(value, field)?;
-    if value > 0.0 {
+pub(crate) fn positive(value: i64, field: Field) -> Result<(), Error> {
+    if value > 0 {
+        Ok(())
+    } else {
+        Err(Error::InvalidInput(field))
+    }
+}
+/// A pressure the model can work with: positive, and at most [`Bar::MAX`].
+pub(crate) fn pressure(value: Bar, field: Field) -> Result<(), Error> {
+    if value > Bar::ZERO && value <= Bar::MAX {
         Ok(())
     } else {
         Err(Error::InvalidInput(field))
@@ -390,26 +395,21 @@ mod tests {
 
     #[test]
     fn gas_errors_keep_their_cause() {
-        let error = Error::from(GasError::NotFinite);
-        assert_eq!(error, Error::Gas(GasError::NotFinite));
-        assert_eq!(error.to_string(), GasError::NotFinite.to_string());
+        let error = Error::from(GasError::ImpossibleMix);
+        assert_eq!(error, Error::Gas(GasError::ImpossibleMix));
+        assert_eq!(error.to_string(), GasError::ImpossibleMix.to_string());
         assert!(core::error::Error::source(&error).is_some());
     }
 
     #[test]
     fn validators_accept_and_reject_the_documented_domains() {
-        assert_eq!(nonnegative(0.0, Field::Depth), Ok(()));
-        assert_eq!(
-            positive(0.0, Field::Depth),
-            Err(Error::InvalidInput(Field::Depth))
-        );
-        assert_eq!(
-            positive(f64::INFINITY, Field::Depth),
-            Err(Error::InvalidInput(Field::Depth))
-        );
-        assert_eq!(
-            nonnegative(f64::NAN, Field::Duration),
-            Err(Error::InvalidInput(Field::Duration))
-        );
+        let depth = Err(Error::InvalidInput(Field::Depth));
+        assert_eq!(nonnegative(0, Field::Depth), Ok(()));
+        assert_eq!(nonnegative(-1, Field::Depth), depth);
+        assert_eq!(positive(1, Field::Depth), Ok(()));
+        assert_eq!(positive(0, Field::Depth), depth);
+        assert_eq!(pressure(Bar::MAX, Field::Depth), Ok(()));
+        assert_eq!(pressure(Bar::ZERO, Field::Depth), depth);
+        assert_eq!(pressure(Bar(Bar::MAX.0 + 1), Field::Depth), depth);
     }
 }

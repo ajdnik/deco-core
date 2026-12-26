@@ -2,36 +2,38 @@ use crate::common::*;
 use deco_core::*;
 #[test]
 fn invalid_updates_are_atomic() {
-    let mut m = loaded();
-    let before = m;
-    for value in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY, -1.0] {
-        assert!(
-            m.record(Meters::new(value), Minutes::new(1.0), Gas::AIR)
-                .is_err()
-        );
-        assert!(
-            m.record(Meters::new(10.0), Minutes::new(value), Gas::AIR)
-                .is_err()
-        );
-        assert!(m.surface_interval(Minutes::new(value)).is_err());
-        assert_eq!(m, before);
+    let mut model = loaded();
+    let before = model;
+    for value in [-1.0, -0.001] {
+        assert!(model.record(m(value), mins(1.0), Gas::AIR).is_err());
+        assert!(model.record(m(10.0), mins(value), Gas::AIR).is_err());
+        assert!(model.surface_interval(mins(value)).is_err());
+        assert_eq!(model, before);
     }
     assert!(
-        m.record_transit(Meters::ZERO, Meters::new(1.0), Minutes::ZERO, Gas::AIR)
+        model
+            .record_transit(Meters::ZERO, m(1.0), Minutes::ZERO, Gas::AIR)
             .is_err()
     );
-    assert_eq!(m, before);
-    m.record(Meters::ZERO, Minutes::ZERO, Gas::AIR).unwrap();
-    assert_eq!(m, before);
+    assert_eq!(model, before);
+    model.record(Meters::ZERO, Minutes::ZERO, Gas::AIR).unwrap();
+    assert_eq!(model, before);
 }
 #[test]
 fn checked_boundaries() {
-    assert!(GradientFactors::new(40.0, 85.0).is_err());
-    assert!(Environment::new(Bar::ZERO, 10.0).is_err());
-    assert!(Environment::new(Bar::STANDARD_ATMOSPHERE, f64::INFINITY).is_err());
-    assert!(Rebreather::new(Bar::new(f64::NAN), Gas::AIR).is_err());
-    assert!(Tissues::from_tensions([f64::MAX; 16], [f64::MAX; 16]).is_err());
-    assert_eq!(loaded().tissues().tension(16), None);
+    assert!(GradientFactors::from_percent(101, 85).is_err());
+    assert!(GradientFactors::from_percent(40, 101).is_err());
+    assert!(Environment::new(Bar::ZERO, m(10.0)).is_err());
+    assert!(Environment::new(bar(16.1), m(10.0)).is_err());
+    assert!(Environment::new(Bar::STANDARD_ATMOSPHERE, m(100.1)).is_err());
+    assert!(Rebreather::new(bar(16.1), Gas::AIR).is_err());
+    assert!(tensions([8.1; 16], [8.1; 16]).is_err());
+    // Too deep for the pressures the model is specified over.
+    assert_eq!(
+        loaded().record(m(160.0), mins(1.0), Gas::AIR),
+        Err(Error::InvalidInput(Field::Depth))
+    );
+    assert_eq!(loaded().tissues().tension(16).map(Bar::to_f64), None);
     assert_eq!(
         loaded()
             .tissues()
@@ -39,60 +41,58 @@ fn checked_boundaries() {
         None
     );
     let mut o = OxygenExposure::new();
-    assert!(
-        o.accumulate(Bar::new(f64::MAX), Minutes::new(f64::MAX))
-            .is_err()
-    );
+    assert!(o.accumulate(bar(-1.0), mins(1.0)).is_err());
     assert_eq!(o, OxygenExposure::new());
+    // The clocks stop at the top of their range instead of wrapping.
+    for _ in 0..2 {
+        o.accumulate(Bar::MAX, Minutes::from_millis(i64::MAX))
+            .unwrap();
+        assert_eq!(o.cns_percent(), Scalar::from_bits(i64::MAX));
+        assert_eq!(o.otu(), Scalar::from_bits(i64::MAX));
+    }
+    // So a search over days on a rich gas at depth still gets its answer.
+    let limit = surface_model().no_decompression_limit(m(60.0), nitrox(0.6).unwrap());
+    assert!(matches!(limit, Ok(Ndl::Limit(_))), "{limit:?}");
+    // And a plan from too deep says so.
+    assert_eq!(
+        loaded().plan_ascent(m(160.0), &[Gas::AIR], &AscentConfig::default(), &mut []),
+        Err(PlanError::Calculation(Error::InvalidInput(
+            Field::StartingDepth
+        )))
+    );
 }
 #[test]
 fn snapshot_preserves_continuation() {
     let mut original = loaded();
     original
-        .record_transit(
-            Meters::new(40.0),
-            Meters::new(18.0),
-            Minutes::new(2.2),
-            Gas::AIR,
-        )
+        .record_transit(m(40.0), m(18.0), mins(2.2), Gas::AIR)
         .unwrap();
     let mut restored = DecoModel::restore(original.snapshot()).unwrap();
     assert_eq!(original, restored);
-    for m in [&mut original, &mut restored] {
-        m.record(Meters::new(18.0), Minutes::new(5.0), Gas::EAN50)
-            .unwrap();
+    for model in [&mut original, &mut restored] {
+        model.record(m(18.0), mins(5.0), Gas::EAN50).unwrap();
     }
     assert_eq!(original, restored);
     let mut a = [Stop::default(); 32];
     let mut b = a;
     assert_eq!(
-        original.plan_ascent(
-            Meters::new(18.0),
-            &[Gas::AIR],
-            &AscentConfig::default(),
-            &mut a
-        ),
-        restored.plan_ascent(
-            Meters::new(18.0),
-            &[Gas::AIR],
-            &AscentConfig::default(),
-            &mut b
-        )
+        original.plan_ascent(m(18.0), &[Gas::AIR], &AscentConfig::default(), &mut a),
+        restored.plan_ascent(m(18.0), &[Gas::AIR], &AscentConfig::default(), &mut b)
     );
     assert_eq!(a, b);
     let mut snapshot = original.snapshot();
-    snapshot.version = 2;
-    assert_eq!(DecoModel::restore(snapshot), Err(Error::UnsupportedVersion));
     snapshot.version = 1;
-    snapshot.gradient_reference = Some(Bar::new(f64::NAN));
+    assert_eq!(DecoModel::restore(snapshot), Err(Error::UnsupportedVersion));
+    snapshot.version = 2;
+    snapshot.gradient_reference = Some(bar(16.1));
     assert!(DecoModel::restore(snapshot).is_err());
 }
 #[test]
 fn planner_checks_start_and_budget() {
-    let m = loaded();
+    let model = loaded();
     let mut out = [Stop::default(); 32];
     assert_eq!(
-        m.plan_ascent(
+        model.plan_ascent(
             Meters::ZERO,
             &[Gas::AIR],
             &AscentConfig::default().with_require_below_ceiling(true),
@@ -102,76 +102,77 @@ fn planner_checks_start_and_budget() {
     );
     let mut config = AscentConfig::default().with_max_iterations(1);
     assert_eq!(
-        m.plan_ascent(Meters::new(40.0), &[Gas::AIR], &config, &mut out),
+        model.plan_ascent(m(40.0), &[Gas::AIR], &config, &mut out),
         Err(PlanError::BudgetExceeded)
     );
-    config = config.with_ascent_rate(f64::INFINITY);
+    config = config.with_ascent_rate(Meters::ZERO);
     assert!(matches!(
-        m.plan_ascent(Meters::new(40.0), &[Gas::AIR], &config, &mut out),
+        model.plan_ascent(m(40.0), &[Gas::AIR], &config, &mut out),
         Err(PlanError::Calculation(_))
     ));
     // The rounded first stop is deeper than this starting position.
-    let depth = m.ceiling();
-    let result = m
+    let depth = model.ceiling();
+    let result = model
         .plan_ascent(depth, &[Gas::AIR], &AscentConfig::default(), &mut out)
         .unwrap();
-    assert!(result.stop_time.get() > 0.0);
+    assert!(result.stop_time.to_f64() > 0.0);
     assert!(!result.stops.is_empty());
-    assert!(result.stops.iter().all(|stop| stop.duration.get() > 0.0));
+    assert!(result.stops.iter().all(|stop| stop.duration.to_f64() > 0.0));
 }
 #[test]
 fn ndl_distinguishes_horizon_from_obligation() {
     assert_eq!(
-        loaded()
-            .no_decompression_limit(Meters::new(40.0), Gas::AIR)
-            .unwrap(),
+        loaded().no_decompression_limit(m(40.0), Gas::AIR).unwrap(),
         Ndl::AlreadyInDecompression
     );
-    let m = DecoModel::new(
+    let model = DecoModel::new(
         Environment::default(),
         Variant::C,
         GradientFactors::default(),
     );
     assert_eq!(
-        m.no_decompression_limit(Meters::ZERO, Gas::AIR).unwrap(),
+        model
+            .no_decompression_limit(Meters::ZERO, Gas::AIR)
+            .unwrap(),
         Ndl::Unlimited
     );
-    let hour = Minutes::new(60.0);
+    let hour = mins(60.0);
     assert_eq!(
-        m.no_decompression_limit_within(Meters::ZERO, Gas::AIR, hour)
+        model
+            .no_decompression_limit_within(Meters::ZERO, Gas::AIR, hour)
             .unwrap(),
         Ndl::BeyondHorizon(hour)
     );
 }
 #[test]
-fn generated_profiles_have_finite_bounded_results() {
+fn generated_profiles_have_bounded_results() {
     // Deterministic generated inputs keep this test dependency-free and reproducible.
     let mut seed = 42u32;
     for _ in 0..100 {
         seed = seed.wrapping_mul(1664525).wrapping_add(1013904223);
-        let depth = Meters::new(5.0 + f64::from(seed % 400) / 10.0);
-        let mut m = DecoModel::new(
+        let depth = m(5.0 + f64::from(seed % 400) / 10.0);
+        let mut model = DecoModel::new(
             Environment::default(),
             Variant::C,
             GradientFactors::default(),
         );
-        m.record(depth, Minutes::new(f64::from(seed % 60)), Gas::AIR)
+        model
+            .record(depth, mins(f64::from(seed % 60)), Gas::AIR)
             .unwrap();
-        let before = m;
+        let before = model;
         let mut out = [Stop::default(); 32];
         let config = AscentConfig::default().with_max_iterations(1000);
-        match m.plan_ascent(
+        match model.plan_ascent(
             depth,
             &[Gas::AIR, Gas::EAN50, Gas::OXYGEN],
             &config,
             &mut out,
         ) {
             Ok(summary) => {
-                assert!(summary.time_to_surface.is_finite());
-                assert!(summary.stop_time.is_finite());
+                assert!(summary.stop_time <= summary.time_to_surface);
                 for stop in summary.stops {
-                    assert!(stop.depth.is_finite());
-                    assert!(stop.duration.is_finite());
+                    assert!(stop.depth > Meters::ZERO && stop.depth <= depth);
+                    assert!(stop.duration > Minutes::ZERO);
                 }
             }
             Err(e) => assert!(matches!(
@@ -179,7 +180,7 @@ fn generated_profiles_have_finite_bounded_results() {
                 PlanError::BudgetExceeded | PlanError::StopTooLong
             )),
         }
-        assert_eq!(m, before);
+        assert_eq!(model, before);
     }
 }
 #[cfg(feature = "serde")]
@@ -187,14 +188,18 @@ fn generated_profiles_have_finite_bounded_results() {
 fn deserialization_cannot_bypass_validation() {
     use serde::Deserialize;
     use serde::de::value::{Error as DeError, MapDeserializer};
-    let gas = MapDeserializer::<_, DeError>::new([("o2", 2.0), ("he", 0.0)].into_iter());
+    // Raw steps: 2^31 is the whole.
+    const ONE: i64 = 1 << 31;
+    let gas = MapDeserializer::<_, DeError>::new([("o2", ONE), ("he", ONE / 2)].into_iter());
     assert!(Gas::deserialize(gas).is_err());
-    let gf = MapDeserializer::<_, DeError>::new([("low", f64::NAN), ("high", 0.85)].into_iter());
+    let gf = MapDeserializer::<_, DeError>::new([("low", ONE + 1), ("high", ONE)].into_iter());
     assert!(GradientFactors::deserialize(gf).is_err());
     let oxygen =
-        MapDeserializer::<_, DeError>::new([("cns_fraction", -1.0), ("otu", 0.0)].into_iter());
+        MapDeserializer::<_, DeError>::new([("cns_fraction", -1i64), ("otu", 0)].into_iter());
     assert!(OxygenExposure::deserialize(oxygen).is_err());
-    let gf = MapDeserializer::<_, DeError>::new([("low", 0.4), ("high", 0.85)].into_iter());
+    let low = i64::from(GradientFactors::MODERATE.low().to_bits());
+    let high = i64::from(GradientFactors::MODERATE.high().to_bits());
+    let gf = MapDeserializer::<_, DeError>::new([("low", low), ("high", high)].into_iter());
     assert_eq!(
         GradientFactors::deserialize(gf).unwrap(),
         GradientFactors::MODERATE
@@ -213,29 +218,31 @@ fn every_validated_state_type_round_trips_and_rejects_corruption() {
     round_trip(model.environment());
     round_trip(model.tissues());
     round_trip(model.oxygen());
-    round_trip(&Rebreather::new(Bar::new(1.3), Gas::trimix(0.18, 0.45).unwrap()).unwrap());
+    round_trip(&Rebreather::new(bar(1.3), mix(0.18, 0.45).unwrap()).unwrap());
 
     assert!(
-        serde_json::from_str::<Environment>(r#"{"surface_pressure":0.01,"meters_per_bar":10.0}"#)
-            .is_err()
+        serde_json::from_str::<Environment>(
+            r#"{"surface_pressure":1000,"meters_per_bar":10000000}"#
+        )
+        .is_err()
     );
     assert!(
-        serde_json::from_str::<Rebreather>(r#"{"setpoint":-1.0,"diluent":{"o2":0.21,"he":0.0}}"#)
+        serde_json::from_str::<Rebreather>(r#"{"setpoint":-1,"diluent":{"o2":450971566,"he":0}}"#)
             .is_err()
     );
     let mut tissues = serde_json::to_value(model.tissues()).unwrap();
-    tissues["n2"][0] = serde_json::json!(-1.0);
+    tissues["n2"][0] = serde_json::json!(-1);
     assert!(serde_json::from_value::<Tissues>(tissues).is_err());
 }
 
-/// Fuzzer find: a finite helium tension near `f64::MAX` gave a finite ceiling
-/// pressure whose depth overflowed to infinity, and `restore` accepted it.
+/// A tension over the accepted range cannot be restored through a snapshot.
 #[test]
-fn restore_rejects_state_whose_ceiling_depth_overflows() {
+fn stored_tensions_over_the_range_are_rejected() {
     let model = loaded();
     let mut helium = *model.tissues().helium();
-    helium[9] = 4.551_770_361_7e307;
-    let mut snapshot = model.snapshot();
-    snapshot.tissues = Tissues::from_tensions(*model.tissues().nitrogen(), helium).unwrap();
-    assert_eq!(DecoModel::restore(snapshot), Err(Error::NumericalFailure));
+    helium[9] = Bar::MAX;
+    assert_eq!(
+        Tissues::from_tensions(*model.tissues().nitrogen(), helium),
+        Err(Error::InvalidInput(Field::TotalTension))
+    );
 }

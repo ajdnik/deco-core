@@ -28,16 +28,16 @@ force: 1.4 bar while working, 1.6 bar while resting at a stop.
 use deco_core::{Gas, MAX_PPO2_DECO, MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR};
 
 fn main() -> Result<(), deco_core::GasError> {
-    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+    let bottom_mix = Gas::from_percent(21, 35)?;
 
     for gas in [bottom_mix, Gas::EAN50, Gas::OXYGEN] {
         let working = gas.max_operating_depth(MAX_PPO2_WORKING, SALT_WATER_M_PER_BAR);
         let deco = gas.max_operating_depth(MAX_PPO2_DECO, SALT_WATER_M_PER_BAR);
         if let (Some(working), Some(deco)) = (working, deco) {
             println!(
-                "{:.0}/{:.0}  MOD {working:.1} working, {deco:.1} at a stop",
-                gas.o2() * 100.0,
-                gas.he() * 100.0,
+                "{}/{}  MOD {working:.1} working, {deco:.1} at a stop",
+                gas.o2().as_percent(),
+                gas.he().as_percent(),
             );
         }
     }
@@ -63,21 +63,21 @@ A planner projects moves that have not happened yet, so the descent uses
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Error> {
-    let bottom = Meters::new(45.0);
-    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+    let bottom = Meters::new(45);
+    let bottom_mix = Gas::from_percent(21, 35)?;
 
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85)?,
+        GradientFactors::from_percent(40, 85)?,
     );
 
     // Descend at 20 m/min.
-    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)?;
+    model.record_transit(Meters::ZERO, bottom, Minutes::from_secs(135), bottom_mix)?;
     assert!(!model.in_decompression());
 
     // Twenty minutes on the bottom.
-    model.record(bottom, Minutes::new(20.0), bottom_mix)?;
+    model.record(bottom, Minutes::new(20), bottom_mix)?;
     assert!(model.in_decompression());
 
     println!(
@@ -102,28 +102,28 @@ depth.
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bottom = Meters::new(45.0);
-    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+    let bottom = Meters::new(45);
+    let bottom_mix = Gas::from_percent(21, 35)?;
     let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
 
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
-        GradientFactors::new(0.40, 0.85)?,
+        GradientFactors::from_percent(40, 85)?,
     );
-    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)?;
-    model.record(bottom, Minutes::new(20.0), bottom_mix)?;
+    model.record_transit(Meters::ZERO, bottom, Minutes::from_secs(135), bottom_mix)?;
+    model.record(bottom, Minutes::new(20), bottom_mix)?;
 
     let mut stops = [Stop::default(); 24];
     let plan = model.plan_ascent(bottom, &gases, &AscentConfig::default(), &mut stops)?;
 
     for stop in plan.stops {
         println!(
-            "{:>4.0}  {:>3.0}  on {:.0}/{:.0}",
+            "{:>4.0}  {:>3.0}  on {}/{}",
             stop.depth,
             stop.duration,
-            stop.gas.o2() * 100.0,
-            stop.gas.he() * 100.0,
+            stop.gas.o2().as_percent(),
+            stop.gas.he().as_percent(),
         );
     }
     println!("stop time {:.0}, time to surface {:.0}", plan.stop_time, plan.time_to_surface);
@@ -140,7 +140,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
    9 m    2 min  on 50/0
    6 m    4 min  on 100/0
    3 m    6 min  on 100/0
-stop time 14 min, time to surface 18 min
+stop time 14 min, time to surface 19 min
 ```
 
 Two things to read off the schedule:
@@ -163,8 +163,8 @@ is a matter of copying the model and changing one thing.
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bottom = Meters::new(45.0);
-    let bottom_mix = Gas::trimix(0.21, 0.35)?;
+    let bottom = Meters::new(45);
+    let bottom_mix = Gas::from_percent(21, 35)?;
     let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
 
     let mut model = DecoModel::new(
@@ -172,8 +172,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record_transit(Meters::ZERO, bottom, Minutes::new(2.25), bottom_mix)?;
-    model.record(bottom, Minutes::new(20.0), bottom_mix)?;
+    model.record_transit(Meters::ZERO, bottom, Minutes::from_secs(135), bottom_mix)?;
+    model.record(bottom, Minutes::new(20), bottom_mix)?;
 
     let mut previous = Minutes::ZERO;
     for gf in [
@@ -188,8 +188,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let plan = what_if.plan_ascent(bottom, &gases, &AscentConfig::default(), &mut stops)?;
         println!(
             "GF {:.0}/{:.0}: {} stops, TTS {:.0}",
-            gf.low() * 100.0,
-            gf.high() * 100.0,
+            gf.low().as_percent(),
+            gf.high().as_percent(),
             plan.stops.len(),
             plan.time_to_surface,
         );
@@ -204,7 +204,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 | Gradient factors | Stops | Stop time | Time to surface |
 |---|---|---|---|
 | 100/100 | 3 | 9 min | 14 min |
-| 40/85 | 5 | 14 min | 18 min |
+| 40/85 | 5 | 14 min | 19 min |
 | 30/70 | 6 | 19 min | 24 min |
 
 > **Note:** This comparison changes the factors after the bottom phase was recorded at
@@ -222,7 +222,7 @@ Many divers prefer to finish on oxygen at 6 m rather than 3 m.
 use deco_core::{AscentConfig, Meters};
 
 fn main() {
-    let config = AscentConfig::default().with_last_stop(Meters::new(6.0));
+    let config = AscentConfig::default().with_last_stop(Meters::new(6));
     assert!(config.validate().is_ok());
 }
 ```
@@ -233,11 +233,11 @@ surfacing.
 ### A slower ascent
 
 ```rust
-use deco_core::AscentConfig;
+use deco_core::{AscentConfig, Meters};
 
 fn main() {
-    let config = AscentConfig::default().with_ascent_rate(9.0);
-    assert_eq!(config.ascent_rate(), 9.0);
+    let config = AscentConfig::default().with_ascent_rate(Meters::new(9));
+    assert_eq!(config.ascent_rate(), Meters::new(9));
 }
 ```
 
@@ -269,14 +269,14 @@ them.
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bottom = Meters::new(60.0);
-    let mix = Gas::trimix(0.18, 0.45)?;
+    let bottom = Meters::new(60);
+    let mix = Gas::from_percent(18, 45)?;
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record(bottom, Minutes::new(30.0), mix)?;
+    model.record(bottom, Minutes::new(30), mix)?;
 
     let gases = [mix, Gas::EAN50, Gas::OXYGEN];
     let config = AscentConfig::default().with_oxygen_breaks(12, 6);
@@ -319,14 +319,14 @@ rather than taking the diver somewhere they would pass out.
 use deco_core::prelude::*;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    let bottom = Meters::new(60.0);
-    let hypoxic = Gas::trimix(0.10, 0.50)?;
+    let bottom = Meters::new(60);
+    let hypoxic = Gas::from_percent(10, 50)?;
     let mut model = DecoModel::new(
         Environment::SEA_LEVEL_SALT,
         Variant::C,
         GradientFactors::MODERATE,
     );
-    model.record(bottom, Minutes::new(15.0), hypoxic)?;
+    model.record(bottom, Minutes::new(15), hypoxic)?;
 
     let config = AscentConfig::default();
     let mut stops = [Stop::default(); 32];
@@ -335,7 +335,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let gases = [hypoxic, Gas::EAN50, Gas::OXYGEN];
     let plan = model.plan_ascent(bottom, &gases, &config, &mut stops)?;
-    assert!(plan.stops.iter().all(|stop| stop.depth > Meters::new(6.0) || stop.gas != hypoxic));
+    assert!(plan.stops.iter().all(|stop| stop.depth > Meters::new(6) || stop.gas != hypoxic));
     Ok(())
 }
 ```
@@ -377,11 +377,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Variant::C,
         GradientFactors::MODERATE,
     );
-    let diluent = Gas::trimix(0.18, 0.45)?;
-    let ccr = Rebreather::new(Bar::new(1.3), diluent)?;
-    let bottom = Meters::new(60.0);
-    model.record_loop_transit(Meters::ZERO, bottom, Minutes::new(3.0), &ccr)?;
-    model.record_loop(bottom, Minutes::new(25.0), &ccr)?;
+    let diluent = Gas::from_percent(18, 45)?;
+    let ccr = Rebreather::new(Bar::from_millibar(1300), diluent)?;
+    let bottom = Meters::new(60);
+    model.record_loop_transit(Meters::ZERO, bottom, Minutes::new(3), &ccr)?;
+    model.record_loop(bottom, Minutes::new(25), &ccr)?;
 
     let config = AscentConfig::default();
     let mut stops = [Stop::default(); 24];
@@ -391,7 +391,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // The bailout: the same tissues, surfaced on open circuit.
     let carried = [diluent, Gas::EAN50, Gas::OXYGEN];
     let bailout = model.plan_ascent(bottom, &carried, &config, &mut stops)?;
-    assert!(loop_time.is_finite() && bailout.time_to_surface.is_finite());
+    assert!(loop_time > Minutes::ZERO && bailout.time_to_surface > Minutes::ZERO);
     Ok(())
 }
 ```
@@ -410,8 +410,8 @@ plain diluent at depth.
 
 **Raising the setpoint.** `with_setpoint_from(depth, setpoint)` runs the loop
 at another setpoint at and shallower than a depth, up to three times over: 1.3
-bar at depth and 1.6 from 6 m is `with_setpoint_from(Meters::new(6.0),
-Bar::new(1.6))`. The rebreather passed to the planner supplies the diluent and
+bar at depth and 1.6 from 6 m is `with_setpoint_from(Meters::new(6),
+Bar::from_millibar(1600))`. The rebreather passed to the planner supplies the diluent and
 the setpoint at depth. A change takes effect from the first stop depth at or
 above the depth given, so the richer setpoint is never run deeper than asked.
 
@@ -439,12 +439,12 @@ fn main() -> Result<(), PlanError> {
         GradientFactors::MODERATE,
     );
     // Twenty-four hours at 30 m on air.
-    model.record(Meters::new(30.0), Minutes::new(24.0 * 60.0), Gas::AIR)?;
+    model.record(Meters::new(30), Minutes::new(24 * 60), Gas::AIR)?;
 
     let config = AscentConfig::default().with_max_stop_minutes(deco_core::MAX_STOP_MINUTES);
     let mut stops = [Stop::default(); 16];
-    let plan = model.plan_ascent(Meters::new(30.0), &[Gas::AIR], &config, &mut stops)?;
-    assert!(plan.stop_time > Minutes::new(600.0));
+    let plan = model.plan_ascent(Meters::new(30), &[Gas::AIR], &config, &mut stops)?;
+    assert!(plan.stop_time > Minutes::new(600));
     Ok(())
 }
 ```
