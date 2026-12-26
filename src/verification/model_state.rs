@@ -6,11 +6,11 @@
 //! carrying a marker. So these harnesses say nothing about the numbers; they
 //! show the update's plumbing: an error leaves the model bit for bit as it was,
 //! and a success leaves it either untouched or in a state the validator
-//! accepted. Inputs are arbitrary bit patterns and the starting state is
-//! arbitrary, valid or not, at a sea-level saltwater site.
+//! accepted. Inputs, the pressure any depth converts to, and the starting state
+//! are arbitrary, valid or not.
 #![allow(dead_code)] // Kani resolves stub references outside ordinary Rust calls.
 
-use super::{float, same_state};
+use super::{any_ambient, same_state};
 use crate::*;
 
 /// The validator's verdict: only states with these gradient factors pass.
@@ -64,7 +64,7 @@ fn atomic(before: DecoModel, after: DecoModel, result: Result<(), Error>) {
 }
 
 fn loop_unit() -> Rebreather {
-    Rebreather::new(Bar::new(1.3), Gas::AIR).unwrap()
+    Rebreather::new(Bar::from_millibar(1300), Gas::AIR).unwrap()
 }
 
 /// One harness per public update, with the stubs it needs.
@@ -72,6 +72,7 @@ macro_rules! atomic_update {
     ($name:ident, |$model:ident| $call:expr) => {
         #[kani::proof]
         #[kani::stub(DecoModel::validate, marked_valid)]
+        #[kani::stub(Environment::ambient_at, any_ambient)]
         #[kani::stub(DecoModel::hold_unchecked, scramble_hold)]
         #[kani::stub(DecoModel::ramp_unchecked, scramble_ramp)]
         #[kani::stub(DecoModel::hold_loop_unchecked, scramble_loop_hold)]
@@ -79,9 +80,6 @@ macro_rules! atomic_update {
         #[kani::stub(DecoModel::refresh_gradient_reference, scramble_refresh)]
         fn $name() {
             let before: DecoModel = kani::any();
-            // Any loading, oxygen clocks, factors and reference, at a real site:
-            // an arbitrary site's zero density would turn depths into NaN.
-            kani::assume(before.environment() == &Environment::SEA_LEVEL_SALT);
             let mut $model = before;
             let result = $call;
             atomic(before, $model, result);
@@ -90,58 +88,58 @@ macro_rules! atomic_update {
 }
 
 atomic_update!(record_is_atomic, |m| m.record(
-    Meters::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
     Gas::AIR
 ));
 atomic_update!(record_pressure_is_atomic, |m| m.record_pressure(
-    Bar::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
     Gas::AIR
 ));
 atomic_update!(record_transit_is_atomic, |m| m.record_transit(
-    Meters::new(float()),
-    Meters::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
+    kani::any(),
     Gas::AIR
 ));
 atomic_update!(record_transit_pressure_is_atomic, |m| m
     .record_transit_pressure(
-        Bar::new(float()),
-        Bar::new(float()),
-        Minutes::new(float()),
+        kani::any(),
+        kani::any(),
+        kani::any(),
         Gas::AIR
     ));
 atomic_update!(surface_interval_is_atomic, |m| m
-    .surface_interval(Minutes::new(float())));
+    .surface_interval(kani::any()));
 atomic_update!(surface_interval_on_is_atomic, |m| m
-    .surface_interval_on(Minutes::new(float()), Gas::OXYGEN));
+    .surface_interval_on(kani::any(), Gas::OXYGEN));
 atomic_update!(surface_interval_at_is_atomic, |m| m.surface_interval_at(
-    Bar::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
     Gas::AIR
 ));
 atomic_update!(record_loop_is_atomic, |m| m.record_loop(
-    Meters::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
     &loop_unit()
 ));
 atomic_update!(record_loop_pressure_is_atomic, |m| m.record_loop_pressure(
-    Bar::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
     &loop_unit()
 ));
 atomic_update!(record_loop_transit_is_atomic, |m| m.record_loop_transit(
-    Meters::new(float()),
-    Meters::new(float()),
-    Minutes::new(float()),
+    kani::any(),
+    kani::any(),
+    kani::any(),
     &loop_unit()
 ));
 atomic_update!(record_loop_transit_pressure_is_atomic, |m| m
     .record_loop_transit_pressure(
-        Bar::new(float()),
-        Bar::new(float()),
-        Minutes::new(float()),
+        kani::any(),
+        kani::any(),
+        kani::any(),
         &loop_unit()
     ));
 atomic_update!(set_environment_is_atomic, |m| m

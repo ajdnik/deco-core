@@ -462,13 +462,6 @@ impl TryFrom<RawOxygenExposure> for OxygenExposure {
     }
 }
 
-#[cfg(kani)]
-impl OxygenExposure {
-    pub(crate) fn same_bits(&self, other: &Self) -> bool {
-        self == other
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

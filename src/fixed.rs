@@ -34,11 +34,15 @@ pub(crate) const fn mul_wide(a: u64, b: u64) -> (u64, u64) {
 }
 
 /// `a * b` for a fraction `b`, rounded down.
-const fn mul_fraction(a: u64, b: u64) -> u64 {
+#[cfg_attr(kani, kani::ensures(|result: &u64| *result < a || (a == 0 && *result == 0)))]
+pub(crate) const fn mul_fraction(a: u64, b: u64) -> u64 {
     mul_wide(a, b).0
 }
 
 /// `value * fraction`, rounded to nearest with ties away from zero.
+#[cfg_attr(kani, kani::ensures(|result: &i64| {
+    result.unsigned_abs() <= value.unsigned_abs() && (*result == 0 || (*result < 0) == (value < 0))
+}))]
 pub(crate) const fn scale(value: i64, fraction: u64) -> i64 {
     let (high, low) = mul_wide(value.unsigned_abs(), fraction);
     // At most |value|, so both the sum and the conversion are exact.

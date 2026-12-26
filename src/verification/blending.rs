@@ -1,38 +1,27 @@
-//! Scalar implementation contracts for stable tension-weighted coefficients.
-use super::float;
-use crate::{COMPARTMENTS, Variant, tissue::blend};
+//! Contracts of the tension-weighted coefficients.
+use crate::{Bar, COMPARTMENTS, Fraction, Variant, tissue::blend};
 
-#[kani::proof]
-fn pure_gas_blend_is_exact() {
-    let tension = float();
-    let a_n2 = float();
-    let a_he = float();
-    kani::assume(tension.is_finite() && tension > 0.0);
-    kani::assume(a_n2.is_finite() && (0.0..=16.0).contains(&a_n2));
-    kani::assume(a_he.is_finite() && (0.0..=16.0).contains(&a_he));
-    assert_eq!(blend(tension, 0.0, a_n2, a_he), a_n2);
-    assert_eq!(blend(0.0, tension, a_n2, a_he), a_he);
-    assert_eq!(blend(0.0, 0.0, a_n2, a_he), a_n2);
-    kani::cover!(tension.is_subnormal(), "subnormal pure-gas tension");
-    kani::cover!(tension == f64::MAX, "maximum pure-gas tension");
-    kani::cover!(a_n2 > a_he, "reversed coefficients");
+fn any_share(_: u64, _: u64) -> u64 {
+    kani::any()
+}
+
+/// A coefficient: at most 16 bar, or a fraction of one.
+fn coefficient() -> i64 {
+    let value: i64 = kani::any();
+    kani::assume((0..=Bar::MAX.to_bits()).contains(&value));
+    value
 }
 
 #[kani::proof]
-fn blend_normalized_weight_is_bounded() {
-    let n2 = float();
-    let he = float();
-    kani::assume(n2.is_finite() && n2 >= 0.0);
-    kani::assume(he.is_finite() && he >= 0.0);
-    kani::assume((n2 + he).is_finite());
-    let weight = blend(n2, he, 0.0, 1.0);
-    assert!(weight.is_finite() && (0.0..=1.0).contains(&weight));
-    kani::cover!(n2 == 0.0 && he == 0.0, "zero-total fallback");
-    kani::cover!(n2.is_subnormal() && he.is_subnormal(), "subnormal mixture");
-    kani::cover!(
-        n2 == f64::MAX / 2.0 && he == f64::MAX / 2.0,
-        "maximum-total mixture"
-    );
+fn pure_gas_blend_is_exact() {
+    let tension: Bar = kani::any();
+    kani::assume(tension > Bar::ZERO);
+    let (for_n2, for_he) = (coefficient(), coefficient());
+    assert_eq!(blend(tension, Bar::ZERO, for_n2, for_he), for_n2);
+    assert_eq!(blend(Bar::ZERO, tension, for_n2, for_he), for_he);
+    assert_eq!(blend(Bar::ZERO, Bar::ZERO, for_n2, for_he), for_n2);
+    kani::cover!(tension == Bar::from_bits(1), "smallest tension");
+    kani::cover!(for_n2 > for_he, "reversed coefficients");
 }
 
 #[kani::proof]
@@ -46,37 +35,23 @@ fn published_coefficients_are_positive_bounded() {
     } else {
         variant.nitrogen()
     };
-    let a = table.a[index];
-    let b = table.b[index];
-    assert!(a.is_finite() && a > 0.0 && a <= 2.0);
-    assert!(b.is_finite() && (0.4..=1.0).contains(&b));
+    let (a, b) = (table.a[index], table.b[index]);
+    assert!(a > Bar::ZERO && a <= Bar::from_millibar(2000));
+    assert!(b >= Fraction::from_percent(40) && b <= Fraction::ONE);
     kani::cover!(helium && index == 0, "fastest helium compartment");
-    kani::cover!(!helium && variant == Variant::A, "nitrogen A coefficients");
-    kani::cover!(
-        !helium && variant == Variant::C && index == 15,
-        "slowest nitrogen C compartment"
-    );
+    kani::cover!(!helium && index == 15, "slowest nitrogen compartment");
 }
 
-/// End-to-end containment for arbitrary in-domain coefficients and gas tensions,
-/// composed with the separately verified `lerp` contract. The contract's
-/// precondition also checks that the normalized helium weight lies in [0, 1].
+/// Containment for arbitrary coefficients and tensions, composed with the
+/// verified contract of `scale`; the weight itself may be anything.
 #[kani::proof]
-#[kani::stub_verified(crate::math::lerp)]
+#[kani::stub(crate::fixed::share, any_share)]
+#[kani::stub_verified(crate::fixed::scale)]
 fn blend_is_contained() {
-    let n2 = float();
-    let he = float();
-    let a_n2 = float();
-    let a_he = float();
-    kani::assume(n2.is_finite() && n2 >= 0.0);
-    kani::assume(he.is_finite() && he >= 0.0);
-    kani::assume((n2 + he).is_finite());
-    kani::assume(a_n2.is_finite() && (0.0..=16.0).contains(&a_n2));
-    kani::assume(a_he.is_finite() && (0.0..=16.0).contains(&a_he));
-    let result = blend(n2, he, a_n2, a_he);
-    assert!(result.is_finite());
-    assert!(result >= a_n2.min(a_he) && result <= a_n2.max(a_he));
-    kani::cover!(n2 > 0.0 && he > 0.0, "mixed gas");
-    kani::cover!(n2.is_subnormal() && he.is_subnormal(), "subnormal mixture");
-    kani::cover!(a_n2 > a_he, "reversed coefficients");
+    let (n2, he): (Bar, Bar) = kani::any();
+    let (for_n2, for_he) = (coefficient(), coefficient());
+    let result = blend(n2, he, for_n2, for_he);
+    assert!(result >= for_n2.min(for_he) && result <= for_n2.max(for_he));
+    kani::cover!(n2 > Bar::ZERO && he > Bar::ZERO, "mixed gas");
+    kani::cover!(for_n2 > for_he, "reversed coefficients");
 }

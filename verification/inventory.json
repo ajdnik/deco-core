@@ -13,29 +13,30 @@
     },
     "verification::accepted_tissues_have_valid_tensions": {
       "source": "src/verification/mod.rs",
-      "domain": "Accepted tissue arrays have finite nonnegative individual and total tensions; Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17",
+      "domain": "Accepted tissue arrays have nonnegative tensions of at most 16 bar in total; Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17",
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 33
     },
     "verification::gas_constructor_contract": {
       "source": "src/verification/mod.rs",
-      "domain": "Acceptance matches finite, nonnegative fractions with floating-point sum at most one; accepted fields preserve input bits; All pairs of f64 bit patterns",
+      "domain": "All pairs of fraction bit patterns: accepted exactly when the shares add up to at most one step of 2^-31 over the whole; that step comes off the helium, the oxygen is kept, and the three parts make up the whole exactly",
       "stubs": [],
-      "minimum_covers": 2,
+      "minimum_covers": 3,
       "ci_seconds": 2
     },
     "verification::gradient_constructor_contract": {
       "source": "src/verification/mod.rs",
-      "domain": "Acceptance matches finite fractions in [0,1]; accepted fields preserve input bits; All f64 pairs; low greater than high is intentionally permitted",
+      "domain": "All pairs of u32 percentages: accepted exactly when both are at most 100; low greater than high is intentionally permitted",
       "stubs": [],
       "minimum_covers": 3,
-      "ci_seconds": 1
+      "ci_seconds": 6
     },
     "verification::record_validation_failure_is_atomic": {
       "source": "src/verification/mod.rs",
-      "domain": "A rejected candidate never changes original state bits; Arbitrary starting fields, constructor-valid environment; arbitrary depth, positive finite duration, air",
+      "domain": "A rejected candidate never changes original state bits; Arbitrary starting fields, any environment; arbitrary depth, positive duration, air",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::record_unchecked, arbitrary_record",
         "DecoModel::validate, failed_validation"
       ],
@@ -44,7 +45,7 @@
     },
     "verification::rejected_record_preserves_state": {
       "source": "src/verification/mod.rs",
-      "domain": "Invalid depth/duration returns an error before numerical work and preserves snapshot bits; Arbitrary invalid f64 inputs and arbitrary model fields (including invalid states); air",
+      "domain": "Invalid depth/duration returns an error before numerical work and preserves snapshot bits; Arbitrary invalid inputs and arbitrary model fields (including invalid states); air",
       "stubs": [
         "DecoModel::record_unchecked, unreachable_record"
       ],
@@ -71,14 +72,14 @@
     },
     "verification::scalar_validation_contract": {
       "source": "src/verification/mod.rs",
-      "domain": "Positive/nonnegative validators accept exactly their finite domains; All f64 bit patterns",
+      "domain": "Positive, nonnegative and pressure validators accept exactly their domains; all i64 bit patterns",
       "stubs": [],
-      "minimum_covers": 6,
+      "minimum_covers": 4,
       "ci_seconds": 1
     },
     "verification::snapshot_rejects_invalid_reference": {
       "source": "src/verification/mod.rs",
-      "domain": "Nonfinite or below-surface references reject; Otherwise initial model snapshot",
+      "domain": "Below-surface or over-range references reject; Otherwise initial model snapshot",
       "stubs": [
         "DecoModel::validate, unreachable_validate"
       ],
@@ -87,7 +88,7 @@
     },
     "verification::snapshot_rejects_unknown_version": {
       "source": "src/verification/mod.rs",
-      "domain": "Every version other than 1 returns UnsupportedVersion; Otherwise initial model snapshot",
+      "domain": "Every version other than 2 returns UnsupportedVersion; Otherwise initial model snapshot",
       "stubs": [
         "DecoModel::validate, unreachable_validate"
       ],
@@ -103,7 +104,7 @@
     },
     "verification::surface_snapshot_roundtrip": {
       "source": "src/verification/mod.rs",
-      "domain": "Restore/snapshot preserves all fields and floating-point bits; Initial model snapshot; actual validation, unwind 65",
+      "domain": "Restore/snapshot preserves all fields; Initial model snapshot; actual validation, unwind 65",
       "stubs": [],
       "minimum_covers": 0,
       "no_cover_reason": "Deterministic initial surface snapshot; no symbolic inputs.",
@@ -111,7 +112,7 @@
     },
     "verification::surface_validation_failure_is_atomic": {
       "source": "src/verification/mod.rs",
-      "domain": "Same guarantee for surface intervals; Arbitrary starting fields; positive finite duration",
+      "domain": "Same guarantee for surface intervals; Arbitrary starting fields; positive duration",
       "stubs": [
         "DecoModel::surface_interval_unchecked, arbitrary_surface",
         "DecoModel::validate, failed_validation"
@@ -128,167 +129,14 @@
     },
     "verification::transit_validation_failure_is_atomic": {
       "source": "src/verification/mod.rs",
-      "domain": "Same guarantee for transit; Arbitrary starting fields, constructor-valid environment; arbitrary endpoints, positive finite duration, air",
+      "domain": "Same guarantee for transit; Arbitrary starting fields, any environment; arbitrary endpoints, positive duration, air",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::record_transit_unchecked, arbitrary_transit",
         "DecoModel::validate, failed_validation"
       ],
       "minimum_covers": 1,
       "ci_seconds": 7
-    },
-    "verification::numerical::containment_offgas_near_initial": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial > inspired; decay > 0.5.",
-      "stubs": [],
-      "minimum_covers": 5,
-      "ci_seconds": 29
-    },
-    "verification::numerical::containment_offgas_near_inspired": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial > inspired; decay <= 0.5.",
-      "stubs": [],
-      "minimum_covers": 5,
-      "ci_seconds": 36
-    },
-    "verification::numerical::containment_uptake_near_initial": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial <= inspired; decay > 0.5.",
-      "stubs": [],
-      "minimum_covers": 5,
-      "ci_seconds": 38
-    },
-    "verification::numerical::containment_uptake_near_inspired": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite endpoints in [0,16] and decay in [0,1]; initial <= inspired; decay <= 0.5.",
-      "stubs": [],
-      "minimum_covers": 5,
-      "ci_seconds": 32
-    },
-    "verification::numerical::exp2_nonpositive_polynomial_range": {
-      "source": "src/verification/numerical.rs",
-      "domain": "For -1075 < x <= -2^-54, exp2(x) is finite and in [0,1], including table reduction, polynomial evaluation, and scaling",
-      "stubs": [],
-      "minimum_covers": 4,
-      "ci_seconds": 56
-    },
-    "verification::numerical::exp2_nonpositive_tiny_range": {
-      "source": "src/verification/numerical.rs",
-      "domain": "For -2^-54 < x <= 0, exp2(x) is finite and in [0,1]",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
-    },
-    "verification::numerical::exp2_nonpositive_underflow_range": {
-      "source": "src/verification/numerical.rs",
-      "domain": "For finite x <= -1075, exp2(x) is zero",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 4
-    },
-    "verification::numerical::haldane_exponent_is_finite_nonpositive": {
-      "source": "src/verification/numerical.rs",
-      "domain": "For finite duration >= 0 and finite half-time >= 1, the actual `-duration / half_time` is finite and <= 0",
-      "stubs": [],
-      "minimum_covers": 5,
-      "ci_seconds": 2
-    },
-    "verification::numerical::haldane_four_half_times_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite initial/inspired tensions in [0,16]. At 16/4 minutes, decay is exactly 0.0625 and result is finite and between the input tensions",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 14
-    },
-    "verification::numerical::haldane_fractional_half_time_equilibrium": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite initial/inspired tensions in [0,16]. At 1/4 minutes (a non-power-of-two decay factor), equal tensions remain equal",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 4
-    },
-    "verification::numerical::haldane_half_time_stays_between_tensions": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite initial/inspired tensions in [0,16]. At duration/half-time 4/4 minutes, exp2 returns exactly 0.5; result is finite, between the input tensions, and preserves equilibrium",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 36
-    },
-    "verification::numerical::haldane_tiny_duration_preserves_tension": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite initial/inspired tensions in [0,16]. At 1e-300/4 minutes, exp2 rounds to 1 and every initial tension is preserved numerically, independently of inspired tension",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 3
-    },
-    "verification::numerical::haldane_two_half_times_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite initial/inspired tensions in [0,16]. At 8/4 minutes, decay is exactly 0.25 and result is finite and between the input tensions",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 25
-    },
-    "verification::numerical::interpolation_endpoints_are_exact": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite initial/inspired tensions in [0,16]; decay exactly 0 or 1; numeric equality, not signed-zero bit preservation.",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 7
-    },
-    "verification::numerical::interpolation_equilibrium_for_any_decay": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Finite equal initial/inspired tensions in [0,16]; arbitrary finite decay in [0,1].",
-      "stubs": [],
-      "minimum_covers": 4,
-      "ci_seconds": 5
-    },
-    "verification::numerical::published_half_times_normalize_exactly": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Every entry of both nitrogen tables and the helium table is finite and positive; durations h, 2h, 4h produce exact exp2 arguments -1, -2, -4",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 40
-    },
-    "verification::numerical::schreiner_c_falling_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 5 / 5 (fastest C nitrogen compartment).",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
-    },
-    "verification::numerical::schreiner_c_rising_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 5 / 5 (fastest C nitrogen compartment).",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
-    },
-    "verification::numerical::schreiner_falling_pressure_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 4 / 4 (fastest A nitrogen compartment).",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
-    },
-    "verification::numerical::schreiner_helium_falling_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 1.51 / 1.51 (fastest helium compartment).",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
-    },
-    "verification::numerical::schreiner_helium_rising_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 1.51 / 1.51 (fastest helium compartment).",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
-    },
-    "verification::numerical::schreiner_rising_pressure_containment": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Arbitrary initial tension in [0,16]; fixed inspired endpoints and duration/half-time: 1 to 2 / 2 to 1; 4 / 4 (fastest A nitrogen compartment).",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 1
     },
     "verification::planner::stepper_last_stop_travels_holds_and_surfaces": {
       "source": "src/verification/planner.rs",
@@ -333,28 +181,28 @@
     },
     "verification::planner::zone_lookups_return_a_configured_value": {
       "source": "src/verification/planner.rs",
-      "domain": "Ascent rate and loop setpoint lookups for every finite nonnegative depth, on a fixed configuration of two rate zones, a surfacing rate and two setpoint changes: the result is one of the configured values, and each value applies exactly over its own depth range.",
+      "domain": "Ascent rate and loop setpoint lookups for every nonnegative depth, on a fixed configuration of two rate zones, a surfacing rate and two setpoint changes: the result is one of the configured values, and each value applies exactly over its own depth range.",
       "stubs": [],
       "minimum_covers": 5,
       "ci_seconds": 2
     },
     "verification::oxygen::oxygen_slices_are_bounded": {
       "source": "src/verification/oxygen.rs",
-      "domain": "All pairs of finite oxygen pressures: a depth change is charged in between 1 and 64 slices, and in one when the two pressures are equal.",
+      "domain": "All pairs of oxygen pressures: a depth change is charged in between 1 and 64 slices, and in one when the two pressures are equal",
       "stubs": [],
-      "minimum_covers": 4,
-      "ci_seconds": 3
+      "minimum_covers": 3,
+      "ci_seconds": 1
     },
     "verification::oxygen::loop_drive_has_three_regimes": {
       "source": "src/verification/oxygen.rs",
-      "domain": "All finite ambient pressures, for a 1.3 bar loop on an air diluent: pure oxygen at or below setpoint plus water vapour, plain diluent at or above the pressure where the diluent delivers the setpoint, and between them an oxygen-free mix breathed at ambient less the setpoint, which stays above water vapour pressure.",
+      "domain": "All ambient pressures, for a 1.3 bar loop on an air diluent: pure oxygen at or below setpoint plus water vapour, plain diluent at or above the pressure where the diluent delivers the setpoint, and between them an oxygen-free mix breathed at ambient less the setpoint, which stays above water vapour pressure.",
       "stubs": [],
       "minimum_covers": 3,
       "ci_seconds": 2
     },
     "verification::planner::planner_config_contract": {
       "source": "src/verification/planner.rs",
-      "domain": "Configuration accepts exactly its documented domains: finite positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a finite positive depth and rate, oxygen break periods both set or both zero, finite positive break threshold, at most three setpoint changes each with a finite positive depth and setpoint; All f64 bit patterns, u32 values and flags; actual validation",
+      "domain": "Configuration accepts exactly its documented domains: positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a positive depth and rate, oxygen break periods both set or both zero, positive break threshold, at most three setpoint changes each with a positive depth and setpoint; All bit patterns and flags; actual validation",
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 1
@@ -461,110 +309,74 @@
     },
     "verification::gradient::gradient_endpoints_are_exact": {
       "source": "src/verification/gradient.rs",
-      "domain": "All finite GF low/high values in [0,1], including low > high and subnormals; surface 1 bar, first stop 4 bar; exact endpoints and out-of-span queries at 0 and 5 bar.",
+      "domain": "All GF low/high values in [0,1], in either order; surface 1 bar, first stop 4 bar; exact endpoints and out-of-span queries at 0 and 5 bar",
       "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 12
-    },
-    "verification::gradient::gradient_fraction_is_bounded": {
-      "source": "src/verification/gradient.rs",
-      "domain": "Actual GF 0/1 interpolation for arbitrary finite nonnegative pressure, first stop and surface; includes quotient overflow and zero/reversed spans.",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 3
+      "minimum_covers": 2,
+      "ci_seconds": 2
     },
     "verification::gradient::gradient_no_span_uses_high": {
       "source": "src/verification/gradient.rs",
-      "domain": "All finite GF low/high in [0,1]; finite nonnegative first stop <= surface; arbitrary query pressure bits; returns high exactly.",
+      "domain": "All GF low/high in [0,1]; any first stop at or above the surface; any query pressure; returns high exactly",
       "stubs": [],
       "minimum_covers": 3,
       "ci_seconds": 2
     },
     "verification::oxygen::cns_limit_domain_and_range": {
       "source": "src/verification/oxygen.rs",
-      "domain": "All pressure bit patterns; actual CNS table lookup/interpolation; Some iff finite pressure >= 0.5; result in [45,720] minutes; exact lower/upper table tails.",
-      "stubs": [],
-      "minimum_covers": 5,
-      "ci_seconds": 286
+      "domain": "All pressures; actual table lookup; Some exactly from 0.5 bar; result in [45, 720] minutes; exact tails. The share along a segment may be anything",
+      "stubs": [
+        "fixed::share, any value",
+        "fixed::scale, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 3,
+      "ci_seconds": 4
     },
     "verification::blending::pure_gas_blend_is_exact": {
       "source": "src/verification/blending.rs",
-      "domain": "All positive finite tensions and finite coefficients in [0,16]; nitrogen-only and helium-only results are exact; zero-total fallback returns nitrogen coefficient.",
+      "domain": "All positive tensions and coefficients in [0, 16 bar]; nitrogen-only and helium-only results are exact; no inert gas returns the nitrogen coefficient",
       "stubs": [],
-      "minimum_covers": 3,
+      "minimum_covers": 2,
       "ci_seconds": 1
-    },
-    "verification::blending::blend_normalized_weight_is_bounded": {
-      "source": "src/verification/blending.rs",
-      "domain": "Arbitrary finite nonnegative nitrogen/helium tensions with finite sum; actual blend with coefficients 0/1 stays finite in [0,1], including subnormals and maximum total.",
-      "stubs": [],
-      "minimum_covers": 3,
-      "ci_seconds": 19
     },
     "verification::blending::published_coefficients_are_positive_bounded": {
       "source": "src/verification/blending.rs",
-      "domain": "Every published coefficient pair for both variants and both gases; a in (0,2], b in [0.4,1]; all 16 compartments.",
+      "domain": "Every published coefficient pair for both variants and both gases; a in (0, 2 bar], b in [0.4, 1]; all 16 compartments",
       "stubs": [],
-      "minimum_covers": 3,
+      "minimum_covers": 2,
       "ci_seconds": 1
-    },
-    "verification::numerical::lerp_contract_ascending_lower": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (ascending order), finite weight in [0,1] (<= 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 39
-    },
-    "verification::numerical::lerp_contract_ascending_upper": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (ascending order), finite weight in [0,1] (> 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 34
-    },
-    "verification::numerical::lerp_contract_descending_lower": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (descending order), finite weight in [0,1] (<= 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 37
-    },
-    "verification::numerical::lerp_contract_descending_upper": {
-      "source": "src/verification/numerical.rs",
-      "domain": "Contract proof for math::lerp: finite endpoints in [0,16] (descending order), finite weight in [0,1] (> 0.5); finite result within the endpoints, exact at weights 0 and 1. The four partitions jointly cover the contract precondition.",
-      "stubs": [],
-      "minimum_covers": 2,
-      "ci_seconds": 27
     },
     "verification::gradient::gradient_factor_is_contained": {
       "source": "src/verification/gradient.rs",
-      "domain": "All accepted GF pairs (finite, [0,1], either order) and finite nonnegative pressure, first stop and surface; result finite and between GF low and high. Composed with the verified lerp contract.",
+      "domain": "All GF pairs in either order and any three pressures; the share along the line may be anything; result between GF low and high",
       "stubs": [
-        "math::lerp, verified contract (stub_verified)"
+        "fixed::share, any value",
+        "fixed::scale, verified contract (stub_verified)"
       ],
       "minimum_covers": 3,
-      "ci_seconds": 5
+      "ci_seconds": 2
     },
     "verification::blending::blend_is_contained": {
       "source": "src/verification/blending.rs",
-      "domain": "Finite nonnegative nitrogen/helium tensions with finite sum and finite coefficients in [0,16]; result finite and between the coefficients; lerp precondition checks the normalized weight is in [0,1]. Composed with the verified lerp contract.",
+      "domain": "Any two tensions and coefficients in [0, 16 bar]; the weight may be anything; result between the coefficients",
       "stubs": [
-        "math::lerp, verified contract (stub_verified)"
+        "fixed::share, any value",
+        "fixed::scale, verified contract (stub_verified)"
       ],
-      "minimum_covers": 3,
-      "ci_seconds": 29
+      "minimum_covers": 2,
+      "ci_seconds": 2
     },
     "verification::oxygen::cns_limit_nodes_are_exact": {
       "source": "src/verification/oxygen.rs",
-      "domain": "Every CNS table node pressure returns its published limit exactly.",
+      "domain": "Every CNS table node pressure returns its published limit exactly",
       "stubs": [],
       "minimum_covers": 2,
-      "ci_seconds": 77
+      "ci_seconds": 31
     },
     "verification::model_state::record_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -577,8 +389,9 @@
     },
     "verification::model_state::record_pressure_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_pressure from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -591,8 +404,9 @@
     },
     "verification::model_state::record_transit_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_transit from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_transit from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -605,8 +419,9 @@
     },
     "verification::model_state::record_transit_pressure_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_transit_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_transit_pressure from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -619,8 +434,9 @@
     },
     "verification::model_state::surface_interval_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::surface_interval from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::surface_interval from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -633,8 +449,9 @@
     },
     "verification::model_state::surface_interval_on_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::surface_interval_on from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::surface_interval_on from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -647,8 +464,9 @@
     },
     "verification::model_state::surface_interval_at_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::surface_interval_at from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::surface_interval_at from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -661,8 +479,9 @@
     },
     "verification::model_state::record_loop_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_loop from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_loop from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -675,8 +494,9 @@
     },
     "verification::model_state::record_loop_pressure_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_loop_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_loop_pressure from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -689,8 +509,9 @@
     },
     "verification::model_state::record_loop_transit_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_loop_transit from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_loop_transit from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -703,8 +524,9 @@
     },
     "verification::model_state::record_loop_transit_pressure_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::record_loop_transit_pressure from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::record_loop_transit_pressure from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -717,8 +539,9 @@
     },
     "verification::model_state::set_environment_is_atomic": {
       "source": "src/verification/model_state.rs",
-      "domain": "DecoModel::set_environment from an arbitrary state at a sea-level saltwater site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
+      "domain": "DecoModel::set_environment from an arbitrary state at any site with arbitrary input bit patterns; the numerical update may leave the working copy in any state and the validator accepts exactly the marked states. An error leaves the model bit for bit as it was; a success leaves it untouched or in a state the validator accepted.",
       "stubs": [
+        "Environment::ambient_at, any pressure",
         "DecoModel::validate, marked_valid",
         "DecoModel::hold_unchecked, scramble_hold",
         "DecoModel::ramp_unchecked, scramble_ramp",
@@ -728,36 +551,116 @@
       ],
       "minimum_covers": 2,
       "ci_seconds": 15
+    },
+    "verification::gradient::factor_line_is_contained": {
+      "source": "src/verification/gradient.rs",
+      "domain": "The prepared line of the ceiling search for any fields it can hold (a shift under 32) and any pressure; the distance along the line may be anything; result between the two settings",
+      "stubs": [
+        "ceiling::times, any value"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 240
+    },
+    "verification::gradient::factor_line_no_span_uses_high": {
+      "source": "src/verification/gradient.rs",
+      "domain": "The prepared line for any GF pair and any reference at or above the surface is GF High at every pressure",
+      "stubs": [],
+      "minimum_covers": 2,
+      "ci_seconds": 3
+    },
+    "verification::oxygen::cns_clock_limit_is_positive_and_bounded": {
+      "source": "src/verification/oxygen.rs",
+      "domain": "All pressures: the limit the clock runs against exists exactly from 0.5 bar, lies in [1 second, 720 minutes], is at least 45 minutes within the table and at most that past it",
+      "stubs": [
+        "fixed::share, any value",
+        "fixed::exp2, any value of at most one (numerical::exp2_of_nonpositive_is_at_most_one)",
+        "fixed::scale, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 3,
+      "ci_seconds": 7
+    },
+    "verification::numerical::scale_contract": {
+      "source": "src/verification/numerical.rs",
+      "domain": "All i64 values and u64 fractions: the product is no larger than the value and never has the opposite sign",
+      "stubs": [],
+      "minimum_covers": 3,
+      "ci_seconds": 240
+    },
+    "verification::numerical::mul_fraction_contract": {
+      "source": "src/verification/numerical.rs",
+      "domain": "All pairs of u64: the high word of a product is below the other factor, or zero with it",
+      "stubs": [],
+      "minimum_covers": 2,
+      "ci_seconds": 350
+    },
+    "verification::numerical::haldane_is_contained": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Tensions and inspired pressures in [0, 16 bar], any duration and half-time; the uptake may be anything; result between the two pressures",
+      "stubs": [
+        "HalfTime::uptake, any value",
+        "fixed::scale, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 3,
+      "ci_seconds": 2
+    },
+    "verification::numerical::published_half_times_drive_the_kernels": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Every half-time of both variants and gases is from 1 to 635 minutes and is the one the kernels run on",
+      "stubs": [],
+      "minimum_covers": 3,
+      "ci_seconds": 6
+    },
+    "verification::numerical::portion_is_contained": {
+      "source": "src/verification/numerical.rs",
+      "domain": "All i64 values and fractions: a share never exceeds the value or changes its sign, and the whole is exact",
+      "stubs": [
+        "fixed::scale, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 1
+    },
+    "verification::numerical::to_share_rounds_to_nearest": {
+      "source": "src/verification/numerical.rs",
+      "domain": "All u64 fractions: rounding to 31 bits moves one by at most half a step",
+      "stubs": [],
+      "minimum_covers": 2,
+      "ci_seconds": 1
+    },
+    "verification::numerical::ceiling_search_step_halves_the_bracket": {
+      "source": "src/verification/numerical.rs",
+      "domain": "One halving from any bracket stays inside it and at least halves its width, rounding up; any tension up to 16 bar is at most 2^31 search steps",
+      "stubs": [],
+      "minimum_covers": 2,
+      "ci_seconds": 1
+    },
+    "verification::numerical::exp2_of_nonpositive_is_at_most_one": {
+      "source": "src/verification/numerical.rs",
+      "domain": "All powers that are not positive: the result is at most one, and one at zero; actual reduction and scaling",
+      "stubs": [
+        "fixed::mul_fraction, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 4
+    },
+    "verification::numerical::uptake_never_wraps": {
+      "source": "src/verification/numerical.rs",
+      "domain": "Any half-time and duration: the node and step combine without wrapping; zero duration gives zero",
+      "stubs": [
+        "fixed::mul_fraction, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 2,
+      "ci_seconds": 4
     }
   },
   "excluded_experiments": {
-    "interpolation_containment_for_any_decay": "timeout; exhaustive four-way partition passes instead",
-    "exp2_negative_infinity_is_zero": "generated NaN-on-division failure; outside finite production exponent domain",
-    "schreiner_symbolic_rising_containment": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_symbolic_falling_containment": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_partition_rising_below": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_partition_rising_inside": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_partition_rising_above": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_partition_falling_below": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_partition_falling_inside": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "schreiner_partition_falling_above": "timeout; the rounded kernel's error bound is proved in verification/lean/DecoSpec/SchreinerRounding.lean",
-    "cns_clock_limit_is_positive_and_bounded": "opt-in cfg(kani_expensive); libm::pow on a symbolic exponent exceeds the 15-minute harness timeout; the bounds are swept by tests/it/oxygen.rs; not in passing inventory",
-    "cns_limit_monotone_segment_0": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_1": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_2": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_3": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_4": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_5": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_6": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_7": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_8": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean",
-    "cns_limit_monotone_segment_9": "timeout, even for adjacent pairs; monotonicity is proved under the rounding model in verification/lean/DecoSpec/CnsMonotone.lean"
+    "ceiling_search_stays_in_its_bracket": "timeout on all 31 halvings together; one halving from any bracket is proved instead",
+    "factor_line_with_cadical": "timeout; the same harness passes with the kissat solver"
   },
   "remaining_obligations": [
     {
       "id": "haldane-accuracy",
       "status": "open",
-      "acceptance": "Formal Rust-to-Lean correspondence for libm exp2 and the Haldane kernel. Done: exp2 accuracy on all finite nonpositive regions and Haldane composition under binary64 operation contracts (verification/lean/EXP2.md); bit-exact model test tests/exp2_model."
+      "acceptance": "Formal Rust-to-Lean correspondence for the fixed-point kernels. Done: the error of the same integer operations against the real functions (verification/lean/FIXED.md)."
     },
     {
       "id": "whole-model",
@@ -772,7 +675,7 @@
     {
       "id": "moving-schreiner",
       "status": "open",
-      "acceptance": "General implementation correctness and numerical error bounds, including short transits and cancellation. Done in Lean: an error bound for the rounded kernel with its dependence on ramp steepness stated (verification/lean/DecoSpec/SchreinerRounding.lean). Done in Lean: rebreather loop depth changes, across regime boundaries or not, against the exact tissue equation along the loop's inspired pressure (verification/lean/DecoSpec/LoopLeg.lean, loopLeg_close). Open: Kani containment for general ramps, which times out; loop legs ending within 2^-30 bar of a regime boundary."
+      "acceptance": "Kani containment for general ramps, which needs the ramp share to be at most the uptake. Done in Lean: the error of the fixed-point kernel for any ramp (verification/lean/FIXED.md)."
     },
     {
       "id": "physiological-real-specification",
@@ -782,7 +685,7 @@
     {
       "id": "physiological-refinement",
       "status": "open",
-      "acceptance": "Floating-point refinement of CNS/OTU accumulation (powf) against the real specifications. The sliding-GF ceiling bisection (CeilingRounding.lean), coefficient blend (BlendRounding.lean), CNS recovery (OxygenRounding.lean) and the chain from depth and gas through a dive of constant-depth updates to the reported ceiling (EndToEnd.lean, ReferenceRounding.lean, DiveRounding.lean) are refined in verification/lean."
+      "acceptance": "Fixed-point error bounds for CNS/OTU accumulation against the real specifications (log2 and the powers built on it)."
     },
     {
       "id": "planner",

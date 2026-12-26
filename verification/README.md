@@ -50,11 +50,11 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
-All 80 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 205 satisfied reachability covers. The audited
+All 64 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 138 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
-and the `math::lerp` function contract (`-Z function-contracts`) reused by the
-composed GF and blend harnesses.
+and the two function contracts (`-Z function-contracts`) the numerical
+harnesses are composed from.
 The workflow checks Linux on hosted runners, and the repository ruleset
 requires all four `kani` shards to pass before a merge to `main`. These are
 implementation contracts, not a
@@ -62,22 +62,22 @@ whole-library correctness or physiological safety claim.
 
 | Harness | Property | Scope |
 | --- | --- | --- |
-| `gas_constructor_contract` | Acceptance matches finite, nonnegative fractions with floating-point sum at most one; accepted fields preserve input bits | All pairs of f64 bit patterns |
-| `gradient_constructor_contract` | Acceptance matches finite fractions in [0,1]; accepted fields preserve input bits | All f64 pairs; low greater than high is intentionally permitted |
-| `scalar_validation_contract` | Positive/nonnegative validators accept exactly their finite domains | All f64 bit patterns |
+| `gas_constructor_contract` | Accepted exactly when the shares add up to at most one rounding step over the whole; that step comes off the helium and the three parts make up the whole | All pairs of fractions |
+| `gradient_constructor_contract` | Accepted exactly when both are at most 100% | All u32 pairs; low greater than high is intentionally permitted |
+| `scalar_validation_contract` | Positive, nonnegative and pressure validators accept exactly their domains | All i64 values |
 | `tissue_accessor_bounds` | `tension` is present exactly for indices below 16 and returns zero for zero tissues | All usize indices, zero tissue state; unwind 17 |
-| `summary_prefix_bounds` | Checked slice returns the requested prefix exactly when it fits | All usize counts; buffer lengths 0 through 4 |
+| `written_prefix_bounds` | Returns exactly the written prefix of the caller's buffer | Every written count that fits; buffer lengths 0 through 4 |
 
 The state-transition tranche adds:
 
 | Harness | Property | Scope |
 | --- | --- | --- |
-| `rejected_record_preserves_state` | Invalid depth/duration returns an error before numerical work and preserves snapshot bits | Arbitrary invalid f64 inputs and arbitrary model fields (including invalid states); air |
+| `rejected_record_preserves_state` | Invalid depth/duration returns an error before numerical work and preserves snapshot bits | Arbitrary invalid inputs and arbitrary model fields (including invalid states); air |
 | `rejected_transit_preserves_state` | Invalid endpoints/duration and zero-duration movement reject without mutation | Arbitrary model fields and invalid input triples; air |
 | `rejected_surface_interval_preserves_state` | Invalid duration rejects without mutation | Arbitrary model fields and invalid duration |
-| `snapshot_rejects_unknown_version` | Every version other than 1 returns UnsupportedVersion | Otherwise initial model snapshot |
-| `snapshot_rejects_invalid_reference` | Nonfinite or below-surface references reject | Otherwise initial model snapshot |
-| `surface_snapshot_roundtrip` | Restore/snapshot preserves all fields and floating-point bits | Initial model snapshot; actual validation, unwind 65 |
+| `snapshot_rejects_unknown_version` | Every version other than 2 returns UnsupportedVersion | Otherwise initial model snapshot |
+| `snapshot_rejects_invalid_reference` | Below-surface or over-range references reject | Otherwise initial model snapshot |
+| `surface_snapshot_roundtrip` | Restore/snapshot preserves all fields | Initial model snapshot; actual validation, unwind 65 |
 
 The atomic-update tranche (`src/verification/model_state.rs`) adds one harness
 per public fallible update of `DecoModel`: `record`, `record_pressure`,
@@ -85,7 +85,8 @@ per public fallible update of `DecoModel`: `record`, `record_pressure`,
 `surface_interval_on`, `surface_interval_at`, `record_loop`,
 `record_loop_pressure`, `record_loop_transit`, `record_loop_transit_pressure`
 and `set_environment` (`<name>_is_atomic`). Each starts from an arbitrary model
-state at a sea-level saltwater site with arbitrary input bits. The numerical
+state with arbitrary inputs, at any site; the pressure a depth converts to is
+free to be anything. The numerical
 update and the gradient-reference refresh are replaced by stubs free to leave
 the working copy in any state, and the validator by one that accepts exactly the
 states carrying a marker. Property: an error leaves the model bit for bit as it
@@ -96,8 +97,8 @@ harnesses.
 
 The three early-rejection proofs now cover arbitrary representable model states,
 which includes every valid loaded state. This uses verification-only Arbitrary
-derives; production builds and public APIs are unchanged. The comparison explicitly
-checks both raw oxygen fields as well as tissue/settings/reference float bits.
+derives; production builds and public APIs are unchanged. The comparison covers
+every field, the oxygen clocks included.
 Rejection harnesses assume the documented invalid-input domain. Their downstream
 numerical calls (or snapshot model validation) are replaced with panic-only stubs:
 reaching a stub fails the proof. Thus the proven path must reject *before* that
@@ -105,16 +106,14 @@ call; no successful mathematical result is assumed. The initial-model round-trip
 Kani's `-Z stubbing` enables these verification-only substitutions. A per-harness
 timeout fails CI rather than allowing an incomplete run to pass.
 
-Inputs are generated from arbitrary u64 bits, including NaNs, signed zero,
-infinities and subnormals. The buffer-length harness assumes lengths fit its four-element backing array;
+Inputs are arbitrary integers of each unit, valid or not. The buffer-length harness assumes lengths fit its four-element backing array;
 the new rejection harnesses restrict inputs to their stated invalid domains. Cover properties
 check constructor success/error paths, reversed gradient factors, invalid indices,
 and exact/undersized buffers. Unwinding assertions and default safety checks
 remain enabled. Numerical accuracy is not assumed or established by the structural proofs below.
 
-Trust includes Kani's Rust/float translation, CBMC and its solver, the compiler,
-and the execution environment. Proofs use machine floating-point semantics;
-the gas sum condition is not a theorem about exact real-number sums. Kani may
+Trust includes Kani's Rust translation, CBMC and its solvers, the compiler,
+and the execution environment. Kani may
 report unsupported constructs elsewhere in the compiled crate; a reachable
 unsupported construct must fail verification. Timeouts or incomplete unwinding
 are unresolved results, never successes.
@@ -123,11 +122,11 @@ are unresolved results, never successes.
 
 | Harness | Property | Scope and abstraction |
 | --- | --- | --- |
-| `record_validation_failure_is_atomic` | A rejected candidate never changes original state bits | Arbitrary starting fields, constructor-valid environment; arbitrary depth, positive finite duration, air |
-| `transit_validation_failure_is_atomic` | Same guarantee for transit | Arbitrary starting fields, constructor-valid environment; arbitrary endpoints, positive finite duration, air |
-| `surface_validation_failure_is_atomic` | Same guarantee for surface intervals | Arbitrary starting fields; positive finite duration |
+| `record_validation_failure_is_atomic` | A rejected candidate never changes original state bits | Arbitrary starting fields, any environment; arbitrary depth, positive duration, air |
+| `transit_validation_failure_is_atomic` | Same guarantee for transit | Arbitrary starting fields, any environment; arbitrary endpoints, positive duration, air |
+| `surface_validation_failure_is_atomic` | Same guarantee for surface intervals | Arbitrary starting fields; positive duration |
 | `accepted_snapshot_preserves_fields` | Every accepted snapshot preserves all fields bit-for-bit | Arbitrary snapshot, including version/reference; abstract validation outcome |
-| `accepted_tissues_have_valid_tensions` | Accepted tissue arrays have finite nonnegative individual and total tensions | Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17 |
+| `accepted_tissues_have_valid_tensions` | Accepted tissue arrays have nonnegative tensions of at most 16 bar in total | Arbitrary 16-element nitrogen and helium arrays; actual constructor, unwind 17 |
 
 The three candidate-rejection harnesses replace each unchecked update with an
 arbitrary replacement of the candidate model and replace final validation with
@@ -146,13 +145,12 @@ require accepted cases with and without a gradient reference.
 All these structural harnesses unwind at 33 to compare the 32 tissue fields.
 The real tissue constructor establishes an invariant used by update validation;
 it does not prove that the numerical kernels always produce acceptable values.
-No approximation of libm accuracy has been introduced.
 
 ## Bounded planner proofs
 
 | Harness | Property | Bounds and assumptions |
 | --- | --- | --- |
-| `planner_config_contract` | Configuration accepts exactly its documented finite positive/nonnegative domains and a nonzero budget | All f64 bit patterns and u32 budgets; actual validation |
+| `planner_config_contract` | Configuration accepts exactly its documented positive/nonnegative domains and a nonzero budget | All bit patterns; actual validation |
 | `planner_rejects_invalid_depth_before_model_work` | Invalid starting depth rejects before model validation and preserves model and buffer | Arbitrary model state and invalid depth; default configuration, air, two slots; panic-only model-validation stub |
 | `planner_persistent_ceiling_exhausts_budget` | A ceiling that never clears exhausts the iteration budget without writing stops or modifying the input model | Budgets 1–4, start/last stop 6 m, interval 3 m, air, two slots |
 | `planner_last_stop_buffer_and_summary` | Last-stop clearance, buffer error priority, written prefix, untouched tail, exact summary, and input-model preservation | Budgets 1–4, buffer lengths 0–2, start/last stop 6 m, interval 3 m, air |
@@ -242,279 +240,90 @@ by execution: an integration test over generated dives, and the `planner` fuzz
 target on every input.
 
 `zone_lookups_return_a_configured_value` covers the ascent rate and loop
-setpoint lookups for every finite nonnegative depth on one fixed configuration:
+setpoint lookups for every nonnegative depth on one fixed configuration:
 the result is always one of the configured values, each over exactly its own
 range of depths.
 
 Two small oxygen harnesses sit with the CNS table ones:
 `oxygen_slices_are_bounded` shows a depth change is charged to the oxygen
-clocks in 1 to 64 slices for any two finite oxygen pressures, and
+clocks in 1 to 64 slices for any two oxygen pressures, and
 `loop_drive_has_three_regimes` shows how a 1.3 bar loop on air loads the
-tissues at any finite pressure: oxygen, plain diluent, or an oxygen-free mix at
+tissues at any pressure: oxygen, plain diluent, or an oxygen-free mix at
 ambient less the setpoint, each in its own band.
 
 ## Numerical implementation proofs
 
-The numerical harnesses call the production `haldane_tension` scalar kernel,
-which `decay_all` uses for each compartment. There are **no numerical stubs**,
-including for `libm::exp2`. Tension inputs range over every finite f64 in [0,16]
-bar, including subnormals. This is a proof domain, not an operating recommendation.
+The model computes in integers: pressures are `i64` with 40 fractional bits,
+shares have 31 or 64. Kani sees exactly the arithmetic the target runs, so
+there is no floating-point semantics to trust and no libm in the picture. What
+limits it is multiplication: a product of two unknown 64-bit words is out of
+reach except for its simplest bounds. The numerical proofs are therefore built
+on two function contracts, each proved on the real code for every input with
+the kissat solver, and reused through `stub_verified`:
+
+- `fixed::scale` (value times fraction, to nearest): no larger than the value,
+  and never of the opposite sign.
+- `fixed::mul_fraction` (the high word of a product): below the other factor.
 
 | Harness | Guarantee |
 | --- | --- |
-| `haldane_half_time_stays_between_tensions` | At duration/half-time 4/4 minutes, exp2 returns exactly 0.5; result is finite, between the input tensions, and preserves equilibrium |
-| `haldane_two_half_times_containment` | At 8/4 minutes, decay is exactly 0.25 and result is finite and between the input tensions |
-| `haldane_four_half_times_containment` | At 16/4 minutes, decay is exactly 0.0625 and result is finite and between the input tensions |
-| `published_half_times_normalize_exactly` | Every entry of both nitrogen tables and the helium table is finite and positive; durations h, 2h, 4h produce exact exp2 arguments -1, -2, -4 |
-| `haldane_fractional_half_time_equilibrium` | At 1/4 minutes (a non-power-of-two decay factor), equal tensions remain equal |
-| `haldane_tiny_duration_preserves_tension` | At 1e-300/4 minutes, exp2 rounds to 1 and every initial tension is preserved numerically, independently of inspired tension |
+| `haldane_is_contained` | A hold leaves the tension between where it was and the inspired pressure, for any two pressures up to 16 bar, any duration, any half-time, and whatever the uptake comes out as |
+| `uptake_never_wraps` | The table node and the series step combine without wrapping, for any duration and half-time |
+| `exp2_of_nonpositive_is_at_most_one` | `2^x` is at most one for every `x` that is not positive, and one at zero |
+| `published_half_times_drive_the_kernels` | Every published half-time is from 1 to 635 minutes and is the one the kernels use |
+| `portion_is_contained`, `to_share_rounds_to_nearest` | Shares of a value stay within it, the whole is exact, and rounding a share is to nearest |
+| `ceiling_search_step_halves_the_bracket` | From any bracket one halving stays inside and at least halves it, and 31 of them cover any tension up to 16 bar |
 
-The table-normalization proof covers both variants, both gases and all 16
-compartment indices. Combined with the scalar containment proofs, it connects
-one/two/four half-time updates to all published half-times: the exp2 arguments
-are identical, and the remaining kernel expression depends only on the two
-tensions and resulting decay. This does not generalize to arbitrary durations.
+These are range guarantees, not accuracy bounds. How far each kernel is from
+the real function is proved in [Lean](lean/FIXED.md) for the same integer
+operations, and sampled against high-precision references in the tests.
 
-Numerical harnesses unwind at 8 with unwinding checks enabled; normalization is
-loop-free. Covers witness uptake/off-gassing, equilibrium, subnormal tensions,
-and table-selection branches where relevant. These are local Kani 0.66.0 proofs
-using locked libm 0.2.16 on Apple Silicon. CI checks Linux independently; these
-results do not establish all target floating-point behavior.
+Containment is not proved here for a moving transit. It needs the ramp share to
+be no larger than the uptake, a fact about the real functions that Kani cannot
+see; the Lean error bound covers transits instead.
 
-### Cancellation regression and correction
+Running all 31 halvings of the ceiling search in one harness timed out. The
+single-step proof takes its place.
 
-A public-API regression test reproduced a real failure: starting with 1e-20 bar
-nitrogen, an inspired pressure of about 1 bar and duration 1e-300 minutes, the
-old expression `inspired + (initial - inspired) * decay` returned zero. At that
-duration decay rounds to 1, and subtracting nearly equal pressures loses the
-small initial tension. This violates interval containment during uptake.
-
-For decay greater than 0.5, the kernel now uses the algebraically equivalent
-`initial + (inspired - initial) * (1 - decay)`. Otherwise it retains the original
-expression. This avoids that cancellation near the initial state. The public-API
-regression exercises all 16 nitrogen compartments; the symbolic tiny-duration
-proof covers every input tension pair in its domain. Existing parity tests
-check the effects of the changed rounding on regular profiles.
-
-### Arbitrary-decay interpolation
-
-`interpolation_equilibrium_for_any_decay` passed: every finite tension in [0,16]
-is preserved numerically when both endpoints are equal, for every finite decay
-in [0,1]. Covers check 0, 0.5, 1, and the upper interpolation branch. It uses the
-actual shared interpolation helper and no stubs. The helper extraction preserves
-the arithmetic introduced by the cancellation correction.
-
-Four default harnesses now prove containment for arbitrary decay by an exhaustive
-partition, using the actual production helper and no stubs:
-
-| Harness | Tension ordering | Decay branch |
-| --- | --- | --- |
-| `containment_uptake_near_initial` | initial <= inspired | decay > 0.5 |
-| `containment_uptake_near_inspired` | initial <= inspired | decay <= 0.5 |
-| `containment_offgas_near_initial` | initial > inspired | decay > 0.5 |
-| `containment_offgas_near_inspired` | initial > inspired | decay <= 0.5 |
-
-Every case quantifies over finite initial/inspired tensions in [0,16] and finite
-decay in [0,1], checks finite output and exact interval containment, and covers
-an interior decay with unequal tensions. Equality and the 0.5 boundary are
-included explicitly. The four cases together cover the original full domain;
-no inputs were discarded to get a passing result. They passed locally in about
-17–29 seconds each. `interpolation_endpoints_are_exact` separately proves that
-decay 0 returns inspired tension and decay 1 returns initial tension for all
-input pairs in this domain (numeric, not signed-zero bit equality).
-
-These are floating-point interpolation guarantees, conditional on a finite decay
-in [0,1]. The exponential range obligations below connect this to production Haldane
-inputs; neither set of proofs bounds error relative to the real-valued solution.
-
-The original monolithic `interpolation_containment_for_any_decay` remains an
-opt-in solver benchmark under `cfg(kani_expensive)`, excluded from the passing
-inventory. Its 120-second default-solver attempt and a 60-second Z3 attempt
-timed out; this limitation no
-longer blocks the containment result because the exhaustive partitions passed.
-To reproduce the monolithic attempt:
-
-```sh
-RUSTFLAGS="--cfg kani_expensive" cargo kani -Z stubbing -Z unstable-options \
-  --harness interpolation_containment_for_any_decay --harness-timeout 5m \
-  --output-format terse
-```
-
-### Exponential range and composition
-
-The following default harnesses execute the actual libm 0.2.16 code without
-stubs and retain all generated safety checks:
-
-| Harness | Domain and result |
-| --- | --- |
-| `haldane_exponent_is_finite_nonpositive` | For finite duration >= 0 and finite half-time >= 1, the actual `-duration / half_time` is finite and <= 0 |
-| `exp2_nonpositive_tiny_range` | For -2^-54 < x <= 0, exp2(x) is finite and in [0,1] |
-| `exp2_nonpositive_polynomial_range` | For -1075 < x <= -2^-54, exp2(x) is finite and in [0,1], including table reduction, polynomial evaluation, and scaling |
-| `exp2_nonpositive_underflow_range` | For finite x <= -1075, exp2(x) is zero |
-
-`published_half_times_normalize_exactly` now also proves every table entry is
-at least 1 minute. The exponent harness covers zero, a strictly negative finite
-result, and the maximum finite duration with half-time 1. The exp2 partitions
-are exhaustive for finite nonpositive inputs, with their boundaries covered.
-
-Together with the exhaustive interpolation proofs, these establish a compositional
-scalar Haldane result: for every finite duration >= 0, every published half-time,
-and initial/inspired tensions in [0,16] bar, the production scalar update is
-finite and stays between its endpoint tensions. This is a range guarantee,
-not an accuracy bound, time-monotonicity theorem, or whole-model invariant.
-The public-API maximum-duration regression also exercises all 16 compartments,
-both variants, and both inert gases at f64::MAX minutes.
-
-The half-time >= 1 premise follows from the shipped tables; it is not an
-assumption about arbitrary user-supplied half-times. Public tissue updates use
-Variant-selected tables. Inputs with half-time below 1 are outside this result.
-In particular, division overflow to negative infinity cannot occur in the
-proved production exponent domain.
-
-An optional `exp2_negative_infinity_is_zero` experiment remains under
-`cfg(kani_expensive)`: Kani reports a generated NaN-on-division failure inside
-libm's negative-infinity path, including when that input is isolated. It is not
-counted as passing, and no check was disabled. This case is outside the finite
-exponent domain above. Investigate it separately before claiming an exp2 theorem
-covering negative infinity or extending the half-time domain below 1.
-
-### Stationary transit correction
-
-A public-API regression also reproduced cancellation in the stationary Schreiner
-path at duration 1e-300 minutes: a 1e-20 bar tension became zero. Exactly equal
-start/end pressures now dispatch to the stable constant-depth kernel. The
-regression compares every compartment by bits for both variants and nitrogen/
-helium gases. Moving-pressure Schreiner integration remains unchanged. This is
-a regression-tested correction, not a proof of moving-transit correctness.
-
-### Moving Schreiner transit: representative cases
-
-The production moving-pressure expression is extracted into `schreiner_tension`
-without changing arithmetic or evaluation order. Six default harnesses execute
-that function, including actual `libm::exp`, without stubs. Each quantifies over
-all finite initial tensions in [0,16] bar, including subnormals, and checks that
-the result is finite and between the minimum/maximum of the initial tension and
-the two inspired-pressure endpoints:
-
-| Harness pair | Inspired-pressure ramp (bar) | Duration / half-time (minutes) |
-| --- | --- | --- |
-| `schreiner_rising_pressure_containment`, `schreiner_falling_pressure_containment` | 1 to 2 / 2 to 1 | 4 / 4 (fastest A nitrogen compartment) |
-| `schreiner_c_rising_containment`, `schreiner_c_falling_containment` | 1 to 2 / 2 to 1 | 5 / 5 (fastest C nitrogen compartment) |
-| `schreiner_helium_rising_containment`, `schreiner_helium_falling_containment` | 1 to 2 / 2 to 1 | 1.51 / 1.51 (fastest helium compartment) |
-
-The floating-point rate is the indicated endpoint difference divided by duration.
-Each proof covers zero, 16 bar, and a positive subnormal initial tension and uses
-unwind 8 with generated checks enabled. These are representative moving-ramp
-proofs, not universal proofs for all rates, durations, or compartments.
-
-`tests/it/tissues.rs::moving_transit_matches_high_precision_reference` additionally
-checks five rising/falling ramps through the public API against an independent
-100-digit Decimal evaluation of the real equation, rounded once at the output.
-The tolerance is 1e-12 bar. Reproduce the reference values with:
+`tests/it/tissues.rs::moving_transit_matches_high_precision_reference` checks
+five rising and falling ramps through the public API against an independent
+100-digit evaluation of the real equation. Reproduce the reference values with:
 
 ```sh
 python3 verification/schreiner_reference.py
 ```
 
-Two broader experiments, `schreiner_symbolic_rising_containment` and
-`schreiner_symbolic_falling_containment`, quantify over all three tensions in
-[0,16] at duration/half-time 4/4 minutes. Both timed out after 60 seconds and
-remain under `cfg(kani_expensive)`, outside the passing inventory and default CI:
+## Gradient factors, coefficients, and oxygen
 
-```sh
-RUSTFLAGS="--cfg kani_expensive" cargo kani -Z stubbing -Z unstable-options \
-  --harness schreiner_symbolic --harness-timeout 5m --output-format terse
-```
+`gradient_factor_is_contained` and `blend_is_contained` cover every pair of
+settings and any tensions, on the verified `scale` contract, with the position
+along the line or the gas weight free to be anything. Endpoints, pure gases and
+the fallback without a reference are exact. The ceiling search evaluates the
+gradient factor through a prepared line instead of a division;
+`factor_line_is_contained` and `factor_line_no_span_uses_high` give it the same
+two guarantees.
 
-Six further `schreiner_partition_*` experiments split rising/falling ramps by
-whether the initial tension is below, inside, or above the endpoint interval.
-The cases exhaust the same domain, with boundary equality assigned explicitly.
-All six also timed out at 60 seconds each and remain opt-in. Reproduce with
-`--harness schreiner_partition` and the same opt-in command above. No assumptions
-were narrowed to present these attempts as proofs. A different numerical proof
-strategy is needed before claiming general moving-transit bounds; timeouts
-establish neither success nor a counterexample.
+The CNS harnesses run the actual lookup at every pressure.
+`cns_clock_limit_is_positive_and_bounded` covers the limit past the end of the
+table as well. It was out of reach while that limit went through libm's `pow`.
 
-This is numerical accuracy testing, not a formal error bound. Existing
-whole-leg versus subdivided-leg tests continue to check transit consistency.
-The stationary-transit correction remains in place; this extraction changes no
-moving-transit behavior.
-
-Still open: exact real-number error bounds, correctly rounded midpoint results,
-a formal Rust/Lean correspondence for the exp2 accuracy bound, time monotonicity,
-whole-model successful-update invariants, and Schreiner correctness. The earlier
-full 16-compartment numerical attempt remains unresolved; scalar decomposition
-makes smaller obligations tractable. The separate [Lean specification](lean/README.md) now proves 16 real-number
-kinetics theorems, nine conditional error-accounting theorems, and 11
-binary64 rounding-contract theorems. The latter discharge interpolation
-residual bounds and instantiate the division budget under nearest-rounding
-semantics, including subnormals; see [BINARY64.md](lean/BINARY64.md). Six further
-theorems establish [partial exp2 accuracy certificates](lean/EXP2.md) for the
-near-zero and underflow regions, including a uniform Haldane underflow-tail bound. See the
-[Haldane error-bound contract](lean/ROUNDING.md) for what is and is not established.
-These do not establish unconditional accuracy of the actual Rust kernel or
-resolve the remaining moving-Schreiner implementation obligations.
-
-## Gradient factors, coefficients, and ceilings
-
-[The gradient/ceiling specification](lean/GRADIENT_CEILING.md) adds 17 checked
-real-number theorems for interpolation bounds and endpoints, pressure
-monotonicity, coefficient blending, and the constant-GF ceiling inequality.
-Three new unstubbed Kani harnesses cover GF endpoints for every valid GF pair,
-normalization with arbitrary finite nonnegative pressures, and the degenerate
-reference-span fallback. The endpoint proof exposed a real cancellation bug:
-GF 1/tiny returned zero at the surface. GF now uses the shared stable interpolation
-helper; Haldane retains exactly its existing arithmetic order.
-
-Stable coefficient blending now normalizes the gas weight before interpolation
-and preserves pure-gas coefficients exactly. Three further unstubbed harnesses
-check pure-gas identity, weight normalization over all valid gas tension pairs,
-and the published coefficient bounds. Regression tests first reproduced
-subnormal coefficient corruption and extreme-mixture range failures, then passed
-with the normalized formulation.
-
-The CNS table domain/range harness checks the actual lookup for every pressure
-bit pattern, including invalid values, interval interpolation, and both tails.
-It does not cover oxygen accumulation via `powf` or CNS recovery via `exp2`.
-The separate [oxygen-clock specification](lean/OXYGEN.md) proves eight real-number
-properties of accumulation and CNS recovery, and ten of the limit the CNS clock
-uses past the end of its table; it does not discharge those floating-point
-obligations. Two further specifications cover code that has no numerical proof
-here: [rebreather loops](lean/LOOP.md), six theorems on the inert pressure a
-loop delivers and why a loop depth change integrates in closed form, and the
-[stop search](lean/HOLD_SEARCH.md), six on the arithmetic that makes each step
-of the planner's search make progress.
-Proof completion is tracked by the checked suite output, not inclusion in this
-inventory alone.
+The [gradient and ceiling](lean/GRADIENT_CEILING.md), [oxygen](lean/OXYGEN.md),
+[loop](lean/LOOP.md) and [stop search](lean/HOLD_SEARCH.md) specifications in
+Lean prove the real-number properties these implementations are held to.
 
 ## Remaining roadmap
 
-1. State transitions: prove successful updates preserve finite nonnegative state,
-   errors preserve every state field, and snapshot restoration preserves valid
-   state while rejecting invalid metadata. Include arithmetic paths, not only
-   early validation returns. Compare floats by bits when checking preservation.
+1. State transitions: show that valid updates in the model's domain pass the
+   real validator, and that it accepts every valid snapshot. Two gases moving
+   in opposite directions can briefly add up to more than either, so the
+   domain has to leave room below 16 bar.
 2. Planner: expand the bounded two-state proofs to multiple stops, gas lists,
    and failures after a written prefix; connect the proved resource guards to
-   complete loop execution. Establish general termination using
-   the decreasing budget and bounded internal loops, then connect the abstract
-   ceiling behavior to the numerical model. Continuous transit clearance needs
-   a separate argument beyond endpoint checks.
-3. Numerical specification: real-number specifications for blended
-   coefficients, oxygen exposure, and constant-GF ceilings are checked (see
-   above). Remaining: the sliding-GF ceiling bisection (bracket invariant,
-   uniqueness, convergence) and OTU recovery, which is not modeled.
-4. Refinement: establish error bounds for the actual f64 expressions and pinned
-   libm implementation over documented domains. Any abstraction remains a
-   conditional proof until its contract is independently justified.
+   complete loop execution. Continuous transit clearance needs a separate
+   argument beyond endpoint checks.
+3. Refinement: error bounds for the CNS and OTU clocks, and a proved link
+   between the Rust integer operations and their Lean model.
 
-Numerical update success, concrete numerical-failure reachability, acceptance of
-arbitrary valid loaded-state round-trips by the real numerical validator, floating-point
-refinement of the oxygen, blending and ceiling specifications, general planner proofs, and a formal Rust/Lean correspondence for the libm
-error bounds remain open.
-A direct unstubbed tissue update feasibility attempt (1 or 2 minutes at 4 bar)
-was stopped during solver processing without a result; it is not included in the
-passing proof inventory. Expanding numerical proofs needs a separate solver-cost
-investigation. Keep parity tests and fuzzing alongside proofs. Add expensive
-proofs to scheduled CI only once executable harnesses exist. Record useful
-counterexamples as regression tests; never weaken assumptions just to obtain a
-passing result without documenting the reduced scope.
+Keep parity tests and fuzzing alongside proofs. Record useful counterexamples as
+regression tests; never weaken assumptions just to obtain a passing result
+without documenting the reduced scope.

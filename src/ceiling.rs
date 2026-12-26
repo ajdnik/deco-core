@@ -16,7 +16,7 @@ const FINE: u32 = 27;
 const DROPPED: u32 = BITS - FINE;
 
 /// Halvings that take a tension of at most [`Bar::MAX`] down to one step.
-const ITERATIONS: u32 = 31;
+pub(crate) const ITERATIONS: u32 = 31;
 
 const _: () = assert!(
     Bar::MAX.to_bits() >> DROPPED <= 1 << ITERATIONS,
@@ -29,12 +29,12 @@ fn steps_down(pressure: Bar) -> u32 {
 }
 
 /// A pressure in search steps, rounded up.
-fn steps_up(pressure: Bar) -> u32 {
+pub(crate) fn steps_up(pressure: Bar) -> u32 {
     steps_down(pressure + Bar((1 << DROPPED) - 1))
 }
 
 /// `a * b` for a `b` with 31 fractional bits, rounded down.
-fn times(a: u32, b: u32) -> u32 {
+pub(crate) fn times(a: u32, b: u32) -> u32 {
     // Callers keep the product under 32 whole units.
     (u64::from(a).wrapping_mul(u64::from(b)) >> 31) as u32
 }
@@ -42,6 +42,7 @@ fn times(a: u32, b: u32) -> u32 {
 /// The gradient factor as a function of pressure, prepared so that evaluating
 /// it takes no division.
 #[derive(Debug, Clone, Copy)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub(crate) struct FactorLine {
     surface: u32,
     reference: u32,
@@ -83,8 +84,16 @@ impl FactorLine {
         }
     }
 
+    /// The settings at the two ends, for a line as `new` leaves it: a shift
+    /// under the width of the span.
+    #[cfg(kani)]
+    pub(crate) fn settings(&self) -> (Fraction, Fraction) {
+        kani::assume(self.shift < u32::BITS);
+        (self.low, self.high)
+    }
+
     /// The factor in force at `pressure`, with 31 fractional bits.
-    fn at(&self, pressure: u32) -> u32 {
+    pub(crate) fn at(&self, pressure: u32) -> u32 {
         let (low, high) = (self.low.to_bits(), self.high.to_bits());
         if pressure <= self.surface {
             return high;
@@ -107,6 +116,21 @@ impl FactorLine {
     }
 }
 
+/// Halfway between two ends, rounded down.
+fn middle(lo: u32, hi: u32) -> u32 {
+    lo.wrapping_add(hi.wrapping_sub(lo) >> 1)
+}
+
+/// The half of a bracket the answer is in: the deeper one when the middle is
+/// too shallow.
+pub(crate) fn halve(lo: u32, hi: u32, too_shallow: bool) -> (u32, u32) {
+    if too_shallow {
+        (middle(lo, hi), hi)
+    } else {
+        (lo, middle(lo, hi))
+    }
+}
+
 /// Lowest pressure at which a compartment holding `tension` is within its
 /// allowance, given its M-value line `a + pressure / b`.
 ///
@@ -124,14 +148,10 @@ pub(crate) fn compartment_ceiling(line: &FactorLine, tension: Bar, a: Bar, b: Fr
     // A compartment never needs more pressure than the gas it is holding.
     let (mut lo, mut hi) = (0_u32, tension);
     for _ in 0..ITERATIONS {
-        let mid = lo.wrapping_add(hi.wrapping_sub(lo) >> 1);
+        let mid = middle(lo, hi);
         let room = intercept.saturating_add(times(mid, slope));
         let allowed = mid.saturating_add(times(room, line.at(mid)));
-        if allowed < tension {
-            lo = mid;
-        } else {
-            hi = mid;
-        }
+        (lo, hi) = halve(lo, hi, allowed < tension);
     }
     debug_assert!(lo <= hi && hi <= tension, "the bracket only closes");
     Bar(i64::from(hi) << DROPPED)

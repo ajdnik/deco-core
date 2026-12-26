@@ -1,98 +1,69 @@
-//! Domain and range contracts for the actual CNS table lookup/interpolation.
-use super::float;
-use crate::{
-    Bar,
-    oxygen::{CNS_LIMITS, cns_limit_minutes},
-};
+//! Domain and range contracts for the CNS limits and the loop's regimes.
+use crate::oxygen::{CNS_LIMITS, cns_clock_limit_minutes, cns_limit_minutes};
+use crate::{Bar, Gas, Minutes, Rebreather};
 
-#[kani::proof]
-#[kani::unwind(12)]
-fn cns_limit_domain_and_range() {
-    let pressure = float();
-    let result = cns_limit_minutes(Bar::new(pressure));
-    assert_eq!(result.is_some(), pressure.is_finite() && pressure >= 0.5);
-    if let Some(limit) = result {
-        let minutes = limit.get();
-        assert!(minutes.is_finite() && (45.0..=720.0).contains(&minutes));
-        if pressure <= 0.6 {
-            assert_eq!(minutes, 720.0);
-        }
-        if pressure >= 1.6 {
-            assert_eq!(minutes, 45.0);
-        }
-    }
-    kani::cover!(pressure == 0.5, "CNS table threshold");
-    kani::cover!(
-        pressure > 0.6 && pressure < 1.6,
-        "interpolated table interval"
-    );
-    kani::cover!(pressure == f64::MAX, "finite pressure beyond table");
-    kani::cover!(
-        pressure.is_subnormal(),
-        "subnormal pressure below threshold"
-    );
-    kani::cover!(pressure.is_nan(), "NaN has no table limit");
+const fn mbar(value: i64) -> Bar {
+    Bar::from_millibar(value)
 }
 
-/// Every table node returns its published limit exactly, so per-segment
-/// monotonicity below composes across segments by transitivity at the nodes.
+fn any_share(_: u64, _: u64) -> u64 {
+    kani::any()
+}
+
+/// `2^power` for a power that is not positive: at most one, with 32
+/// fractional bits, as `numerical::exp2_of_nonpositive_is_at_most_one` proves.
+fn any_decay(power: i64) -> u64 {
+    assert!(power <= 0);
+    let value: u64 = kani::any();
+    kani::assume(value <= 1 << 32);
+    value
+}
+
+/// The limit exists from half a bar up, and lies within the table's.
+#[kani::proof]
+#[kani::unwind(12)]
+#[kani::stub(crate::fixed::share, any_share)]
+#[kani::stub_verified(crate::fixed::scale)]
+fn cns_limit_domain_and_range() {
+    let pressure: Bar = kani::any();
+    let result = cns_limit_minutes(pressure);
+    assert_eq!(result.is_some(), pressure >= mbar(500));
+    if let Some(limit) = result {
+        assert!(limit >= Minutes::new(45) && limit <= Minutes::new(720));
+        if pressure <= mbar(600) {
+            assert_eq!(limit, Minutes::new(720));
+        }
+        if pressure > mbar(1600) {
+            assert_eq!(limit, Minutes::new(45));
+        }
+    }
+    kani::cover!(pressure == mbar(500), "CNS table threshold");
+    kani::cover!(
+        pressure > mbar(600) && pressure < mbar(1600),
+        "interpolated table interval"
+    );
+    kani::cover!(pressure == Bar::from_bits(i64::MAX), "far beyond table");
+}
+
+/// Every table node returns its published limit exactly.
 #[kani::proof]
 #[kani::unwind(12)]
 fn cns_limit_nodes_are_exact() {
     let index: usize = kani::any();
     kani::assume(index < CNS_LIMITS.len());
-    let (pressure, minutes) = CNS_LIMITS[index];
-    assert_eq!(
-        cns_limit_minutes(Bar::new(pressure)).map(|limit| limit.get()),
-        Some(minutes)
-    );
+    let (pressure, limit) = CNS_LIMITS[index];
+    assert_eq!(cns_limit_minutes(pressure), Some(limit));
     kani::cover!(index == 0, "first node");
     kani::cover!(index == CNS_LIMITS.len() - 1, "last node");
 }
-
-/// Within one table segment, a higher pressure never yields a longer limit.
-/// Two symbolic divisions exceed the default 5-minute harness timeout.
-/// Opt in with RUSTFLAGS="--cfg kani_expensive".
-macro_rules! cns_segment_monotone {
-    ($name:ident, $segment:expr) => {
-        #[cfg(kani_expensive)]
-        #[kani::proof]
-        #[kani::unwind(12)]
-        fn $name() {
-            let low = CNS_LIMITS[$segment].0;
-            let high = CNS_LIMITS[$segment + 1].0;
-            let p = float();
-            let q = float();
-            kani::assume(low <= p && p <= q && q <= high);
-            let at_p = cns_limit_minutes(Bar::new(p)).unwrap().get();
-            let at_q = cns_limit_minutes(Bar::new(q)).unwrap().get();
-            assert!(at_q <= at_p);
-            kani::cover!(low < p && q < high && p < q, "interior pair");
-            kani::cover!(p == low && q == high, "segment endpoints");
-        }
-    };
-}
-
-cns_segment_monotone!(cns_limit_monotone_segment_0, 0);
-cns_segment_monotone!(cns_limit_monotone_segment_1, 1);
-cns_segment_monotone!(cns_limit_monotone_segment_2, 2);
-cns_segment_monotone!(cns_limit_monotone_segment_3, 3);
-cns_segment_monotone!(cns_limit_monotone_segment_4, 4);
-cns_segment_monotone!(cns_limit_monotone_segment_5, 5);
-cns_segment_monotone!(cns_limit_monotone_segment_6, 6);
-cns_segment_monotone!(cns_limit_monotone_segment_7, 7);
-cns_segment_monotone!(cns_limit_monotone_segment_8, 8);
-cns_segment_monotone!(cns_limit_monotone_segment_9, 9);
 
 /// A depth change is charged to the oxygen clocks in a bounded number of
 /// slices, whatever the two oxygen pressures are.
 #[kani::proof]
 fn oxygen_slices_are_bounded() {
-    let from = float();
-    let to = float();
-    // Oxygen pressures are a fraction of a validated ambient pressure.
-    kani::assume(from.is_finite() && to.is_finite());
-    let slices = crate::model::oxygen_slices(Bar::new(from), Bar::new(to));
+    let from: Bar = kani::any();
+    let to: Bar = kani::any();
+    let slices = crate::model::oxygen_slices(from, to);
     assert!((1..=64).contains(&slices));
     if from == to {
         assert_eq!(slices, 1);
@@ -100,7 +71,6 @@ fn oxygen_slices_are_bounded() {
     kani::cover!(slices == 1, "one slice");
     kani::cover!(slices == 64, "the cap");
     kani::cover!(slices > 1 && slices < 64, "in between");
-    kani::cover!(from == f64::MAX && to == f64::MIN, "the widest range");
 }
 
 /// How a loop loads the tissues at any pressure: the open-circuit equivalent
@@ -108,50 +78,52 @@ fn oxygen_slices_are_bounded() {
 /// the ambient pressure less the setpoint, and each only in its own band.
 #[kani::proof]
 fn loop_drive_has_three_regimes() {
-    use crate::{Gas, Rebreather};
-    let ccr = Rebreather::new(Bar::new(1.3), Gas::AIR).unwrap();
-    let ambient = float();
-    kani::assume(ambient.is_finite());
+    let setpoint = mbar(1300);
+    let ccr = Rebreather::new(setpoint, Gas::AIR).unwrap();
+    let ambient: Bar = kani::any();
     let (shift, gas) = ccr.drive_at(ambient);
-    let oxygen_only = 1.3 + Bar::WATER_VAPOUR.get();
-    let diluent_only = 1.3 / 0.21 + Bar::WATER_VAPOUR.get();
+    let (oxygen_only, diluent_only) = (ccr.oxygen_only_below(), ccr.diluent_only_above());
+    // 1.3 bar over 21%, and water vapour: 6.2532 bar.
+    assert!((6_253_175..=6_253_177).contains(&diluent_only.as_microbar()));
     if ambient <= oxygen_only {
-        assert!(shift == 0.0 && gas == Gas::OXYGEN);
+        assert!(shift == Bar::ZERO && gas == Gas::OXYGEN);
     } else if ambient >= diluent_only {
-        assert!(shift == 0.0 && gas == Gas::AIR);
+        assert!(shift == Bar::ZERO && gas == Gas::AIR);
     } else {
         // Inside the band the setpoint is held and no oxygen is inspired
         // beyond it: an oxygen-free mix at the pressure left over.
-        assert!(shift == 1.3 && gas.o2() == 0.0 && gas.he() == 0.0);
-        assert!(ambient - shift > Bar::WATER_VAPOUR.get());
+        assert!(shift == setpoint);
+        assert!(gas.o2() == crate::Fraction::ZERO && gas.he() == crate::Fraction::ZERO);
+        assert!(ambient - shift > Bar::WATER_VAPOUR);
     }
     kani::cover!(ambient <= oxygen_only, "oxygen");
     kani::cover!(ambient >= diluent_only, "diluent");
-    kani::cover!(shift == 1.3, "setpoint held");
+    kani::cover!(shift == setpoint, "setpoint held");
 }
 
 /// The limit the CNS clock runs against is positive and no longer than the
 /// table's longest, at any pressure that has one.
-///
-/// Past the table the limit goes through `libm::pow` on a symbolic exponent,
-/// and this exceeds the 15-minute harness timeout. Opt in with
-/// RUSTFLAGS="--cfg kani_expensive". The integration tests check the same
-/// bounds over a sweep of pressures.
-#[cfg(kani_expensive)]
 #[kani::proof]
 #[kani::unwind(12)]
+#[kani::stub(crate::fixed::share, any_share)]
+#[kani::stub(crate::fixed::exp2, any_decay)]
+#[kani::stub_verified(crate::fixed::scale)]
 fn cns_clock_limit_is_positive_and_bounded() {
-    let pressure = float();
-    let limit = crate::oxygen::cns_clock_limit_minutes(Bar::new(pressure));
-    assert_eq!(limit.is_some(), pressure.is_finite() && pressure >= 0.5);
+    let pressure: Bar = kani::any();
+    let limit = cns_clock_limit_minutes(pressure);
+    assert_eq!(limit.is_some(), pressure >= mbar(500));
     if let Some(limit) = limit {
-        let minutes = limit.get();
-        assert!(minutes >= 1.0 / 60.0 && minutes <= 720.0);
-        if pressure <= 1.6 {
-            assert!(minutes >= 45.0);
+        assert!(limit >= Minutes::from_secs(1) && limit <= Minutes::new(720));
+        if pressure <= mbar(1600) {
+            assert!(limit >= Minutes::new(45));
+        } else {
+            assert!(limit <= Minutes::new(45));
         }
     }
-    kani::cover!(pressure > 1.6 && pressure < 2.0, "past the table");
-    kani::cover!(pressure == f64::MAX, "far past the table");
-    kani::cover!(pressure == 1.6, "the last node");
+    kani::cover!(
+        pressure > mbar(1600) && pressure < mbar(2000),
+        "past the table"
+    );
+    kani::cover!(pressure == Bar::from_bits(i64::MAX), "far past the table");
+    kani::cover!(pressure == mbar(1600), "the last node");
 }

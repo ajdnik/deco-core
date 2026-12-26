@@ -1,407 +1,155 @@
-//! Numerical proofs execute the production scalar kernel without stubs.
-use super::float;
+//! Contracts of the fixed-point kernels.
+//!
+//! Products of two unknown 64-bit words are out of a bit-level solver's reach
+//! except for their simplest bounds. So these harnesses prove bounds, and that
+//! nothing overflows or panics; how close each kernel comes to the real function
+//! is proved in Lean and sampled against high-precision references in tests.
+use crate::ceiling::{ITERATIONS, halve, steps_up};
+use crate::fixed::{HalfTime, exp2, mul_fraction, portion, scale, to_share};
 use crate::tissue::haldane_tension;
+use crate::{Bar, COMPARTMENTS, Fraction, Minutes, Variant};
 
-#[kani::proof]
-#[kani::unwind(8)]
-fn haldane_half_time_stays_between_tensions() {
-    let initial = float();
-    let inspired = float();
-    kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-    kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-    // Four minutes is the fastest ZH-L16 nitrogen half-time. At one half-time,
-    // exp2(-duration / half_time) must evaluate to exactly 0.5.
-    assert_eq!(crate::math::exp2(-1.0), 0.5);
-    let result = haldane_tension(initial, inspired, 4.0, 4.0);
-    assert!(result.is_finite());
-    assert!(result >= initial.min(inspired));
-    assert!(result <= initial.max(inspired));
-    if initial == inspired {
-        assert_eq!(result, initial);
-    }
-    kani::cover!(initial < inspired);
-    kani::cover!(initial > inspired);
-    kani::cover!(initial == inspired);
+/// A pressure the model accepts, or none at all.
+fn tension() -> Bar {
+    let value: Bar = kani::any();
+    kani::assume(value >= Bar::ZERO && value <= Bar::MAX);
+    value
 }
 
+fn any_uptake(_: HalfTime, _: u64) -> u64 {
+    kani::any()
+}
+
+/// A product with a fraction never exceeds the value or changes its sign.
+#[kani::proof_for_contract(crate::fixed::scale)]
+#[kani::solver(kissat)]
+fn scale_contract() {
+    let value: i64 = kani::any();
+    let fraction: u64 = kani::any();
+    let result = scale(value, fraction);
+    kani::cover!(value == i64::MIN && result < 0, "lowest value");
+    kani::cover!(value > 0 && result == value, "nearly the whole");
+    kani::cover!(fraction == 0, "nothing");
+}
+
+/// Whatever the time and the half-time give for an uptake, a hold leaves the
+/// tension between where it was and the inspired pressure.
 #[kani::proof]
-fn published_half_times_normalize_exactly() {
-    let variant: crate::Variant = kani::any();
+#[kani::stub(HalfTime::uptake, any_uptake)]
+#[kani::stub_verified(crate::fixed::scale)]
+fn haldane_is_contained() {
+    let (initial, inspired) = (tension(), tension());
+    let half_time = HalfTime::from_millis(kani::any());
+    let result = haldane_tension(initial, inspired, kani::any(), half_time);
+    assert!(result >= initial.min(inspired) && result <= initial.max(inspired));
+    kani::cover!(initial < inspired && result > initial, "uptake");
+    kani::cover!(initial > inspired && result < initial, "release");
+    kani::cover!(initial == inspired, "equilibrium");
+}
+
+/// The kernels run on the same half-times the tables publish.
+#[kani::proof]
+fn published_half_times_drive_the_kernels() {
+    let variant: Variant = kani::any();
     let helium: bool = kani::any();
     let index: usize = kani::any();
-    kani::assume(index < crate::COMPARTMENTS);
+    kani::assume(index < COMPARTMENTS);
     let table = if helium {
         variant.helium()
     } else {
         variant.nitrogen()
     };
-    let half = *table.half_times.get(index).unwrap();
-    assert!(half.is_finite() && half >= 1.0);
-    // These are the exact operations used to form the exp2 argument in the
-    // production kernel. Power-of-two scaling must not introduce ratio error.
-    assert_eq!(-half / half, -1.0);
-    assert_eq!(-(half * 2.0) / half, -2.0);
-    assert_eq!(-(half * 4.0) / half, -4.0);
+    let half_time = table.half_times[index];
+    assert!(half_time >= Minutes::new(1) && half_time <= Minutes::new(635));
+    let millis = u32::try_from(half_time.as_millis()).unwrap();
+    assert_eq!(table.kinetics[index], HalfTime::from_millis(millis));
     kani::cover!(helium && index == 15);
-    kani::cover!(!helium && variant == crate::Variant::A);
-    kani::cover!(!helium && variant == crate::Variant::C);
+    kani::cover!(!helium && variant == Variant::A);
+    kani::cover!(!helium && variant == Variant::C);
 }
 
-macro_rules! containment_proof {
-    ($name:ident, $duration:expr, $factor:expr) => {
-        #[kani::proof]
-        #[kani::unwind(8)]
-        fn $name() {
-            let initial = float();
-            let inspired = float();
-            kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-            kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-            assert_eq!(crate::math::exp2(-$duration / 4.0), $factor);
-            let result = haldane_tension(initial, inspired, $duration, 4.0);
-            assert!(result.is_finite());
-            assert!(result >= initial.min(inspired));
-            assert!(result <= initial.max(inspired));
-            kani::cover!(initial < inspired);
-            kani::cover!(initial > inspired);
-        }
-    };
-}
-
-containment_proof!(haldane_two_half_times_containment, 8.0, 0.25);
-containment_proof!(haldane_four_half_times_containment, 16.0, 0.0625);
-
+/// A share of a value is between nothing and the value; the whole is exact.
 #[kani::proof]
-#[kani::unwind(8)]
-fn haldane_fractional_half_time_equilibrium() {
-    let tension = float();
-    kani::assume(tension.is_finite() && (0.0..=16.0).contains(&tension));
-    // A non-power-of-two decay factor: exp2(-0.25), evaluated through actual libm.
-    let result = haldane_tension(tension, tension, 1.0, 4.0);
-    assert_eq!(result, tension);
-    kani::cover!(tension == 0.0);
-    kani::cover!(tension > 0.0 && tension < f64::MIN_POSITIVE);
-    kani::cover!(tension == 16.0);
+#[kani::stub_verified(crate::fixed::scale)]
+fn portion_is_contained() {
+    let value: i64 = kani::any();
+    let share: Fraction = kani::any();
+    let result = portion(value, share);
+    assert!(result.unsigned_abs() <= value.unsigned_abs());
+    assert!(result == 0 || (result < 0) == (value < 0));
+    if share == Fraction::ONE {
+        assert_eq!(result, value);
+    }
+    kani::cover!(share == Fraction::ONE);
+    kani::cover!(share == Fraction::ZERO);
 }
 
+/// Rounding a 64-bit fraction to 31 bits moves it by at most half a step.
 #[kani::proof]
-#[kani::unwind(8)]
-fn haldane_tiny_duration_preserves_tension() {
-    let initial = float();
-    let inspired = float();
-    kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-    kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-    assert_eq!(crate::math::exp2(-1e-300 / 4.0), 1.0);
-    assert_eq!(haldane_tension(initial, inspired, 1e-300, 4.0), initial);
-    kani::cover!(initial == 1e-20 && inspired == 1.0);
-    kani::cover!(initial > inspired);
+fn to_share_rounds_to_nearest() {
+    let fraction: u64 = kani::any();
+    let steps = u64::from(to_share(fraction).to_bits());
+    assert!(steps <= 1 << 31);
+    let error = i128::from(steps) * (1 << 33) - i128::from(fraction);
+    assert!(error.abs() <= 1 << 32);
+    kani::cover!(steps == 1 << 31, "rounded up to the whole");
+    kani::cover!(steps == 0 && fraction > 0, "rounded down to nothing");
 }
 
-// Monolithic solver experiment; the equivalent partitioned proofs below pass.
-// Opt in with RUSTFLAGS="--cfg kani_expensive".
-#[cfg(kani_expensive)]
+/// One step of the ceiling search, from every bracket it can be in: the bracket
+/// stays inside the last one and its width at least halves, rounding up. After
+/// `ITERATIONS` steps from a tension the model accepts it is one step wide.
 #[kani::proof]
-fn interpolation_containment_for_any_decay() {
-    let initial = float();
-    let inspired = float();
-    let decay = float();
-    kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-    kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-    kani::assume(decay.is_finite() && (0.0..=1.0).contains(&decay));
-    let result = crate::math::lerp(inspired, initial, decay);
-    assert!(result.is_finite());
-    assert!(result >= initial.min(inspired));
-    assert!(result <= initial.max(inspired));
-    kani::cover!(decay == 0.0);
-    kani::cover!(decay == 1.0);
-    kani::cover!(decay > 0.0 && decay < 0.5 && initial > inspired);
-    kani::cover!(decay > 0.5 && decay < 1.0 && initial < inspired);
+fn ceiling_search_step_halves_the_bracket() {
+    let (lo, hi): (u32, u32) = kani::any();
+    kani::assume(lo <= hi);
+    let too_shallow: bool = kani::any();
+    let (new_lo, new_hi) = halve(lo, hi, too_shallow);
+    assert!(lo <= new_lo && new_lo <= new_hi && new_hi <= hi);
+    assert!(new_hi - new_lo <= (hi - lo).div_ceil(2));
+    assert!(steps_up(tension()) <= 1 << ITERATIONS);
+    kani::cover!(hi - lo == 1 && too_shallow, "narrowest bracket");
+    kani::cover!(hi == u32::MAX && lo == 0, "widest bracket");
 }
 
+/// A product with a fraction is below the other factor, unless that is zero.
+#[kani::proof_for_contract(crate::fixed::mul_fraction)]
+#[kani::solver(kissat)]
+fn mul_fraction_contract() {
+    let result = mul_fraction(kani::any(), kani::any());
+    kani::cover!(result == u64::MAX - 1, "largest product");
+    kani::cover!(result == 0, "nothing");
+}
+
+/// `2^power` for any power that is not positive is at most one, and one at
+/// zero. The real code runs, on any products the contract allows.
 #[kani::proof]
-fn interpolation_equilibrium_for_any_decay() {
-    let tension = float();
-    let decay = float();
-    kani::assume(tension.is_finite() && (0.0..=16.0).contains(&tension));
-    kani::assume(decay.is_finite() && (0.0..=1.0).contains(&decay));
-    assert_eq!(crate::math::lerp(tension, tension, decay), tension);
-    kani::cover!(decay == 0.0);
-    kani::cover!(decay == 1.0);
-    kani::cover!(decay == 0.5);
-    kani::cover!(decay > 0.5 && decay < 1.0);
+#[kani::unwind(9)]
+#[kani::stub_verified(crate::fixed::mul_fraction)]
+fn exp2_of_nonpositive_is_at_most_one() {
+    let power: i64 = kani::any();
+    kani::assume(power <= 0);
+    let result = exp2(power);
+    assert!(result <= 1 << 32);
+    if power == 0 {
+        assert_eq!(result, 1 << 32);
+    }
+    kani::cover!(power == i64::MIN && result == 0, "vanished");
+    kani::cover!(power < 0 && result > 0, "in between");
 }
 
-// Exhaustive partition of the broad containment obligation. Equality belongs
-// to the uptake side; decay == 0.5 belongs to the lower-decay side.
-macro_rules! partitioned_containment {
-    ($name:ident, $uptake:expr, $near_initial:expr) => {
-        #[kani::proof]
-        fn $name() {
-            let initial = float();
-            let inspired = float();
-            let decay = float();
-            kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-            kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-            kani::assume(decay.is_finite() && (0.0..=1.0).contains(&decay));
-            kani::assume((initial <= inspired) == $uptake);
-            kani::assume((decay > 0.5) == $near_initial);
-            let result = crate::math::lerp(inspired, initial, decay);
-            assert!(result.is_finite());
-            assert!(result >= initial.min(inspired));
-            assert!(result <= initial.max(inspired));
-            kani::cover!(initial != inspired && decay > 0.0 && decay < 1.0);
-            kani::cover!(result.is_subnormal(), "subnormal interpolation result");
-            kani::cover!(
-                initial.is_subnormal() || inspired.is_subnormal(),
-                "subnormal endpoint"
-            );
-            if $near_initial {
-                kani::cover!(
-                    decay.to_bits() == 0x3fe0000000000001,
-                    "first decay above branch boundary"
-                );
-                kani::cover!(decay == 1.0, "initial endpoint decay");
-            } else {
-                kani::cover!(decay == 0.5, "exact branch boundary");
-                kani::cover!(decay == 0.0, "inspired endpoint decay");
-            }
-        }
-    };
-}
-
-partitioned_containment!(containment_uptake_near_initial, true, true);
-partitioned_containment!(containment_uptake_near_inspired, true, false);
-partitioned_containment!(containment_offgas_near_initial, false, true);
-partitioned_containment!(containment_offgas_near_inspired, false, false);
-
+/// The uptake of any duration at any half-time is computed without a wrap, and
+/// is complete once the half-times no longer fit.
 #[kani::proof]
-fn interpolation_endpoints_are_exact() {
-    let initial = float();
-    let inspired = float();
-    kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-    kani::assume(inspired.is_finite() && (0.0..=16.0).contains(&inspired));
-    assert_eq!(crate::math::lerp(inspired, initial, 0.0), inspired);
-    assert_eq!(crate::math::lerp(inspired, initial, 1.0), initial);
-    kani::cover!(initial < inspired);
-    kani::cover!(initial > inspired);
+#[kani::unwind(9)]
+#[kani::stub_verified(crate::fixed::mul_fraction)]
+fn uptake_never_wraps() {
+    let half_time = HalfTime::from_millis(kani::any());
+    let duration: u64 = kani::any();
+    let result = half_time.uptake(duration);
+    if duration == 0 {
+        assert_eq!(result, 0);
+    }
+    kani::cover!(result == u64::MAX, "complete");
+    kani::cover!(result > 0 && result < u64::MAX, "in between");
 }
-
-#[kani::proof]
-fn haldane_exponent_is_finite_nonpositive() {
-    let duration = float();
-    let half_time = float();
-    kani::assume(duration.is_finite() && duration >= 0.0);
-    // All published nitrogen/helium half-times are >= 1 (proved above).
-    kani::assume(half_time.is_finite() && half_time >= 1.0);
-    let exponent = -duration / half_time;
-    assert!(exponent.is_finite());
-    assert!(exponent <= 0.0);
-    kani::cover!(exponent == 0.0);
-    kani::cover!(duration == f64::MAX && half_time == 1.0);
-    kani::cover!(exponent < 0.0 && exponent.is_finite());
-    kani::cover!(exponent.is_subnormal(), "subnormal quotient");
-    kani::cover!(
-        duration > 0.0 && exponent == 0.0,
-        "division underflows to zero"
-    );
-}
-
-#[kani::proof]
-#[kani::unwind(8)]
-fn exp2_nonpositive_tiny_range() {
-    let exponent = float();
-    let tiny = f64::from_bits(0x3c90000000000000); // 2^-54, libm's small-input boundary.
-    kani::assume(exponent > -tiny && exponent <= 0.0);
-    let decay = crate::math::exp2(exponent);
-    assert!(decay.is_finite() && (0.0..=1.0).contains(&decay));
-    // The corresponding Lean accuracy proof uses this exact output, not merely
-    // the range: |1 - 2^x| <= log(2) * 2^-54 on this input interval.
-    assert_eq!(decay, 1.0);
-    kani::cover!(exponent == 0.0);
-    kani::cover!(exponent < 0.0);
-    kani::cover!(exponent.is_subnormal(), "subnormal exponential argument");
-}
-
-#[kani::proof]
-#[kani::unwind(8)]
-fn exp2_nonpositive_underflow_range() {
-    let exponent = float();
-    kani::assume(exponent.is_finite() && exponent <= -1075.0);
-    let decay = crate::math::exp2(exponent);
-    assert_eq!(decay, 0.0);
-    kani::cover!(exponent == -1075.0);
-    kani::cover!(exponent == -f64::MAX);
-}
-
-// The remaining finite interval includes libm table reduction and polynomial evaluation.
-#[kani::proof]
-#[kani::unwind(8)]
-fn exp2_nonpositive_polynomial_range() {
-    let exponent = float();
-    let tiny = f64::from_bits(0x3c90000000000000);
-    kani::assume(exponent > -1075.0 && exponent <= -tiny);
-    let decay = crate::math::exp2(exponent);
-    assert!(decay.is_finite() && (0.0..=1.0).contains(&decay));
-    kani::cover!(exponent == -tiny);
-    kani::cover!(exponent == -1.0);
-    kani::cover!(exponent == -1074.0);
-    kani::cover!(decay.is_subnormal(), "subnormal exponential result");
-}
-
-// Outside the production Haldane exponent domain; Kani reports a generated
-// NaN-on-division failure inside libm for this input. Retain for investigation.
-#[cfg(kani_expensive)]
-#[kani::proof]
-#[kani::unwind(8)]
-fn exp2_negative_infinity_is_zero() {
-    assert_eq!(crate::math::exp2(f64::NEG_INFINITY), 0.0);
-}
-
-macro_rules! moving_schreiner_proof {
-    ($name:ident, $start:expr, $rate:expr, $end:expr, $duration:expr, $half:expr) => {
-        #[kani::proof]
-        #[kani::unwind(8)]
-        fn $name() {
-            let initial = float();
-            kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-            let result = crate::tissue::schreiner_tension(initial, $start, $rate, $duration, $half);
-            assert!(result.is_finite());
-            assert!(result >= initial.min($start).min($end));
-            assert!(result <= initial.max($start).max($end));
-            kani::cover!(initial == 0.0);
-            kani::cover!(initial == 16.0);
-            kani::cover!(initial > 0.0 && initial < f64::MIN_POSITIVE);
-        }
-    };
-}
-
-moving_schreiner_proof!(
-    schreiner_rising_pressure_containment,
-    1.0,
-    0.25,
-    2.0,
-    4.0,
-    4.0
-);
-moving_schreiner_proof!(
-    schreiner_falling_pressure_containment,
-    2.0,
-    -0.25,
-    1.0,
-    4.0,
-    4.0
-);
-
-moving_schreiner_proof!(schreiner_c_rising_containment, 1.0, 0.2, 2.0, 5.0, 5.0);
-moving_schreiner_proof!(schreiner_c_falling_containment, 2.0, -0.2, 1.0, 5.0, 5.0);
-moving_schreiner_proof!(
-    schreiner_helium_rising_containment,
-    1.0,
-    1.0 / 1.51,
-    2.0,
-    1.51,
-    1.51
-);
-moving_schreiner_proof!(
-    schreiner_helium_falling_containment,
-    2.0,
-    -1.0 / 1.51,
-    1.0,
-    1.51,
-    1.51
-);
-
-#[cfg(kani_expensive)]
-macro_rules! general_moving_schreiner_proof {
-    ($name:ident, $rising:expr) => {
-        #[kani::proof]
-        #[kani::unwind(8)]
-        fn $name() {
-            let initial = float();
-            let start = float();
-            let end = float();
-            kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-            kani::assume(start.is_finite() && (0.0..=16.0).contains(&start));
-            kani::assume(end.is_finite() && (0.0..=16.0).contains(&end));
-            kani::assume((start <= end) == $rising);
-            let rate = (end - start) / 4.0;
-            let result = crate::tissue::schreiner_tension(initial, start, rate, 4.0, 4.0);
-            assert!(result.is_finite());
-            assert!(result >= initial.min(start).min(end));
-            assert!(result <= initial.max(start).max(end));
-            kani::cover!(start != end && initial > 0.0);
-        }
-    };
-}
-#[cfg(kani_expensive)]
-general_moving_schreiner_proof!(schreiner_symbolic_rising_containment, true);
-#[cfg(kani_expensive)]
-general_moving_schreiner_proof!(schreiner_symbolic_falling_containment, false);
-
-#[cfg(kani_expensive)]
-macro_rules! partitioned_schreiner_proof {
-    ($name:ident, $rising:expr, $position:expr) => {
-        #[kani::proof]
-        #[kani::unwind(8)]
-        fn $name() {
-            let initial = float();
-            let start = float();
-            let end = float();
-            kani::assume(initial.is_finite() && (0.0..=16.0).contains(&initial));
-            kani::assume(start.is_finite() && (0.0..=16.0).contains(&start));
-            kani::assume(end.is_finite() && (0.0..=16.0).contains(&end));
-            kani::assume((start <= end) == $rising);
-            let low = start.min(end);
-            let high = start.max(end);
-            match $position {
-                0 => kani::assume(initial <= low),
-                1 => kani::assume(initial > low && initial <= high),
-                _ => kani::assume(initial > high),
-            }
-            let result =
-                crate::tissue::schreiner_tension(initial, start, (end - start) / 4.0, 4.0, 4.0);
-            assert!(result.is_finite());
-            assert!(result >= initial.min(low));
-            assert!(result <= initial.max(high));
-            kani::cover!(start != end && initial > 0.0);
-        }
-    };
-}
-#[cfg(kani_expensive)]
-partitioned_schreiner_proof!(schreiner_partition_rising_below, true, 0);
-#[cfg(kani_expensive)]
-partitioned_schreiner_proof!(schreiner_partition_rising_inside, true, 1);
-#[cfg(kani_expensive)]
-partitioned_schreiner_proof!(schreiner_partition_rising_above, true, 2);
-#[cfg(kani_expensive)]
-partitioned_schreiner_proof!(schreiner_partition_falling_below, false, 0);
-#[cfg(kani_expensive)]
-partitioned_schreiner_proof!(schreiner_partition_falling_inside, false, 1);
-#[cfg(kani_expensive)]
-partitioned_schreiner_proof!(schreiner_partition_falling_above, false, 2);
-
-/// Contract proofs for `math::lerp`, split like the containment partitions above
-/// to bound solver cost. The four partitions jointly cover the whole `requires`
-/// domain (endpoint order x weight half), so `stub_verified(lerp)` is sound.
-macro_rules! lerp_contract_partition {
-    ($name:ident, $ascending:expr, $upper_half:expr) => {
-        #[kani::proof_for_contract(crate::math::lerp)]
-        fn $name() {
-            let start = float();
-            let end = float();
-            let weight = float();
-            kani::assume((start <= end) == $ascending);
-            kani::assume((weight > 0.5) == $upper_half);
-            crate::math::lerp(start, end, weight);
-            kani::cover!(start != end, "distinct endpoints");
-            kani::cover!(
-                weight == if $upper_half { 1.0 } else { 0.0 },
-                "endpoint weight"
-            );
-        }
-    };
-}
-
-lerp_contract_partition!(lerp_contract_ascending_lower, true, false);
-lerp_contract_partition!(lerp_contract_ascending_upper, true, true);
-lerp_contract_partition!(lerp_contract_descending_lower, false, false);
-lerp_contract_partition!(lerp_contract_descending_upper, false, true);
