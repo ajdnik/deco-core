@@ -11,7 +11,7 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 deco-core = { path = "..", features = ["serde"] }
 serde = "1"
-serde_json = { version = "1", features = ["float_roundtrip"] }
+serde_json = "1"
 
 # Keep nightly-only tooling and its lockfile outside the library's MSRV build.
 [workspace]

@@ -56,6 +56,10 @@ impl Gas {
 
     /// A mix with the given oxygen and helium fractions.
     ///
+    /// Two shares that make up the whole may add up to one step of
+    /// [`Fraction`] more once each is rounded. That is accepted, and the step
+    /// comes off the helium.
+    ///
     /// # Errors
     ///
     /// [`GasError::ImpossibleMix`](crate::GasError::ImpossibleMix) for fractions summing above one.

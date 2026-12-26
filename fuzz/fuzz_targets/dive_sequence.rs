@@ -19,11 +19,11 @@ fuzz_target!(|data: &[u8]| {
         let next_depth = input.depth();
         let duration = input.duration();
         let gas = input.gas();
-        let raw_depth = if operation == 5 { input.float() } else { 0.0 };
-        let raw_duration = if operation == 5 { input.float() } else { 0.0 };
+        let raw_depth = if operation == 5 { input.raw() } else { 0 };
+        let raw_duration = if operation == 5 { input.raw() } else { 0 };
         let before = model;
         // A loop on the chosen gas as diluent, and pressures for the depths.
-        let ccr = Rebreather::new(Bar::new(1.3), gas).unwrap();
+        let ccr = Rebreather::new(Bar::from_millibar(1300), gas).unwrap();
         let apply = |model: &mut DecoModel| -> Result<(), Error> {
             let env = *model.environment();
             let (here, there) = (env.ambient_at(depth), env.ambient_at(next_depth));
@@ -33,8 +33,11 @@ fuzz_target!(|data: &[u8]| {
                 2 => model.surface_interval(duration),
                 3 => {
                     model.set_gradient_factors(
-                        GradientFactors::new(next_depth.get() / 120.0, duration.get() / 180.0)
-                            .unwrap(),
+                        // The deepest depth and the longest time are the whole.
+                        GradientFactors::new(
+                            Fraction::from_ppm((next_depth.as_mm() * 25 / 3) as u32),
+                            Fraction::from_ppm((duration.as_millis() * 5 / 54) as u32),
+                        ),
                     );
                     Ok(())
                 }
@@ -42,7 +45,11 @@ fuzz_target!(|data: &[u8]| {
                     *model = DecoModel::restore(model.snapshot())?;
                     Ok(())
                 }
-                5 => model.record(Meters::new(raw_depth), Minutes::new(raw_duration), gas),
+                5 => model.record(
+                    Meters::from_bits(raw_depth),
+                    Minutes::from_bits(raw_duration),
+                    gas,
+                ),
                 7 => model.record_pressure(there, duration, gas),
                 8 => model.record_transit_pressure(here, there, duration, gas),
                 9 => model.record_loop(next_depth, duration, &ccr),
@@ -50,32 +57,32 @@ fuzz_target!(|data: &[u8]| {
                 11 => model.surface_interval_on(duration, gas),
                 // Out of the water somewhere between 0.5 and 1.1 bar.
                 12 => {
-                    let ambient = Bar::new(0.5 + next_depth.get() / 200.0);
+                    let ambient = Bar::from_millibar(500 + next_depth.as_mm() / 200);
                     model.surface_interval_at(ambient, duration, gas)
                 }
                 // Another site: a surface pressure from 0.6 to 1.2 bar.
                 13 => {
-                    let surface = Bar::new(0.6 + next_depth.get() / 200.0);
-                    model.set_environment(Environment::new(surface, 10.2)?)
+                    let surface = Bar::from_millibar(600 + next_depth.as_mm() / 200);
+                    model.set_environment(Environment::new(surface, Meters::from_cm(1020))?)
                 }
                 14 => {
                     model.reset_otu();
-                    assert_eq!(model.oxygen().otu(), 0.0);
+                    assert_eq!(model.oxygen().otu(), Scalar::ZERO);
                     Ok(())
                 }
                 15 => {
                     // Readouts must never change the live model.
                     let now = model.supersaturation(there);
                     let surfaced = model.surface_supersaturation();
-                    assert!(now.is_finite() && now >= 0.0);
-                    assert!(surfaced.is_finite() && surfaced >= 0.0);
+                    assert!(now.unwrap() >= Scalar::ZERO);
+                    assert!(surfaced >= Scalar::ZERO);
                     Ok(())
                 }
                 _ => {
                     // NDL probes must never change the live model.
                     match model.no_decompression_limit(next_depth, gas)? {
                         Ndl::Limit(t) | Ndl::BeyondHorizon(t) => {
-                            assert!(t.is_finite() && (0.0..=6350.0).contains(&t.get()))
+                            assert!((Minutes::ZERO..=Minutes::new(6350)).contains(&t))
                         }
                         Ndl::Unlimited => assert!(!model.in_decompression()),
                         Ndl::AlreadyInDecompression => assert!(model.in_decompression()),
