@@ -70,7 +70,7 @@ or in `Cargo.toml`:
 <!-- x-release-please-start-version -->
 ```toml
 [dependencies]
-deco-core = "0.3.1"
+deco-core = "0.4.0"
 ```
 <!-- x-release-please-end -->
 
