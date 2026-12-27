@@ -7,6 +7,7 @@ import DecoModel.Verification.Blend
 import DecoModel.Verification.Ceiling
 import DecoModel.Verification.Constructors
 import DecoModel.Verification.Depth
+import DecoModel.Verification.DiveGas
 import DecoModel.Verification.Dives
 import DecoModel.Verification.Division
 import DecoModel.Verification.Ends

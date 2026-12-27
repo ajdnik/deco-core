@@ -126,6 +126,12 @@ gives.
 | `go_to` | `Moved`: one level, with what is breathed on the way there and at it within the limits | `go_to_spec` |
 | `DecoModel::plan_dive` | `DivePlanned`: `Dived` through the levels in order, and then `plan_ascent` | `plan_dive_spec` |
 | `DecoModel::plan_loop_dive` | The same, and then `plan_loop_ascent` | `plan_loop_dive_spec` |
+| `gas_used` | Returns for any input, and is `gasUsedFx` up to 3·10^8 L | `gas_used_returns`, `gas_used_spec` |
+| `Stretch::charge` | `Charged`: adds what the stretch `Costs` to its gas | `charge_spec` |
+| `charge_levels` | `LevelCosts`, with the levels `Dived` | `charge_levels_spec` |
+| `charge_ascent` | `AscentCosts`: the legs and stops that `step` takes | `charge_ascent_spec` |
+| `DecoModel::dive_gas` | `GasCounted`: the sums over the whole dive, for each gas | `dive_gas_spec` |
+| `dive_gas` and `plan_dive` | Both follow the same dive | `dive_gas_plan` |
 | `Gas::density` | `densityFx`, up to `2^17` bar | `density_spec`, `densityFx_error` |
 | `Gas::equivalent_narcotic_depth` | `narcoticDepthFx` | `equivalent_narcotic_depth_spec`, `onAirFx_error` |
 | `share_within` | `shareWithinFx`: never over the limit, and at most two steps under | `share_within_spec`, `shareWithinFx_spec` |
@@ -237,6 +243,12 @@ the ascent is `plan_ascent`'s answer for that model. The model a plan returns is
 planner's once it has surfaced (`Surfaces`). When a plan fails, the theorems do not say
 with which error.
 
+`dive_gas` follows that same dive and adds up what `gas_used` gives for each stretch of it,
+at the pressure halfway. Nothing is left out or counted twice: a leg ends where `step`
+leaves the diver, and its time is the time `step` adds. `Costs` is stated with `gas_used`
+itself, and `Costs.volume` says what that comes to for up to 4,294 L/min, 37 hours and
+16 bar.
+
 A best mix is within both of its limits, and two steps of `2^-31` more oxygen, or two less
 helium, would be over one. The `_error` theorems say how far rounding can take a density,
 a pressure on air or a volume from the exact formula. The densities of the pure gases are
@@ -253,7 +265,7 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
 `Start.lean`, `Plan.lean`, `Ends.lean`, `Constructors.lean`,
-`NoStop.lean`, `Altitude.lean`, `Mixes.lean` and `Dives.lean`.
+`NoStop.lean`, `Altitude.lean`, `Mixes.lean`, `Dives.lean` and `DiveGas.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

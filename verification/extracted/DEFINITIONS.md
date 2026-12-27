@@ -62,6 +62,7 @@ Lean works on the stored integers.
 - [The wait before an altitude](#the-wait-before-an-altitude): `RestedFor`, `Blocked`, `WaitForAltitude`
 - [The gas helpers](#the-gas-helpers): `densityFx`, `flatPressureFx`, `narcoticDepthFx`, `shareWithinFx`, `bestMixFx`, `Sensible`, `NoneBetter`, `gasUsedFx`
 - [Planning a whole dive](#planning-a-whole-dive): `DiveAccepted`, `SupplyAllowed`, `travelTime`, `staySegment`, `Moved`, `surfaceBefore`, `bottomTime`, `Surfaces`, `DivePlanned`
+- [The gas for a whole dive](#the-gas-for-a-whole-dive): `Costs`, `Charged`, `LevelCost`, `LevelCosts`, `WayBackCost`, `LegCost`, `StopCost`, `AscentCosts`, `GasCounted`
 - [Left out](#left-out)
 
 ## Valid values
@@ -3819,7 +3820,7 @@ pub fn next_stop_depth(ceiling: Meters, interval: Meters) -> Meters {
 }
 ```
 
-### `LegTaken`, `arrivedAt`, `SurfacedAt`, `StopBreath`, `Travelled`
+### `LegTaken`, `arrivedAt`, `SurfacedAt`, `StopBreath`, `TravelledOn`, `Travelled`
 
 **Outcome.** One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left. `arrival` leaves out a leg of no length: a diver who starts above the ceiling stays there.
 
@@ -3869,11 +3870,12 @@ def StopBreath (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Ga
       on.val = 60000 * p.config.break_on_minutes.val ∧
       off.val = 60000 * p.config.break_off_minutes.val
 
-/-- What one step of travel does on open circuit, when it gives no error. -/
-def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas)
+/-- What one step of travel does with the leg planned for it, when it gives no error. -/
+def TravelledOn (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas)
+    (leg : deco_core.plan.Leg)
     (outcome : core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError)
     (p' : deco_core.plan.AscentPlanner) : Prop :=
-  ∃ leg after time, LegPlanned p gases leg ∧
+  ∃ after time, LegPlanned p gases leg ∧
     LegTaken p (fun finish t => .move p.depth.val finish leg.gas.o2.val leg.gas.he.val t)
       leg.to leg.duration after ∧
     time.val = min (p.travel_time.val + leg.duration.val) (2 ^ 63 - 1) ∧
@@ -3890,6 +3892,12 @@ def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas
             outcome = .Ok .Working ∧ p' = arrivedAt p leg.to time after .Travel) ∨
           (ceilingOf after ≤ nextUp.val ∧ leg.to.val < p.depth.val ∧ 0 < floor.val ∧
             Settled (arrivedAt p leg.to time after .Travel) breath floor.val outcome p'))))
+
+/-- What one step of travel does on open circuit, when it gives no error. -/
+def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas)
+    (outcome : core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError)
+    (p' : deco_core.plan.AscentPlanner) : Prop :=
+  ∃ leg, TravelledOn p gases leg outcome p'
 ```
 
 Rust, in [`plan.rs`](../../src/plan.rs):
@@ -5318,14 +5326,8 @@ fn go_to(&mut self, from: &Stay, to: Stay, config: &DiveConfig) -> Result<Stay, 
     crate::error::positive(to.duration.0, Field::Duration)?;
     let env = *self.environment();
     crate::error::pressure(env.ambient_at(to.depth), Field::Depth)?;
-    let down = to.depth > from.depth;
-    // The switch is made at the shallower end.
-    let on_the_way = if down { to.supply } else { from.supply };
-    let travel = if down {
-        time_for(to.depth - from.depth, config.descent_rate)
-    } else {
-        time_for(from.depth - to.depth, config.ascent.ascent_rate)
-    };
+    let on_the_way = from.supply_towards(&to);
+    let travel = from.time_to(&to, config);
     let limits = config.ascent.at_levels(config.max_ppo2);
     let (deep, shallow) = (from.depth.max(to.depth), from.depth.min(to.depth));
     check_supply(on_the_way, deep, shallow, &limits, &env)?;
@@ -5427,14 +5429,8 @@ fn go_to(&mut self, from: &Stay, to: Stay, config: &DiveConfig) -> Result<Stay, 
     crate::error::positive(to.duration.0, Field::Duration)?;
     let env = *self.environment();
     crate::error::pressure(env.ambient_at(to.depth), Field::Depth)?;
-    let down = to.depth > from.depth;
-    // The switch is made at the shallower end.
-    let on_the_way = if down { to.supply } else { from.supply };
-    let travel = if down {
-        time_for(to.depth - from.depth, config.descent_rate)
-    } else {
-        time_for(from.depth - to.depth, config.ascent.ascent_rate)
-    };
+    let on_the_way = from.supply_towards(&to);
+    let travel = from.time_to(&to, config);
     let limits = config.ascent.at_levels(config.max_ppo2);
     let (deep, shallow) = (from.depth.max(to.depth), from.depth.min(to.depth));
     check_supply(on_the_way, deep, shallow, &limits, &env)?;
@@ -5511,8 +5507,8 @@ inductive Dived (c : deco_core.dive.DiveConfig) :
     deco_core.model.DecoModel → deco_core.dive.Stay → List deco_core.dive.Stay →
       deco_core.model.DecoModel → deco_core.dive.Stay → Prop
   | arrived (m a) : Dived c m a [] m a
-  | level {m m' r a b last rest} : Moved c m a b m' → Dived c m' b rest r last →
-      Dived c m a (b :: rest) r last
+  | level {m m' r a b last rest} : deco_core.dive.DecoModel.go_to m a b c = ok (.Ok b, m') →
+      Moved c m a b m' → Dived c m' b rest r last → Dived c m a (b :: rest) r last
 
 /-- The levels' times together. -/
 def bottomTime (levels : List deco_core.dive.Stay) : ℤ :=
@@ -5676,6 +5672,415 @@ pub fn plan_loop_dive<'o>(
 }
 ```
 
+## The gas for a whole dive
+
+### `Costs`
+
+**Outcome.** `gas_used` at the pressure halfway along the stretch.
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- The volume is what `gas_used` gives for the time of the stretch, at the pressure
+halfway. -/
+def Costs (e : deco_core.environment.Environment) (rate : deco_core.units.Liters)
+    (x : Cost) : Prop :=
+  ∃ p : deco_core.units.Bar,
+    p.val = min (DecoSpec.ambientFx e.surface_pressure.val e.meters_per_bar.val.toNat
+      ((min (x.1.from.val + x.1.to.val) (2 ^ 63 - 1)) / 2)) (2 ^ 63 - 1) ∧
+    deco_core.gas.gas_used rate p x.1.duration = ok x.2
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs), [`gas.rs`](../../src/gas.rs):
+
+```rust
+fn charge(
+    &self,
+    gases: &[Gas],
+    rate: Liters,
+    env: &Environment,
+    used: &mut [Liters],
+) -> Result<(), PlanError> {
+    let halfway = Meters((self.from + self.to).0 / 2);
+    let amount = gas_used(rate, env.ambient_at(halfway), self.duration);
+    let index = listed_at(gases, self.gas)?;
+    let Some(entry) = used.get_mut(index) else {
+        return Err(PlanError::BufferTooSmall);
+    };
+    let before = *entry;
+    *entry = before + amount;
+    debug_assert!(*entry >= before, "gas is only ever used");
+    Ok(())
+}
+
+pub fn gas_used(surface_rate: Liters, ambient: Bar, duration: Minutes) -> Liters {
+    let size = |value: i64| value.max(0).unsigned_abs();
+    let per_minute = mul_shift(size(surface_rate.0), size(ambient.0), BITS);
+    let used = per_minute
+        .checked_mul(duration.elapsed())
+        .map_or(u64::MAX, |total| total.saturating_add(30_000) / 60_000);
+    Liters(i64::try_from(used).unwrap_or(i64::MAX))
+}
+```
+
+### `usedOf`, `Charged`
+
+**Outcome.** `idxOf` is where a gas first comes in the list.
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What the stretches on the `i`th gas take. A gas counts where it comes first in the
+list. -/
+def usedOf (gases : List deco_core.gas.Gas) (i : ℕ) : List Cost → ℤ
+  | [] => 0
+  | x :: rest => (if gases.idxOf x.1.gas = i then x.2.val else 0) + usedOf gases i rest
+
+/-- `used'` is `used` with the stretches added, held at `i64::MAX`. -/
+structure Charged (gases : List deco_core.gas.Gas) (used used' : Slice deco_core.units.Liters)
+    (costs : List Cost) : Prop where
+  length : used'.val.length = used.val.length
+  listed : ∀ x ∈ costs, x.1.gas ∈ gases ∧ 0 ≤ x.2.val
+  sums : ∀ i u, used.val[i]? = some u → ∃ u', used'.val[i]? = some u' ∧
+    u'.val = min (u.val + usedOf gases i costs) (2 ^ 63 - 1)
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn charge(
+    &self,
+    gases: &[Gas],
+    rate: Liters,
+    env: &Environment,
+    used: &mut [Liters],
+) -> Result<(), PlanError> {
+    let halfway = Meters((self.from + self.to).0 / 2);
+    let amount = gas_used(rate, env.ambient_at(halfway), self.duration);
+    let index = listed_at(gases, self.gas)?;
+    let Some(entry) = used.get_mut(index) else {
+        return Err(PlanError::BufferTooSmall);
+    };
+    let before = *entry;
+    *entry = before + amount;
+    debug_assert!(*entry >= before, "gas is only ever used");
+    Ok(())
+}
+
+fn listed_at(gases: &[Gas], gas: Gas) -> Result<usize, PlanError> {
+    let mut index = 0usize;
+    for listed in gases {
+        if *listed == gas {
+            return Ok(index);
+        }
+        index = index.saturating_add(1);
+    }
+    Err(PlanError::GasNotListed)
+}
+```
+
+### `LevelCost`
+
+**Calculation.** 
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What going from the level `a` to the level `b` and staying there takes. The time at the
+level includes the travel, and the switch is made at the shallower end. -/
+def LevelCost (c : deco_core.dive.DiveConfig) (e : deco_core.environment.Environment)
+    (rate : deco_core.units.Liters) (a b : deco_core.dive.Level) (costs : List Cost) : Prop :=
+  ∃ way stay : Cost, costs = [way, stay] ∧ Costs e rate way ∧ Costs e rate stay ∧
+    way.1.gas = (if a.depth.val < b.depth.val then b.gas else a.gas) ∧
+    way.1.from = a.depth ∧ way.1.to = b.depth ∧
+    way.1.duration.val = travelTime c (openStay a) (openStay b) ∧
+    stay.1.gas = b.gas ∧ stay.1.from = b.depth ∧ stay.1.to = b.depth ∧
+    stay.1.duration.val = b.duration.val - travelTime c (openStay a) (openStay b)
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn charge_level(
+    &mut self,
+    from: &Level,
+    to: &Level,
+    gases: &[Gas],
+    config: &DiveConfig,
+    rate: Liters,
+    used: &mut [Liters],
+) -> Result<(), PlanError> {
+    let (start, next) = (Stay::open(from), Stay::open(to));
+    let env = *self.environment();
+    // This checks the level, so the time to it comes after.
+    let _ = self.go_to(&start, next, config)?;
+    let travel = start.time_to(&next, config);
+    // As `Stay::supply_towards`.
+    let gas = if to.depth > from.depth {
+        to.gas
+    } else {
+        from.gas
+    };
+    debug_assert!(travel <= to.duration, "the travel fits in the level");
+    let way = Stretch::new(gas, from.depth, to.depth, travel);
+    way.charge(gases, rate, &env, used)?;
+    let stay = Stretch::new(to.gas, to.depth, to.depth, to.duration - travel);
+    stay.charge(gases, rate, &env, used)
+}
+```
+
+### `LevelCosts`
+
+**Outcome.** 
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What the levels take, one after the other. -/
+inductive LevelCosts (c : deco_core.dive.DiveConfig) (e : deco_core.environment.Environment)
+    (rate : deco_core.units.Liters) :
+    deco_core.dive.Level → List deco_core.dive.Level → List Cost → Prop
+  | none (a) : LevelCosts c e rate a [] []
+  | level {a b rest x y} : LevelCost c e rate a b x → LevelCosts c e rate b rest y →
+      LevelCosts c e rate a (b :: rest) (x ++ y)
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn charge_levels(
+    &mut self,
+    first: Gas,
+    levels: &[Level],
+    gases: &[Gas],
+    config: &DiveConfig,
+    rate: Liters,
+    used: &mut [Liters],
+) -> Result<Meters, PlanError> {
+    let mut at = Level::new(Meters::ZERO, Minutes::ZERO, first);
+    for level in levels {
+        self.charge_level(&at, level, gases, config, rate, used)?;
+        at = *level;
+    }
+    debug_assert!(at.depth >= Meters::ZERO, "every level was checked");
+    Ok(at.depth)
+}
+```
+
+### `WayBackCost`
+
+**Calculation.** Only for a diver whose ceiling is below the last level.
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What the way back down takes, for a diver at `start` whose ceiling is deeper. `p` is the
+planner that starts there, so its depth is the first stop. -/
+def WayBackCost (e : deco_core.environment.Environment) (rate : deco_core.units.Liters)
+    (gases : List deco_core.gas.Gas) (start : deco_core.units.Meters)
+    (p : deco_core.plan.AscentPlanner) (costs : List Cost) : Prop :=
+  (p.depth.val ≤ start.val ∧ costs = []) ∨
+    (start.val < p.depth.val ∧ ∃ (g : deco_core.gas.Gas) (x : Cost), costs = [x] ∧
+      Costs e rate x ∧ bestGas p.config p.probe.environment gases p.depth.val start.val = some g ∧
+      x.1 = { gas := g, «from» := start, «to» := p.depth, duration := p.travel_time })
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs):
+
+```rust
+pub(crate) fn way_back(&self, from: Meters, gases: &[Gas]) -> Result<Option<Leg>, PlanError> {
+    if self.depth <= from {
+        return Ok(None);
+    }
+    let env = self.probe.environment();
+    let gas = usable_gas(gases, self.depth, from, &self.config, env)?;
+    Ok(Some(Leg {
+        gas,
+        to: self.depth,
+        duration: self.travel_time,
+    }))
+}
+```
+
+### `LegCost`
+
+**Outcome.** **The heart of it:** the leg that is counted is the leg `step` takes.
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What the leg of one step takes, from the planner `p` to the planner `q`. Only travel
+has a leg. It is the leg that the step takes: it ends where the step leaves the diver, and
+its time is what the step adds. -/
+def LegCost (e : deco_core.environment.Environment) (rate : deco_core.units.Liters)
+    (gases : List deco_core.gas.Gas) (p q : deco_core.plan.AscentPlanner)
+    (costs : List Cost) : Prop :=
+  match p.phase with
+  | .Travel => ∃ (leg : deco_core.plan.Leg) (x : Cost), costs = [x] ∧ Costs e rate x ∧
+      x.1 = { gas := leg.gas, «from» := p.depth, «to» := leg.to, duration := leg.duration } ∧
+      LegPlanned p gases leg ∧ q.depth = leg.to ∧
+      q.travel_time.val = min (p.travel_time.val + leg.duration.val) (2 ^ 63 - 1)
+  | _ => costs = []
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs):
+
+```rust
+pub(crate) fn next_leg(&self, gases: &[Gas]) -> Result<Option<Leg>, PlanError> {
+    match self.phase {
+        Phase::Travel => {
+            let env = self.probe.environment();
+            let leg = plan_leg(&self.probe, gases, self.depth, &self.config, env)?;
+            Ok(Some(leg))
+        }
+        Phase::Hold { .. } | Phase::Surfaced(_) => Ok(None),
+    }
+}
+```
+
+### `StopCost`
+
+**Calculation.** 
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What a stop takes: the stop gas, and the break gas for the breaks. -/
+def StopCost (e : deco_core.environment.Environment) (rate : deco_core.units.Liters)
+    (stop : deco_core.plan.Stop) (costs : List Cost) : Prop :=
+  ∃ x : Cost, Costs e rate x ∧ x.1.gas = stop.gas ∧ x.1.from = stop.depth ∧
+    x.1.to = stop.depth ∧ x.1.duration.val = stop.duration.val - stop.break_minutes.val ∧
+    match stop.break_gas with
+    | none => costs = [x]
+    | some g => ∃ y : Cost, Costs e rate y ∧ costs = [x, y] ∧
+        y.1 = { gas := g, «from» := stop.depth, «to» := stop.depth,
+                duration := stop.break_minutes }
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn charge_stop(
+    stop: &Stop,
+    gases: &[Gas],
+    rate: Liters,
+    env: &Environment,
+    used: &mut [Liters],
+) -> Result<(), PlanError> {
+    let on_gas = stop.duration - stop.break_minutes;
+    Stretch::new(stop.gas, stop.depth, stop.depth, on_gas).charge(gases, rate, env, used)?;
+    match stop.break_gas {
+        Some(gas) => Stretch::new(gas, stop.depth, stop.depth, stop.break_minutes)
+            .charge(gases, rate, env, used),
+        None => Ok(()),
+    }
+}
+```
+
+### `AscentCosts`
+
+**Outcome.** 
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- What the ascent takes, calling `step` until it surfaces. -/
+inductive AscentCosts (e : deco_core.environment.Environment) (rate : deco_core.units.Liters)
+    (gases : Slice deco_core.gas.Gas) : deco_core.plan.AscentPlanner → List Cost → Prop
+  | surfaced {p q t x} : deco_core.plan.AscentPlanner.step p gases = ok (.Ok (.Surfaced t), q) →
+      LegCost e rate gases.val p q x → AscentCosts e rate gases p x
+  | working {p q x rest} : deco_core.plan.AscentPlanner.step p gases = ok (.Ok .Working, q) →
+      LegCost e rate gases.val p q x → AscentCosts e rate gases q rest →
+      AscentCosts e rate gases p (x ++ rest)
+  | stop {p q s x y rest} : deco_core.plan.AscentPlanner.step p gases = ok (.Ok (.Stop s), q) →
+      LegCost e rate gases.val p q x → StopCost e rate s y → AscentCosts e rate gases q rest →
+      AscentCosts e rate gases p (x ++ (y ++ rest))
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn charge_ascent(
+    mut planner: AscentPlanner,
+    gases: &[Gas],
+    rate: Liters,
+    used: &mut [Liters],
+) -> Result<(), PlanError> {
+    let env = *planner.model().environment();
+    let mut budget = planner.budget();
+    // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
+    loop {
+        spend_iteration(&mut budget)?;
+        let from = planner.depth();
+        let leg = planner.next_leg(gases)?;
+        let step = planner.step(gases)?;
+        if let Some(leg) = leg {
+            debug_assert!(leg.to <= from, "legs only go up");
+            Stretch::of_leg(from, &leg).charge(gases, rate, &env, used)?;
+        }
+        match step {
+            AscentStep::Working => {}
+            AscentStep::Stop(stop) => charge_stop(&stop, gases, rate, &env, used)?,
+            AscentStep::Surfaced(_) => return Ok(()),
+        }
+    }
+}
+```
+
+### `GasCounted`
+
+**Outcome.** The bottom rate counts for the levels, and the ascent rate for everything after them.
+
+Lean, in [`DiveGas.lean`](DecoModel/Verification/DiveGas.lean):
+
+```lean
+/-- `used'` holds the gas for the dive that ends at the last level as `diver`, with the
+planner `p` for the ascent: the sum over the levels, the way back down if there is one, and
+the ascent, for each gas in the list. The rest of `used` is as it was. -/
+def GasCounted (c : deco_core.dive.DiveConfig) (m : deco_core.model.DecoModel)
+    (first : deco_core.dive.Level) (levels : List deco_core.dive.Level)
+    (gases : Slice deco_core.gas.Gas) (rates : deco_core.dive.BreathingRates)
+    (start : deco_core.units.Meters) (p : deco_core.plan.AscentPlanner)
+    (used used' : Slice deco_core.units.Liters) : Prop :=
+  ∃ bottom back up,
+    LevelCosts c m.environment rates.bottom
+      ⟨deco_core.units.Meters.ZERO, deco_core.units.Minutes.ZERO, first.gas⟩ levels bottom ∧
+    WayBackCost m.environment rates.ascent gases.val start p back ∧
+    AscentCosts m.environment rates.ascent gases p up ∧
+    gases.val.length ≤ used.val.length ∧ used'.val.length = used.val.length ∧
+    (∀ i < gases.val.length, ∃ u, used'.val[i]? = some u ∧
+      u.val = min (usedOf gases.val i (bottom ++ (back ++ up))) (2 ^ 63 - 1)) ∧
+    ∀ i, gases.val.length ≤ i → used'.val[i]? = used.val[i]?
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+pub fn dive_gas(
+    &self,
+    levels: &[Level],
+    gases: &[Gas],
+    config: &DiveConfig,
+    rates: &BreathingRates,
+    used: &mut [Liters],
+) -> Result<(), PlanError> {
+    config.validate()?;
+    self.validate()?;
+    let Some(first) = levels.first() else {
+        return Err(PlanError::NoLevels);
+    };
+    clear(used, gases.len())?;
+    let mut diver = *self;
+    let at = diver.charge_levels(first.gas, levels, gases, config, rates.bottom, used)?;
+    let planner = diver.ascent_planner(at, gases, &config.ascent)?;
+    debug_assert!(used.len() >= gases.len(), "every gas has an entry");
+    if let Some(leg) = planner.way_back(at, gases)? {
+        Stretch::of_leg(at, &leg).charge(gases, rates.ascent, self.environment(), used)?;
+    }
+    charge_ascent(planner, gases, rates.ascent, used)
+}
+```
+
 ## Left out
 
 These definitions only carry a proof from one step to the next. The theorems about the
@@ -5687,6 +6092,7 @@ public calls do not rest on what they say.
 | `Bounded` | Tensions up to 128 bar |
 | `Cleared` | The ceiling lets the diver go to the next stop up |
 | `Compartment` | A row of the translated tables that matches the figures |
+| `Cost` | A stretch with its volume |
 | `entryValues` | A table entry as numbers |
 | `GivesPpo2` | A closure that computes an oxygen pressure |
 | `HalfTimeValid` | A `HalfTime` that `from_millis` made |
@@ -5703,6 +6109,7 @@ public calls do not rest on what they say.
 | `remaining` | A reversed iterator, as a list |
 | `RunTo` | The state inside the loop over a leg's cuts |
 | `SameCut` | A cut held at `i64::MAX` |
+| `StepKept` | What a step leaves alone |
 | `trialsLeft` | The most trials a search has left |
 | `Underway` | The state inside the loop over a dive's levels |
 | `Within` | A bound on tensions |

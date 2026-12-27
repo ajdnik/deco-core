@@ -300,6 +300,19 @@ structure dive.Stay where
   duration : units.Minutes
   supply : model.Supply
 
+/-- [deco_core::units::Liters]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+@[reducible]
+def units.Liters := Std.I64
+
+/-- [deco_core::dive::BreathingRates]
+    Source: 'src/dive.rs'
+    Visibility: public -/
+structure dive.BreathingRates where
+  bottom : units.Liters
+  ascent : units.Liters
+
 /-- [deco_core::plan::usable_gas::{closure}]
     Source: 'src/plan.rs' -/
 @[reducible]
@@ -320,6 +333,7 @@ inductive error.PlanError where
 | StopTooLong : error.PlanError
 | NoGases : error.PlanError
 | NoLevels : error.PlanError
+| GasNotListed : error.PlanError
 
 /-- [deco_core::fixed::HalfTime]
     Source: 'src/fixed.rs' -/
@@ -468,6 +482,24 @@ def dive.check_supply.closure := Unit
 @[reducible]
 def plan.LoopAscentPlanner := plan.AscentPlanner
 
+/-- [deco_core::gas::gas_used::{closure#1}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure_1 := Unit
+
+/-- [deco_core::gas::gas_used::{closure}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure := Unit
+
+/-- [deco_core::dive::Stretch]
+    Source: 'src/dive.rs' -/
+structure dive.Stretch where
+  gas : _root_.deco_core.gas.Gas
+  «from» : units.Meters
+  «to» : units.Meters
+  duration : units.Minutes
+
 /-- [deco_core::environment::atmospheric_pressure::{closure}]
     Source: 'src/environment.rs' -/
 @[reducible]
@@ -485,22 +517,6 @@ inductive gas.Narcotic where
     Source: 'src/gas.rs' -/
 @[reducible]
 def gas.Gas.density.closure := Unit
-
-/-- [deco_core::units::Liters]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-@[reducible]
-def units.Liters := Std.I64
-
-/-- [deco_core::gas::gas_used::{closure#1}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-def gas.gas_used.closure_1 := Unit
-
-/-- [deco_core::gas::gas_used::{closure}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-def gas.gas_used.closure := Unit
 
 /-- [deco_core::model::sample_time::{closure}]
     Source: 'src/model.rs' -/

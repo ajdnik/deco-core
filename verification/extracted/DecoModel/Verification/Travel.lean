@@ -432,11 +432,12 @@ theorem StopBreath.valid {p : deco_core.plan.AscentPlanner} {gases : List deco_c
     · cases h'
     · exact ⟨hg g h, hg b h'.1, by simp only; omega, by simp only; omega⟩
 
-/-- What one step of travel does on open circuit, when it gives no error. -/
-def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas)
+/-- What one step of travel does with the leg planned for it, when it gives no error. -/
+def TravelledOn (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas)
+    (leg : deco_core.plan.Leg)
     (outcome : core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError)
     (p' : deco_core.plan.AscentPlanner) : Prop :=
-  ∃ leg after time, LegPlanned p gases leg ∧
+  ∃ after time, LegPlanned p gases leg ∧
     LegTaken p (fun finish t => .move p.depth.val finish leg.gas.o2.val leg.gas.he.val t)
       leg.to leg.duration after ∧
     time.val = min (p.travel_time.val + leg.duration.val) (2 ^ 63 - 1) ∧
@@ -453,6 +454,12 @@ def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas
             outcome = .Ok .Working ∧ p' = arrivedAt p leg.to time after .Travel) ∨
           (ceilingOf after ≤ nextUp.val ∧ leg.to.val < p.depth.val ∧ 0 < floor.val ∧
             Settled (arrivedAt p leg.to time after .Travel) breath floor.val outcome p'))))
+
+/-- What one step of travel does on open circuit, when it gives no error. -/
+def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas)
+    (outcome : core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError)
+    (p' : deco_core.plan.AscentPlanner) : Prop :=
+  ∃ leg, TravelledOn p gases leg outcome p'
 
 theorem in_decompression_spec (m : deco_core.model.DecoModel) (hm : ModelValid m) :
     deco_core.model.DecoModel.in_decompression m ⦃ r =>
@@ -528,11 +535,14 @@ theorem afterSegment_environment {p : deco_core.plan.AscentPlanner}
   · rw [h]
   · exact h.environment
 
-/-- `AscentPlanner::travel`: a leg up and what the planner does at its end, or an error. -/
-theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
+/-- `AscentPlanner::travel`: `plan_leg`'s leg up and what the planner does at its end, or
+an error. -/
+theorem travel_leg_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
     (gases : Slice deco_core.gas.Gas) (hg : ∀ g ∈ gases.val, GasValid g) :
     deco_core.plan.AscentPlanner.travel p gases ⦃ outcome p' =>
-      Travelled p gases.val outcome p' ∨ ((∃ e, outcome = .Err e) ∧ p' = p) ⦄ := by
+      (∃ leg, deco_core.plan.plan_leg p.probe gases p.depth p.config p.probe.environment =
+          ok (.Ok leg) ∧ TravelledOn p gases.val leg outcome p') ∨
+        ((∃ e, outcome = .Err e) ∧ p' = p) ⦄ := by
   have hm := hp.probe
   have hc := hp.config
   have he := hm.environment
@@ -541,7 +551,9 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
   have hswitch := hc.switch
   unfold deco_core.plan.AscentPlanner.travel
   simp only [deco_core.model.DecoModel.impl.environment, bind_ok]
-  step with plan_leg_spec p hm hc hp.below_surface hp.depth gases hg as ⟨r, hr⟩
+  obtain ⟨r, hplanned, hr⟩ := WP.spec_imp_exists
+    (plan_leg_spec p hm hc hp.below_surface hp.depth gases hg)
+  simp only [hplanned, bind_ok]
   rcases hr with ⟨leg, hr, hleg, harr, hstop'⟩ | ⟨x, hr⟩
   swap
   · subst hr
@@ -580,7 +592,7 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
     rcases hr2 with ⟨totals, hr2, h1, h2, h3, h4⟩ | hr2
     · subst hr2
       simp only [result_branch_ok, bind_ok, WP.spec_ok]
-      exact .inl ⟨leg, after, time, hleg, htaken, htime, .inl ⟨by omega, h1, totals, rfl, rfl, h2,
+      exact .inl ⟨leg, rfl, after, time, hleg, htaken, htime, .inl ⟨by omega, h1, totals, rfl, rfl, h2,
         h3, h4⟩⟩
     · subst hr2
       simp only [result_branch_err, bind_ok, error_blanket, WP.spec_ok]
@@ -626,7 +638,7 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
   by_cases hstay : u.val < ceil.val
   · simp only [hstay, decide_true, ite_true]
     step with searchOf_new as ⟨search, hs, _hs1⟩
-    exact .inl ⟨leg, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
+    exact .inl ⟨leg, rfl, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
       hstop, hu, hfloor.symm, .inl ⟨by rw [← hceil]; exact hstay, rfl, search, hs, rfl⟩⟩⟩
   simp only [hstay, decide_false, Bool.false_eq_true, ite_false]
   have hfree : ceilingOf after ≤ u.val := by rw [← hceil]; exact not_lt.mp hstay
@@ -638,7 +650,7 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
   simp only [hgone, ite_true, result_branch_ok, bind_ok]
   by_cases hz : floor = 0#u32
   · simp only [hz, ite_true, WP.spec_ok]
-    exact .inl ⟨leg, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
+    exact .inl ⟨leg, rfl, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
       hstop, hu, hfloor.symm, .inr (.inl ⟨hfree, hgone, by rw [hz]; simp, rfl, rfl⟩)⟩⟩
   · simp only [hz, ite_false]
     have hpos : 0 < floor.val := by scalar_tac
@@ -646,8 +658,17 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
       floor hpos hfloor1) ?_
     rintro ⟨outcome, r⟩ h
     simp only [WP.uncurry'] at h ⊢
-    exact .inl ⟨leg, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
+    exact .inl ⟨leg, rfl, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
       hstop, hu, hfloor.symm, .inr (.inr ⟨hfree, hgone, hpos, h⟩)⟩⟩
+
+theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
+    (gases : Slice deco_core.gas.Gas) (hg : ∀ g ∈ gases.val, GasValid g) :
+    deco_core.plan.AscentPlanner.travel p gases ⦃ outcome p' =>
+      Travelled p gases.val outcome p' ∨ ((∃ e, outcome = .Err e) ∧ p' = p) ⦄ := by
+  refine WP.spec_mono (travel_leg_spec p hp gases hg) ?_
+  rintro ⟨outcome, p'⟩ (⟨leg, -, h⟩ | h)
+  · exact .inl ⟨leg, h⟩
+  · exact .inr h
 
 /-! ### Travelling on a loop -/
 

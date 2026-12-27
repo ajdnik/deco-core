@@ -22,6 +22,7 @@ mod baker;
 mod boundaries;
 mod closed_circuit;
 mod decotengu_parity;
+mod dive_gas;
 mod dive_plan;
 mod environment;
 mod float_reference;

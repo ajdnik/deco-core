@@ -261,6 +261,9 @@ pub enum PlanError {
     NoGases,
     /// The list of levels was empty.
     NoLevels,
+    /// A level is on a gas that is not in the gas list, so there is nowhere to
+    /// count what it uses.
+    GasNotListed,
 }
 
 impl fmt::Display for PlanError {
@@ -280,6 +283,7 @@ impl fmt::Display for PlanError {
             Self::StopTooLong => f.write_str("stop exceeded the maximum permitted length"),
             Self::NoGases => f.write_str("no gases supplied"),
             Self::NoLevels => f.write_str("no levels supplied"),
+            Self::GasNotListed => f.write_str("a level's gas is not in the gas list"),
         }
     }
 }
