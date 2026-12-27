@@ -10,7 +10,7 @@ publish = false
 [dependencies]
 cortex-m = "0.7"
 cortex-m-rt = "0.7"
-cortex-m-semihosting = "0.5"
+cortex-m-semihosting = "0.6"
 deco-core = { path = "../.." }
 panic-halt = "1"
 
