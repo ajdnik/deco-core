@@ -337,6 +337,39 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 [`DecoModel::plan_loop_dive`](crate::DecoModel::plan_loop_dive) is the same for a
 rebreather.
 
+[`DecoModel::dive_gas`](crate::DecoModel::dive_gas) adds up the gas that dive takes, in
+litres at 1 bar for each gas in the list. The gas of every level has to be in the list.
+With the names from above:
+
+```rust
+# use deco_core::prelude::*;
+# use deco_core::{DiveConfig, Level};
+use deco_core::{BreathingRates, Liters};
+
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+# let model = DecoModel::new(
+#     Environment::SEA_LEVEL_SALT,
+#     Variant::C,
+#     GradientFactors::from_percent(40, 85)?,
+# );
+# let bottom_mix = Gas::from_percent(21, 35)?;
+# let levels = [
+#     Level::new(Meters::new(45), Minutes::new(20), bottom_mix),
+#     Level::new(Meters::new(30), Minutes::new(10), bottom_mix),
+# ];
+# let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
+// 20 litres a minute until the ascent, and 15 on the way up.
+let rates = BreathingRates::new(Liters::new(20), Liters::new(15));
+let mut used = [Liters::ZERO; 3];
+model.dive_gas(&levels, &gases, &DiveConfig::default(), &rates, &mut used)?;
+# assert!(used.iter().all(|gas| *gas > Liters::ZERO));
+# Ok(())
+# }
+```
+
+That is the gas for a dive that goes to plan. It has no reserve in it, and nothing for a
+second diver who has run out.
+
 ## Ascent policy
 
 The defaults are the common technical ones. These settings change them:

@@ -127,7 +127,7 @@ mod units;
 pub mod tables;
 
 pub use ccr::Rebreather;
-pub use dive::{DiveConfig, DiveSummary, Level, LoopLevel};
+pub use dive::{BreathingRates, DiveConfig, DiveSummary, Level, LoopLevel};
 pub use environment::{
     Environment, FRESH_WATER_M_PER_BAR, SALT_WATER_M_PER_BAR, atmospheric_pressure,
     meters_per_bar_from_density,

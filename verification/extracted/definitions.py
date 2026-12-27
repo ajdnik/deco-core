@@ -42,6 +42,8 @@ PROOF_ONLY = {
     "GivesPpo2": "a closure that computes an oxygen pressure",
     "Moderate": "a pressure up to `2^20` bar either side of zero",
     "HalfTimeValid": "a `HalfTime` that `from_millis` made",
+    "StepKept": "what a step leaves alone",
+    "Cost": "a stretch with its volume",
     "Underway": "the state inside the loop over a dive's levels",
     "Compartment": "a row of the translated tables that matches the figures",
 }
@@ -291,7 +293,7 @@ SECTIONS = [
          "end is `arrival` in `LegTaken`."),
         (C, ["OnStop"], ["plan.rs::next_stop_depth"],
          "The depths a leg up may end at: `stop` in `LegTaken`."),
-        (O, ["LegTaken", "arrivedAt", "SurfacedAt", "StopBreath", "Travelled"], ["plan.rs::AscentPlanner::travel", "plan.rs::totals"],
+        (O, ["LegTaken", "arrivedAt", "SurfacedAt", "StopBreath", "TravelledOn", "Travelled"], ["plan.rs::AscentPlanner::travel", "plan.rs::totals"],
          "One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a "
          "stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left. "
          "`arrival` leaves out a leg of no length: a diver who starts above the ceiling stays there."),
@@ -381,6 +383,22 @@ SECTIONS = [
         (O, ["DivePlanned"], ["dive.rs::DecoModel::plan_dive", "dive.rs::DecoModel::plan_loop_dive"],
          "`ascend` is the answer of `plan_ascent` or `plan_loop_ascent`, and `surfaced` ties `after` to "
          "the same planner."),
+    ]),
+    ("The gas for a whole dive", "", [
+        (O, ["Costs"], ["dive.rs::Stretch::charge", "gas.rs::gas_used"],
+         "`gas_used` at the pressure halfway along the stretch."),
+        (O, ["usedOf", "Charged"], ["dive.rs::Stretch::charge", "dive.rs::listed_at"],
+         "`idxOf` is where a gas first comes in the list."),
+        (C, ["LevelCost"], ["dive.rs::DecoModel::charge_level"], ""),
+        (O, ["LevelCosts"], ["dive.rs::DecoModel::charge_levels"], ""),
+        (C, ["WayBackCost"], ["plan.rs::AscentPlanner::way_back"],
+         "Only for a diver whose ceiling is below the last level."),
+        (O, ["LegCost"], ["plan.rs::AscentPlanner::next_leg"],
+         "**The heart of it:** the leg that is counted is the leg `step` takes."),
+        (C, ["StopCost"], ["dive.rs::charge_stop"], ""),
+        (O, ["AscentCosts"], ["dive.rs::charge_ascent"], ""),
+        (O, ["GasCounted"], ["dive.rs::DecoModel::dive_gas"],
+         "The bottom rate counts for the levels, and the ascent rate for everything after them."),
     ]),
 ]
 

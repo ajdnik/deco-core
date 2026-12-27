@@ -320,7 +320,12 @@ fn whole_dive(input: &mut Input, model: &DecoModel, gases: &[Gas], ascent: &Asce
         .with_max_ppo2(input.bar(Bar::from_millibar(1400), Bar::from_millibar(3000)));
     let mut levels = Vec::new();
     for _ in 0..input.byte() % 4 {
-        levels.push(Level::new(input.depth(), input.duration(), input.gas()));
+        let mut gas = input.gas();
+        // Mostly from the list, as `dive_gas` needs.
+        if let Some(listed) = gases.get(usize::from(input.byte() % 6)) {
+            gas = *listed;
+        }
+        levels.push(Level::new(input.depth(), input.duration(), gas));
     }
     let mut out = [Stop::default(); 32];
     let Ok(dive) = model.plan_dive(&levels, gases, &config, &mut out) else {
@@ -360,4 +365,45 @@ fn whole_dive(input: &mut Input, model: &DecoModel, gases: &[Gas], ascent: &Asce
     assert_eq!(dive.run_time, bottom_time + plan.time_to_surface);
     assert_model(&dive.after);
     assert!(!dive.after.in_decompression());
+    gas_for_dive(input, model, &levels, gases, &config, &dive);
+}
+
+/// What a planned dive uses: no less than its stops take, and no more than its
+/// whole time at the deepest pressure. A gas that is not breathed counts zero.
+fn gas_for_dive(
+    input: &mut Input,
+    model: &DecoModel,
+    levels: &[Level],
+    gases: &[Gas],
+    config: &DiveConfig,
+    dive: &DiveSummary,
+) {
+    let rate = Liters::from_ml(i64::from(input.byte()) * 200);
+    let rates = BreathingRates::new(rate, rate);
+    let mut used = vec![Liters::from_ml(-1); gases.len() + 1];
+    let result = model.dive_gas(levels, gases, config, &rates, &mut used);
+    if levels.iter().any(|level| !gases.contains(&level.gas)) {
+        assert_eq!(result, Err(PlanError::GasNotListed));
+        return;
+    }
+    result.expect("the plan worked out");
+    assert_eq!(used.pop(), Some(Liters::from_ml(-1)));
+    let ml = |value: Liters| i128::from(value.as_ml());
+    let total: i128 = used.iter().map(|gas| ml(*gas)).sum();
+    let at = |depth: Meters, time: Minutes| {
+        ml(gas_used(rate, model.environment().ambient_at(depth), time))
+    };
+    let stops = dive.ascent.stops.iter();
+    let least: i128 = stops.map(|stop| at(stop.depth, stop.duration)).sum();
+    let deepest = levels.iter().map(|level| level.depth).max();
+    let deepest = dive
+        .ascent
+        .stops
+        .iter()
+        .map(|stop| stop.depth)
+        .fold(deepest.unwrap_or(Meters::ZERO), Meters::max);
+    // Each stretch is rounded, and shown in whole millilitres.
+    let slack = 1000;
+    assert!(total + slack >= least, "{total} {least}");
+    assert!(total <= at(deepest, dive.run_time) + slack, "{total}");
 }

@@ -919,6 +919,40 @@ impl AscentPlanner {
         &self.probe
     }
 
+    /// How many steps [`AscentPlanner::run`] may take.
+    pub(crate) const fn budget(&self) -> u32 {
+        self.config.max_iterations
+    }
+
+    /// The leg the next step will take on open circuit, or `None` if it will
+    /// work on a stop.
+    pub(crate) fn next_leg(&self, gases: &[Gas]) -> Result<Option<Leg>, PlanError> {
+        match self.phase {
+            Phase::Travel => {
+                let env = self.probe.environment();
+                let leg = plan_leg(&self.probe, gases, self.depth, &self.config, env)?;
+                Ok(Some(leg))
+            }
+            Phase::Hold { .. } | Phase::Surfaced(_) => Ok(None),
+        }
+    }
+
+    /// How a planner that has just started took the diver from `from` back
+    /// down to the first stop, or `None` if it did not have to. See
+    /// [`return_to_ceiling`].
+    pub(crate) fn way_back(&self, from: Meters, gases: &[Gas]) -> Result<Option<Leg>, PlanError> {
+        if self.depth <= from {
+            return Ok(None);
+        }
+        let env = self.probe.environment();
+        let gas = usable_gas(gases, self.depth, from, &self.config, env)?;
+        Ok(Some(Leg {
+            gas,
+            to: self.depth,
+            duration: self.travel_time,
+        }))
+    }
+
     /// Step until the diver has surfaced, writing the stops to `out`.
     ///
     /// What [`DecoModel::plan_ascent`] and [`DecoModel::plan_loop_ascent`] do.
@@ -1594,10 +1628,10 @@ const PRESSURE_SLACK: Bar = Bar::from_bits(1 << 12);
 
 /// One travel leg: the gas breathed, where it ends and how long it takes.
 #[derive(Debug, Clone, Copy, PartialEq)]
-struct Leg {
-    gas: Gas,
-    to: Meters,
-    duration: Minutes,
+pub(crate) struct Leg {
+    pub(crate) gas: Gas,
+    pub(crate) to: Meters,
+    pub(crate) duration: Minutes,
 }
 
 /// Return a diver who is above the ceiling to the first stop.

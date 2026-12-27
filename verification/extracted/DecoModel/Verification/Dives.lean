@@ -83,8 +83,22 @@ inductive Dived (c : deco_core.dive.DiveConfig) :
     deco_core.model.DecoModel → deco_core.dive.Stay → List deco_core.dive.Stay →
       deco_core.model.DecoModel → deco_core.dive.Stay → Prop
   | arrived (m a) : Dived c m a [] m a
-  | level {m m' r a b last rest} : Moved c m a b m' → Dived c m' b rest r last →
-      Dived c m a (b :: rest) r last
+  | level {m m' r a b last rest} : deco_core.dive.DecoModel.go_to m a b c = ok (.Ok b, m') →
+      Moved c m a b m' → Dived c m' b rest r last → Dived c m a (b :: rest) r last
+
+/-- There is only one way through a list of levels. -/
+theorem Dived.unique {c : deco_core.dive.DiveConfig} {m r r' : deco_core.model.DecoModel}
+    {a last last' : deco_core.dive.Stay} {levels : List deco_core.dive.Stay}
+    (h : Dived c m a levels r last) (h' : Dived c m a levels r' last') :
+    r = r' ∧ last = last' := by
+  induction h with
+  | arrived => cases h'; exact ⟨rfl, rfl⟩
+  | level hgo _ _ ih =>
+    cases h' with
+    | level hgo' _ hrest =>
+      rw [hgo] at hgo'
+      obtain ⟨-, rfl⟩ := Prod.mk.inj (RustM.ok_injective hgo')
+      exact ih hrest
 
 theorem took_of {m : deco_core.model.DecoModel} {s : DecoSpec.Segment} {P : Prop}
     {o : core.result.Result Unit deco_core.error.Error} {r : deco_core.model.DecoModel}
@@ -176,6 +190,37 @@ theorem check_supply_spec (c : deco_core.plan.AscentConfig) (hc : ConfigValid c)
     · exact .inl ⟨hr, h⟩
     · exact .inr h
 
+/-- `Stay::supply_towards`. -/
+theorem supply_towards_spec (a b : deco_core.dive.Stay) :
+    deco_core.dive.Stay.supply_towards a b ⦃ s => s = onTheWay a b ⦄ := by
+  unfold deco_core.dive.Stay.supply_towards onTheWay
+  simp only [meters_gt_eq, bind_ok]
+  by_cases h : a.depth.val < b.depth.val
+  · simp only [h, decide_true, ite_true, WP.spec_ok]
+  · simp only [h, decide_false, Bool.false_eq_true, ite_false, WP.spec_ok]
+
+/-- `Stay::time_to`. -/
+theorem time_to_spec (c : deco_core.dive.DiveConfig) (hacc : ConfigAccepted c.ascent)
+    (hrate : 0 < c.descent_rate.val) (a b : deco_core.dive.Stay) (ha0 : 0 ≤ a.depth.val)
+    (ha1 : a.depth.val ≤ 2 ^ 31) (hb0 : 0 ≤ b.depth.val) (hb1 : b.depth.val ≤ 2 ^ 31) :
+    deco_core.dive.Stay.time_to a b c ⦃ t =>
+      t.val = travelTime c a b ∧ 0 ≤ t.val ∧ t.val ≤ 2 ^ 50 ⦄ := by
+  unfold deco_core.dive.Stay.time_to travelTime
+  simp only [meters_gt_eq, bind_ok]
+  by_cases h : a.depth.val < b.depth.val
+  · simp only [h, decide_true, ite_true]
+    step with meters_sub_spec b.depth a.depth (by omega) (by omega) as ⟨x, hx⟩
+    step with time_for_spec x c.descent_rate hrate (by omega) as ⟨t, ht⟩
+    have := timeForFx_range x.val _ hrate (by omega)
+    rw [← hx]
+    omega
+  · simp only [h, decide_false, Bool.false_eq_true, ite_false]
+    step with meters_sub_spec a.depth b.depth (by omega) (by omega) as ⟨x, hx⟩
+    step with time_for_spec x c.ascent.ascent_rate hacc.rate (by omega) as ⟨t, ht⟩
+    have := timeForFx_range x.val _ hacc.rate (by omega)
+    rw [← hx]
+    omega
+
 theorem meters_max_spec (x y : deco_core.units.Meters) :
     core.cmp.Ord.max.default deco_core.units.Meters.Insts.CoreCmpOrd x y ⦃ r =>
       r.val = max x.val y.val ⦄ := by
@@ -211,42 +256,12 @@ theorem go_to_spec (c : deco_core.dive.DiveConfig) (hc : DiveAccepted c)
   swap
   · simp only [hpr, ite_false, result_branch_err, bind_ok, planner_error_from, WP.spec_ok]
     exact .inr ⟨_, rfl⟩
-  simp only [hpr, and_self, ite_true, result_branch_ok, bind_ok, meters_gt_eq]
+  simp only [hpr, and_self, ite_true, result_branch_ok, bind_ok]
   have hb : Accepted m b.depth := by unfold Accepted; omega
   have hb2 := accepted_depth _ _ _ he.surface_pos hb0 he.water_pos hw hb.2
-  have hway : (if decide (a.depth.val < b.depth.val) = true then ok b.supply else ok a.supply :
-      RustM deco_core.model.Supply) ⦃ s => s = onTheWay a b ⦄ := by
-    unfold onTheWay
-    by_cases h : a.depth.val < b.depth.val
-    · simp only [h, decide_true, ite_true, WP.spec_ok]
-    · simp only [h, decide_false, Bool.false_eq_true, ite_false, WP.spec_ok]
-  step with hway as ⟨s, hs⟩
+  step with supply_towards_spec a b as ⟨s, hs⟩
   have hsv : SupplyValid s := by rw [hs]; unfold onTheWay; split_ifs <;> assumption
-  have htravel : (if decide (a.depth.val < b.depth.val) = true then do
-        let m ← deco_core.units.Meters.Insts.CoreOpsArithSubMetersMeters.sub b.depth a.depth
-        let travel1 ← deco_core.plan.time_for m c.descent_rate
-        ok (c.ascent, travel1)
-      else do
-        let m ← deco_core.units.Meters.Insts.CoreOpsArithSubMetersMeters.sub a.depth b.depth
-        let travel1 ← deco_core.plan.time_for m c.ascent.ascent_rate
-        ok (c.ascent, travel1) : RustM (deco_core.plan.AscentConfig × deco_core.units.Minutes))
-      ⦃ ac t => ac = c.ascent ∧ t.val = travelTime c a b ∧ 0 ≤ t.val ∧ t.val ≤ 2 ^ 50 ⦄ := by
-    unfold travelTime
-    by_cases h : a.depth.val < b.depth.val
-    · simp only [h, decide_true, ite_true]
-      step with meters_sub_spec b.depth a.depth (by omega) (by omega) as ⟨x, hx⟩
-      step with time_for_spec x c.descent_rate hrate (by omega) as ⟨t, ht⟩
-      have := timeForFx_range x.val _ hrate (by omega)
-      rw [← hx]
-      omega
-    · simp only [h, decide_false, Bool.false_eq_true, ite_false]
-      step with meters_sub_spec a.depth b.depth (by omega) (by omega) as ⟨x, hx⟩
-      step with time_for_spec x c.ascent.ascent_rate hacc.rate (by omega) as ⟨t, ht⟩
-      have := timeForFx_range x.val _ hacc.rate (by omega)
-      rw [← hx]
-      omega
-  step with htravel as ⟨ac, t, hac, ht, ht0, ht1⟩
-  subst hac
+  step with time_to_spec c hacc hrate a b ha0 ha1 hb0 hb2 as ⟨t, ht, ht0, ht1⟩
   have hlimits : deco_core.plan.AscentConfig.at_levels c.ascent c.max_ppo2 = ok (limitsOf c) := rfl
   rw [hlimits, bind_ok]
   step with meters_max_spec a.depth b.depth as ⟨deep, hdeep⟩
@@ -281,6 +296,7 @@ theorem go_to_spec (c : deco_core.dive.DiveConfig) (hc : DiveAccepted c)
     exact .inr ⟨_, rfl⟩
   simp only [ho1, result_branch_ok, bind_ok]
   step with ceiling_depth_spec m1 hm1 as ⟨ceil, hceil⟩
+  simp only [meters_gt_eq, bind_ok]
   by_cases hdeepest : b.depth.val < ceil.val
   · simp only [hdeepest, decide_true, ite_true, WP.spec_ok]
     exact .inr ⟨_, rfl⟩
@@ -301,6 +317,23 @@ theorem go_to_spec (c : deco_core.dive.DiveConfig) (hc : DiveAccepted c)
   · rw [← hs, ← hdeep, ← hshallow]; exact hallow
   · rw [← hs, ← ht]; exact htook
   · rw [← ht, ← hrest]; exact hstay
+
+/-- `go_to_spec`, with the call itself, which `Dived` keeps. -/
+theorem go_to_level_spec (c : deco_core.dive.DiveConfig) (hc : DiveAccepted c)
+    (m : deco_core.model.DecoModel) (hm : ModelValid m)
+    (hw : m.environment.meters_per_bar.val ≤ 100000000) (a b : deco_core.dive.Stay)
+    (ha0 : 0 ≤ a.depth.val) (ha1 : a.depth.val ≤ 2 ^ 31) (has : SupplyValid a.supply)
+    (hbs : SupplyValid b.supply) :
+    deco_core.dive.DecoModel.go_to m a b c ⦃ o r =>
+      (o = .Ok b ∧ deco_core.dive.DecoModel.go_to m a b c = ok (.Ok b, r) ∧ Moved c m a b r ∧
+        ModelValid r ∧ r.environment = m.environment) ∨ ∃ e, o = .Err e ⦄ := by
+  obtain ⟨⟨o, r⟩, heq, h⟩ := WP.spec_imp_exists (go_to_spec c hc m hm hw a b ha0 ha1 has hbs)
+  rw [heq]
+  refine (WP.spec_ok _).mpr ?_
+  rcases h with ⟨ho, h⟩ | h
+  · subst ho
+    exact .inl ⟨rfl, rfl, h⟩
+  · exact .inr h
 
 /-! ### The levels in order -/
 
@@ -324,7 +357,7 @@ theorem Dived.time {c : deco_core.dive.DiveConfig} {m r : deco_core.model.DecoMo
     (h : Dived c m a levels r last) : 0 ≤ bottomTime levels := by
   induction h with
   | arrived => simp [bottomTime]
-  | level hmove _ ih =>
+  | level _ hmove _ ih =>
     have := hmove.2.1
     simp only [bottomTime, List.map_cons, List.sum_cons] at ih ⊢
     omega
@@ -351,7 +384,9 @@ theorem accepted_same {m r : deco_core.model.DecoModel} (h : r.environment = m.e
 
 theorem Underway.next {c : deco_core.dive.DiveConfig} {m diver r : deco_core.model.DecoModel}
     {start at_ s : deco_core.dive.Stay} {levels rest : List deco_core.dive.Stay} {total : ℤ}
-    (h : Underway c m start levels (s :: rest) diver at_ total) (hmove : Moved c diver at_ s r)
+    (h : Underway c m start levels (s :: rest) diver at_ total)
+    (hgo : deco_core.dive.DecoModel.go_to diver at_ s c = ok (.Ok s, r))
+    (hmove : Moved c diver at_ s r)
     (hr : ModelValid r) (he : r.environment = diver.environment)
     (hw : m.environment.meters_per_bar.val ≤ 100000000) :
     Underway c m start levels rest r s (min (total + s.duration.val) (2 ^ 63 - 1)) where
@@ -367,7 +402,7 @@ theorem Underway.next {c : deco_core.dive.DiveConfig} {m diver r : deco_core.mod
   time := by have := hmove.2.1; have := h.time; omega
   started := by have := hmove.2.1; have := h.time; left; omega
   dived := fun r last hrest => by
-    obtain ⟨h1, h2⟩ := h.dived r last (.level hmove hrest)
+    obtain ⟨h1, h2⟩ := h.dived r last (.level hgo hmove hrest)
     refine ⟨h1, ?_⟩
     have := hrest.time
     have hs := hmove.2.1
@@ -551,11 +586,11 @@ theorem plan_dive_spec (m : deco_core.model.DecoModel) (hv : StartValid m)
     · subst ho
       rw [hcons, List.map_cons] at h
       simp only [deco_core.dive.Stay.open, bind_ok]
-      step with go_to_spec c hc diver h.valid (h.environment ▸ hv.water) at_
+      step with go_to_level_spec c hc diver h.valid (h.environment ▸ hv.water) at_
         { depth := x.depth, duration := x.duration, supply := .Open x.gas } h.below
         h.shallow h.supply (h.coming (openStay x) (by simp))
         as ⟨o, diver1, hgo⟩
-      rcases hgo with ⟨hgo, hmove, hd, hde⟩ | ⟨e, hgo⟩
+      rcases hgo with ⟨hgo, hcall, hmove, hd, hde⟩ | ⟨e, hgo⟩
       swap
       · simp only [hgo, result_branch_err, bind_ok, result_from_residual]
         exact (WP.spec_ok _).mpr (.inr ⟨_, rfl⟩)
@@ -564,7 +599,7 @@ theorem plan_dive_spec (m : deco_core.model.DecoModel) (hv : StartValid m)
       step with minutes_add_assign_spec total x.duration hdur.le as ⟨total1, ht1⟩
       refine ⟨?_, by rw [hcons]; simp⟩
       rw [ht1]
-      exact h.next hmove hd hde hv.water
+      exact h.next hcall hmove hd hde hv.water
   · simp only [hit]
     refine Underway.start c hm (openStay first) (rest.map openStay) ?_ _ minutes_zero
     intro s hs
@@ -675,11 +710,11 @@ theorem plan_loop_dive_spec (m : deco_core.model.DecoModel) (hv : StartValid m)
     · subst ho
       rw [hcons, List.map_cons] at h
       simp only [deco_core.dive.Stay.on_loop, bind_ok]
-      step with go_to_spec c hc diver h.valid (h.environment ▸ hv.water) at_
+      step with go_to_level_spec c hc diver h.valid (h.environment ▸ hv.water) at_
         { depth := x.depth, duration := x.duration, supply := .Loop x.ccr } h.below
         h.shallow h.supply (h.coming (loopStay x) (by simp))
         as ⟨o, diver1, hgo⟩
-      rcases hgo with ⟨hgo, hmove, hd, hde⟩ | ⟨e, hgo⟩
+      rcases hgo with ⟨hgo, hcall, hmove, hd, hde⟩ | ⟨e, hgo⟩
       swap
       · simp only [hgo, result_branch_err, bind_ok, result_from_residual]
         exact (WP.spec_ok _).mpr (.inr ⟨_, rfl⟩)
@@ -688,7 +723,7 @@ theorem plan_loop_dive_spec (m : deco_core.model.DecoModel) (hv : StartValid m)
       step with minutes_add_assign_spec total x.duration hdur.le as ⟨total1, ht1⟩
       refine ⟨?_, by rw [hcons]; simp⟩
       rw [ht1]
-      exact h.next hmove hd hde hv.water
+      exact h.next hcall hmove hd hde hv.water
   · simp only [hit]
     refine ⟨Underway.start c hm (loopStay first) (rest.map loopStay) ?_ _ minutes_zero, trivial⟩
     intro s hs
