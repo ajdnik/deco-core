@@ -1484,6 +1484,138 @@ impl DecoModel {
         atmospheric_pressure(altitude) >= self.ceiling_pressure()
     }
 
+    /// How long the diver must stay at the surface, breathing air, before the
+    /// model permits `altitude` from then on.
+    ///
+    /// `None` if the altitude is still refused after 6350 minutes, by when the
+    /// tissues have settled: a diver who lives at this surface holds too much
+    /// for a height like that.
+    ///
+    /// [`DecoModel::permits_altitude`] ahead of time, and with the same
+    /// warning. **This is not advice on when to fly.** It is what the *model*
+    /// permits, and agency guidance, which comes from chamber trials, asks for
+    /// a wait of many hours where this may say minutes.
+    ///
+    /// The diver is taken to be at the surface already. After helium the
+    /// ceiling can rise and come back down as nitrogen takes its place, so an
+    /// altitude permitted now may be refused later, and that is waited out.
+    /// The search samples the time ahead and could miss a refusal shorter than
+    /// the gaps between samples. The wait is exact to the millisecond: one less
+    /// and the altitude is refused.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let mut model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// model.record(Meters::new(30), Minutes::new(10), Gas::AIR)?;
+    /// model.record_transit(Meters::new(30), Meters::ZERO, Minutes::new(3), Gas::AIR)?;
+    ///
+    /// let pass = Meters::new(2400);
+    /// assert!(!model.permits_altitude(pass));
+    /// let wait = model.time_to_altitude(pass)?.expect("a height people live at");
+    ///
+    /// model.surface_interval(wait)?;
+    /// assert!(model.permits_altitude(pass));
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NumericalFailure`](crate::Error::NumericalFailure) if a projected surface interval
+    /// produces an invalid state.
+    pub fn time_to_altitude(&self, altitude: Meters) -> Result<Option<Minutes>, crate::Error> {
+        self.time_to_altitude_within(altitude, NDL_SATURATION)
+    }
+
+    /// [`DecoModel::time_to_altitude`] over a horizon the caller chooses.
+    /// `None` then means only that the altitude is still refused at the end of
+    /// it.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::time_to_altitude`], and
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a horizon that is not positive.
+    pub fn time_to_altitude_within(
+        &self,
+        altitude: Meters,
+        horizon: Minutes,
+    ) -> Result<Option<Minutes>, crate::Error> {
+        crate::error::positive(horizon.0, Field::Duration)?;
+        let ambient = atmospheric_pressure(altitude);
+        let Some((blocked, clear)) = self.last_blocked_sample(ambient, horizon)? else {
+            return Ok(None);
+        };
+        debug_assert!(clear <= horizon, "samples stay inside the horizon");
+        let wait = self.first_clear_wait(ambient, blocked, clear)?;
+        Ok(Some(wait))
+    }
+
+    /// The last sampled wait whose ceiling is still deeper than `ambient`, with
+    /// the sample after it. Both are zero if there is none, and the result is
+    /// `None` if it is the horizon.
+    fn last_blocked_sample(
+        &self,
+        ambient: Bar,
+        horizon: Minutes,
+    ) -> Result<Option<(Minutes, Minutes)>, crate::Error> {
+        let mut blocked = Minutes::ZERO;
+        let mut clear = Minutes::ZERO;
+        let mut waiting = self.ceiling_pressure() > ambient;
+        let mut sample = Minutes::ZERO;
+        for k in 0..NDL_SAMPLES {
+            // Never backwards, however the powers of two round.
+            sample = sample_time(k, horizon).max(sample);
+            debug_assert!(sample <= horizon, "samples stay inside the horizon");
+            if self.blocked_after(ambient, sample)? {
+                waiting = true;
+                blocked = sample;
+            } else if waiting {
+                waiting = false;
+                clear = sample;
+            }
+        }
+        Ok(if waiting {
+            None
+        } else {
+            Some((blocked, clear))
+        })
+    }
+
+    /// Close in on the wait that brings the ceiling to `ambient` when a
+    /// millisecond less does not. `lo` does not and `hi` does.
+    fn first_clear_wait(
+        &self,
+        ambient: Bar,
+        mut lo: Minutes,
+        mut hi: Minutes,
+    ) -> Result<Minutes, crate::Error> {
+        for _ in 0..LIMIT_ITERATIONS {
+            let mid = lo + Minutes((hi - lo).0 / 2);
+            if mid <= lo {
+                break;
+            }
+            if self.blocked_after(ambient, mid)? {
+                lo = mid;
+            } else {
+                hi = mid;
+            }
+        }
+        debug_assert!(lo <= hi, "the bracket never turns inside out");
+        Ok(hi)
+    }
+
+    /// Whether the ceiling is still deeper than `ambient` after `wait` at the
+    /// surface on air.
+    fn blocked_after(&self, ambient: Bar, wait: Minutes) -> Result<bool, crate::Error> {
+        let mut probe = *self;
+        probe.surface_interval(wait)?;
+        Ok(probe.ceiling_pressure() > ambient)
+    }
+
     /// How far the leading compartment is into its M-value gradient at
     /// `ambient`, as a fraction.
     ///

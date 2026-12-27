@@ -59,6 +59,7 @@ Lean works on the stored integers.
 - [Holding a stop](#holding-a-stop): `searchOf`, `SearchValid`, `stopSegments`, `BreathValid`, `StopRecorded`, `Settled`, `Tried`
 - [The planner](#the-planner): `PlannerValid`, `LegPlanned`, `OnStop`, `Travelled`, `LoopTravelled`, `StepTaken`, `StartValid`, `Started`, `LoopStarted`, `Reported`, `callsNeeded`, `SettledGas`
 - [No-stop limits](#no-stop-limits): `SupplyValid`, `supplyPpo2Fx`, `HeldAt`, `SettledAt`, `OwesStop`, `CheckFails`, `NoStopUnder`
+- [The wait before an altitude](#the-wait-before-an-altitude): `RestedFor`, `Blocked`, `WaitForAltitude`
 - [Left out](#left-out)
 
 ## Valid values
@@ -4730,6 +4731,158 @@ fn last_clean_time(
     }
     debug_assert!(lo <= hi, "the bracket never turns inside out");
     Ok(lo)
+}
+```
+
+## The wait before an altitude
+
+### `RestedFor`
+
+**Outcome.** A stay at the surface on air, and then no gradient reference. `450971566` is 21% oxygen.
+
+Lean, in [`Altitude.lean`](DecoModel/Verification/Altitude.lean):
+
+```lean
+/-- `r` is `m` after `t` milliseconds at the surface on air. The model's own check may
+still refuse it. -/
+def RestedFor (m : deco_core.model.DecoModel) (t : ℕ) (r : deco_core.model.DecoModel) : Prop :=
+  (t = 0 ∧ r = m) ∨
+    (0 < t ∧ Rested m
+      (fun h helium T =>
+        let inspired := DecoSpec.inspiredFx m.environment.surface_pressure.val
+          (DecoSpec.gasShare helium 450971566 0)
+        DecoSpec.fxStep T inspired inspired t h)
+      [⟨DecoSpec.openPpo2Fx 450971566 m.environment.surface_pressure.val, 0, t⟩] r)
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+pub fn surface_interval(&mut self, duration: Minutes) -> Result<(), crate::Error> {
+    crate::error::nonnegative(duration.0, Field::Duration)?;
+    if duration == Minutes::ZERO {
+        return Ok(());
+    }
+    let mut next = *self;
+    next.surface_interval_unchecked(duration);
+    next.validate()?;
+    *self = next;
+    Ok(())
+}
+```
+
+### `Blocked`
+
+**Outcome.** `Rested` fixes every tension, so there is only one model to speak of.
+
+Lean, in [`Altitude.lean`](DecoModel/Verification/Altitude.lean):
+
+```lean
+/-- After `t` milliseconds of rest the ceiling is deeper than the pressure `p`, or it is
+not. -/
+def Blocked (m : deco_core.model.DecoModel) (p : ℤ) (t : ℕ) (blocked : Prop) : Prop :=
+  ∃ r, RestedFor m t r ∧ ModelValid r ∧ (p < ceilingPressureOf r ↔ blocked)
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+fn blocked_after(&self, ambient: Bar, wait: Minutes) -> Result<bool, crate::Error> {
+    let mut probe = *self;
+    probe.surface_interval(wait)?;
+    Ok(probe.ceiling_pressure() > ambient)
+}
+```
+
+### `WaitFor`, `WaitForAltitude`
+
+**Outcome.** The altitude is permitted after the wait and at the horizon, and a millisecond less is not enough. **It does not say that it is permitted all the time in between.**
+
+Lean, in [`Altitude.lean`](DecoModel/Verification/Altitude.lean):
+
+```lean
+/-- What the search for a wait may answer, for an altitude with the pressure `p`. -/
+def WaitFor (m : deco_core.model.DecoModel) (p horizon : ℤ) :
+    core.result.Result (core.option.Option deco_core.units.Minutes) deco_core.error.Error → Prop
+  | .Ok (.Some t) => 0 < horizon ∧ 0 ≤ t.val ∧ t.val ≤ horizon ∧
+      Blocked m p t.val.toNat False ∧ (0 < t.val → Blocked m p (t.val.toNat - 1) True) ∧
+      Blocked m p horizon.toNat False
+  | .Ok .None => 0 < horizon ∧ Blocked m p horizon.toNat True
+  | .Err _ => horizon ≤ 0 ∨ ∃ t : ℕ, (t : ℤ) ≤ horizon ∧ CheckFails (RestedFor m t)
+
+/-- The answers for an altitude, at the pressure `atmospheric_pressure` gives it. -/
+def WaitForAltitude (m : deco_core.model.DecoModel) (altitude : deco_core.units.Meters)
+    (horizon : ℤ)
+    (r : core.result.Result (core.option.Option deco_core.units.Minutes) deco_core.error.Error) :
+    Prop :=
+  ∃ p, deco_core.environment.atmospheric_pressure altitude = ok p ∧ WaitFor m p.val horizon r
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+pub fn time_to_altitude_within(
+    &self,
+    altitude: Meters,
+    horizon: Minutes,
+) -> Result<Option<Minutes>, crate::Error> {
+    crate::error::positive(horizon.0, Field::Duration)?;
+    let ambient = atmospheric_pressure(altitude);
+    let Some((blocked, clear)) = self.last_blocked_sample(ambient, horizon)? else {
+        return Ok(None);
+    };
+    debug_assert!(clear <= horizon, "samples stay inside the horizon");
+    let wait = self.first_clear_wait(ambient, blocked, clear)?;
+    Ok(Some(wait))
+}
+
+fn last_blocked_sample(
+    &self,
+    ambient: Bar,
+    horizon: Minutes,
+) -> Result<Option<(Minutes, Minutes)>, crate::Error> {
+    let mut blocked = Minutes::ZERO;
+    let mut clear = Minutes::ZERO;
+    let mut waiting = self.ceiling_pressure() > ambient;
+    let mut sample = Minutes::ZERO;
+    for k in 0..NDL_SAMPLES {
+        // Never backwards, however the powers of two round.
+        sample = sample_time(k, horizon).max(sample);
+        debug_assert!(sample <= horizon, "samples stay inside the horizon");
+        if self.blocked_after(ambient, sample)? {
+            waiting = true;
+            blocked = sample;
+        } else if waiting {
+            waiting = false;
+            clear = sample;
+        }
+    }
+    Ok(if waiting {
+        None
+    } else {
+        Some((blocked, clear))
+    })
+}
+
+fn first_clear_wait(
+    &self,
+    ambient: Bar,
+    mut lo: Minutes,
+    mut hi: Minutes,
+) -> Result<Minutes, crate::Error> {
+    for _ in 0..LIMIT_ITERATIONS {
+        let mid = lo + Minutes((hi - lo).0 / 2);
+        if mid <= lo {
+            break;
+        }
+        if self.blocked_after(ambient, mid)? {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    debug_assert!(lo <= hi, "the bracket never turns inside out");
+    Ok(hi)
 }
 ```
 

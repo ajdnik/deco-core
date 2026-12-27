@@ -2,6 +2,7 @@
 
 hax created this file and never modifies anything under `Verification/`. It is
 not a `module`, because `DecoSpec` does not use the module system. -/
+import DecoModel.Verification.Altitude
 import DecoModel.Verification.Blend
 import DecoModel.Verification.Ceiling
 import DecoModel.Verification.Constructors
