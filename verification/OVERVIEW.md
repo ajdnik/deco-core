@@ -92,8 +92,8 @@ specification and fails unless each depends only on `propext`,
 
 **The Lean definitions stand in for the Rust code.** They are the same integer
 operations in the same order. For the arithmetic kernels, the model's ceiling, the
-oxygen clocks, stays and moves on open circuit or a loop, and a step of the planner
-that is [proved](extracted/README.md); for the rest it is by reading. What a script can
+oxygen clocks, stays and moves on open circuit or a loop, the constructors, and a step
+of the planner that is [proved](extracted/README.md); for the rest it is by reading. What a script can
 compare, `check_fixed_model.py` does, in CI: the constant tables, the published
 coefficients, and the kernels against the Rust unit tests' vectors. There is no
 rounding mode to trust. Lean's integers do not wrap; Kani checks the functions it
@@ -118,8 +118,9 @@ theorem states its own.
   instead.
 - **Whole-model state.** Every public update is proved atomic in Kani: it
   commits only a copy the validator accepted, and an error leaves the model
-  bit for bit unchanged. Open: that valid updates in the model's domain always
-  pass the real validator, and that it accepts every valid snapshot.
+  bit for bit unchanged. In Lean, `restore` is [proved](extracted/README.md) to accept
+  every snapshot of a model the API made. Open: that valid updates in the model's
+  domain always pass the real validator.
 - **The planner loop.** Termination is proved for a model of the step machine
   through any number of stops and gas switches, given that waiting and
   ascending do not raise the ceiling, which is proved only for off-gassing
@@ -132,8 +133,8 @@ theorem states its own.
   oxygen clocks, and stays and moves on open circuit or a rebreather loop are the
   definitions in `lean`, and so is the planner's stop search. It also proves what a
   step of the planner does, and that `plan_ascent` and `plan_loop_ascent` return the plan
-  those steps give. Still by reading are the constructors of the model, and the tools and their models of the Rust library are
-  trusted.
+  those steps give, and that the constructors make only models these theorems hold for.
+  The tools and their models of the Rust library are trusted.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 

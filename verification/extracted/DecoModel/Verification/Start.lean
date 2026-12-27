@@ -162,8 +162,9 @@ theorem check_start_spec (m : deco_core.model.DecoModel) (he : EnvironmentValid 
   · rw [ite_eq_right h]; exact .inr ⟨⟨_, rfl⟩, fun a => h (by omega)⟩
 
 /-- What a planner may be started from: a model whose site has at most 100 metres to the
-bar, as `Environment::new` allows, and gradient factors of at most one. The settings are
-not here, because the constructors check them. -/
+bar, as `Environment::new` allows, and gradient factors of at most one. Every model the
+public API makes is one (`ModelBuilt.start`). The settings are not here, because the
+constructors check them. -/
 structure StartValid (m : deco_core.model.DecoModel) : Prop where
   environment : EnvironmentValid m.environment
   water : m.environment.meters_per_bar.val ≤ 100000000
