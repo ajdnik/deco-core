@@ -511,7 +511,14 @@ theorem pass_eq_step (gases : Slice deco_core.gas.Gas) (c : deco_core.plan.Ascen
     · simp only [hstay, decide_true, ite_true] at hstep ⊢
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (RustM.ok_injective hstep)
       exact ⟨some ⟨gas, up, least, breaks, s⟩, fun _ => rfl, rfl⟩
-    simp only [hstay, decide_false, Bool.false_eq_true, ite_false] at hstep ⊢
+    simp only [hstay, decide_false, Bool.false_eq_true, ite_false, check_progress_eq,
+      bind_ok] at hstep ⊢
+    by_cases hgone : leg.to.val < depth.val
+    swap
+    · simp only [hgone, ite_false, result_branch_err, bind_ok, result_from_residual] at hstep ⊢
+      obtain ⟨rfl, rfl⟩ := Prod.mk.inj (RustM.ok_injective hstep)
+      exact ⟨none, fun h => absurd h (not_goesOn_err _), rfl⟩
+    simp only [hgone, ite_true, result_branch_ok, bind_ok] at hstep ⊢
     by_cases h0 : least = 0#u32
     · rw [ite_eq_left h0] at hstep ⊢
       obtain ⟨rfl, rfl⟩ := Prod.mk.inj (RustM.ok_injective hstep)
@@ -632,7 +639,7 @@ theorem StepTaken.kept {p p' : deco_core.plan.AscentPlanner} {gases : List deco_
       have he := (afterSegment_environment ht)
       rcases h with ⟨-, -, totals, -, hp', -⟩ | ⟨-, g, breath, u, floor, -, -, -, -, h⟩
       · subst hp'; exact he
-      rcases h with ⟨-, -, search, -, hp'⟩ | ⟨-, -, -, hp'⟩ | ⟨-, -, hset⟩
+      rcases h with ⟨-, -, search, -, hp'⟩ | ⟨-, -, -, -, hp'⟩ | ⟨-, -, -, hset⟩
       · subst hp'; exact he
       · subst hp'; exact he
       · exact hset.kept.trans he
@@ -640,7 +647,7 @@ theorem StepTaken.kept {p p' : deco_core.plan.AscentPlanner} {gases : List deco_
       have he := (afterSegment_environment ht)
       rcases h with ⟨-, -, totals, -, hp', -⟩ | ⟨-, -, u, -, h⟩
       · subst hp'; exact he
-      rcases h with ⟨-, search, -, hp'⟩ | ⟨-, hp'⟩
+      rcases h with ⟨-, search, -, hp'⟩ | ⟨-, -, hp'⟩
       · subst hp'; exact he
       · subst hp'; exact he
   · rcases h with ⟨after, -, -, h⟩ | ⟨-, hp', -⟩

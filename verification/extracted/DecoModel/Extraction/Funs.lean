@@ -6563,6 +6563,19 @@ def plan.settle_loop_leg
 def plan.HoldSearch.new : RustM plan.HoldSearch := do
   ok { lo := 0#u32, hi := core.option.Option.None, trial := 1#u32 }
 
+/-- [deco_core::plan::check_progress]:
+    Source: 'src/plan.rs' -/
+def plan.check_progress
+  («from» : units.Meters) («to» : units.Meters) :
+  RustM (core.result.Result Unit error.PlanError)
+  := do
+  let b ←
+    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      «to» «from»
+  if b
+  then ok (core.result.Result.Ok ())
+  else ok (core.result.Result.Err error.PlanError.NoProgress)
+
 /-- [deco_core::plan::{deco_core::plan::AscentPlanner}::arrive]:
     Source: 'src/plan.rs' -/
 def plan.AscentPlanner.arrive
@@ -6694,16 +6707,28 @@ def plan.AscentPlanner.travel_loop
           let b6 ←
             core.cmp.PartialOrd.gt.default
               units.Meters.Insts.CoreCmpPartialOrdMeters m1 val1
-          let phase ←
-            if b6
-            then
-              do
-              let hs ← plan.HoldSearch.new
-              ok (plan.Phase.Hold (model.Breath.Loop held) val1 0#u32 hs)
-            else ok plan.Phase.Travel
-          let self1 ←
-            plan.AscentPlanner.arrive self probe to3 travel_time phase
-          ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+          if b6
+          then
+            let hs ← plan.HoldSearch.new
+            let self1 ←
+              plan.AscentPlanner.arrive self probe to3 travel_time
+                (plan.Phase.Hold (model.Breath.Loop held) val1 0#u32 hs)
+            ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+          else
+            let r3 ← plan.check_progress self.depth to3
+            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let self1 ←
+                plan.AscentPlanner.arrive self probe to3 travel_time
+                  plan.Phase.Travel
+              ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  plan.AscentStep (core.convert.From.Blanket error.PlanError)
+                  residual
+              ok (r4, self)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
@@ -7328,12 +7353,23 @@ def plan.AscentPlanner.travel
                   (plan.Phase.Hold breath val2 floor search)
               ok (core.result.Result.Ok plan.AscentStep.Working, self1)
             else
-              let self1 ←
-                plan.AscentPlanner.arrive self probe val.to travel_time
-                  plan.Phase.Travel
-              if floor = 0#u32
-              then ok (core.result.Result.Ok plan.AscentStep.Working, self1)
-              else plan.AscentPlanner.settle self1 breath floor
+              let r4 ← plan.check_progress self.depth val.to
+              let cf4 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let self1 ←
+                  plan.AscentPlanner.arrive self probe val.to travel_time
+                    plan.Phase.Travel
+                if floor = 0#u32
+                then ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+                else plan.AscentPlanner.settle self1 breath floor
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r5 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                    plan.AscentStep (core.convert.From.Blanket error.PlanError)
+                    residual
+                ok (r5, self)
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r4 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
@@ -7741,51 +7777,63 @@ def plan.DecoModel.plan_ascent_loop0.body
                       search := hs
                     }))
                 else
-                  if minutes = 0#u32
-                  then
-                    ok (cont (out, probe1, budget2, written, stop_time, 
-                      val.to, travel_time1, searching1))
-                  else
-                    let i5 ← core.I64.Insts.CoreConvertFromU32.from minutes
-                    let duration ← units.Minutes.new i5
-                    let (r5, probe2) ←
-                      model.DecoModel.record_stop probe1 val.to duration val1
-                        o2
-                    let cf5 ←
-                      core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let s ←
-                        plan.Halt.stop
-                          {
-                            gas := val1,
-                            next_up := val2,
-                            least := minutes,
-                            breaks := o2,
-                            search := hs
-                          } val.to duration val3
-                      let (r6, out1) ← plan.write_stop out written s
+                  let r5 ← plan.check_progress depth val.to
+                  let cf5 ←
+                    core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
+                  match cf5 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    if minutes = 0#u32
+                    then
+                      ok (cont (out, probe1, budget2, written, stop_time,
+                        val.to, travel_time1, searching1))
+                    else
+                      let i5 ← core.I64.Insts.CoreConvertFromU32.from minutes
+                      let duration ← units.Minutes.new i5
+                      let (r6, probe2) ←
+                        model.DecoModel.record_stop probe1 val.to duration val1
+                          o2
                       let cf6 ←
                         core.result.Result.Insts.CoreOpsTry_traitTry.branch r6
                       match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let stop_time1 ←
-                          units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
-                            stop_time duration
-                        ok (cont (out1, probe2, budget2, val4, stop_time1,
-                          val.to, travel_time1, searching1))
+                      | core.ops.control_flow.ControlFlow.Continue val3 =>
+                        let s ←
+                          plan.Halt.stop
+                            {
+                              gas := val1,
+                              next_up := val2,
+                              least := minutes,
+                              breaks := o2,
+                              search := hs
+                            } val.to duration val3
+                        let (r7, out1) ← plan.write_stop out written s
+                        let cf7 ←
+                          core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                            r7
+                        match cf7 with
+                        | core.ops.control_flow.ControlFlow.Continue val4 =>
+                          let stop_time1 ←
+                            units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
+                              stop_time duration
+                          ok (cont (out1, probe2, budget2, val4, stop_time1,
+                            val.to, travel_time1, searching1))
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          let r8 ←
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                              plan.AscentSummary (core.convert.From.Blanket
+                              error.PlanError) residual
+                          ok (done (r8, out1))
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r7 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                            plan.AscentSummary (core.convert.From.Blanket
-                            error.PlanError) residual
-                        ok (done (r7, out1))
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r6 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                          plan.AscentSummary
-                          error.PlanError.Insts.CoreConvertFromError residual
-                      ok (done (r6, out))
+                            plan.AscentSummary
+                            error.PlanError.Insts.CoreConvertFromError residual
+                        ok (done (r7, out))
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r6 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                        plan.AscentSummary (core.convert.From.Blanket
+                        error.PlanError) residual
+                    ok (done (r6, out))
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r5 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
@@ -8105,51 +8153,63 @@ def plan.DecoModel.plan_ascent_loop1.body
                       search := hs
                     }))
                 else
-                  if minutes = 0#u32
-                  then
-                    ok (cont (out, probe1, budget2, written, stop_time, 
-                      val.to, travel_time1, searching1))
-                  else
-                    let i5 ← core.I64.Insts.CoreConvertFromU32.from minutes
-                    let duration ← units.Minutes.new i5
-                    let (r5, probe2) ←
-                      model.DecoModel.record_stop probe1 val.to duration val1
-                        o2
-                    let cf5 ←
-                      core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
-                    match cf5 with
-                    | core.ops.control_flow.ControlFlow.Continue val3 =>
-                      let s ←
-                        plan.Halt.stop
-                          {
-                            gas := val1,
-                            next_up := val2,
-                            least := minutes,
-                            breaks := o2,
-                            search := hs
-                          } val.to duration val3
-                      let (r6, out1) ← plan.write_stop out written s
+                  let r5 ← plan.check_progress depth val.to
+                  let cf5 ←
+                    core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
+                  match cf5 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    if minutes = 0#u32
+                    then
+                      ok (cont (out, probe1, budget2, written, stop_time,
+                        val.to, travel_time1, searching1))
+                    else
+                      let i5 ← core.I64.Insts.CoreConvertFromU32.from minutes
+                      let duration ← units.Minutes.new i5
+                      let (r6, probe2) ←
+                        model.DecoModel.record_stop probe1 val.to duration val1
+                          o2
                       let cf6 ←
                         core.result.Result.Insts.CoreOpsTry_traitTry.branch r6
                       match cf6 with
-                      | core.ops.control_flow.ControlFlow.Continue val4 =>
-                        let stop_time1 ←
-                          units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
-                            stop_time duration
-                        ok (cont (out1, probe2, budget2, val4, stop_time1,
-                          val.to, travel_time1, searching1))
+                      | core.ops.control_flow.ControlFlow.Continue val3 =>
+                        let s ←
+                          plan.Halt.stop
+                            {
+                              gas := val1,
+                              next_up := val2,
+                              least := minutes,
+                              breaks := o2,
+                              search := hs
+                            } val.to duration val3
+                        let (r7, out1) ← plan.write_stop out written s
+                        let cf7 ←
+                          core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                            r7
+                        match cf7 with
+                        | core.ops.control_flow.ControlFlow.Continue val4 =>
+                          let stop_time1 ←
+                            units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
+                              stop_time duration
+                          ok (cont (out1, probe2, budget2, val4, stop_time1,
+                            val.to, travel_time1, searching1))
+                        | core.ops.control_flow.ControlFlow.Break residual =>
+                          let r8 ←
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                              plan.AscentSummary (core.convert.From.Blanket
+                              error.PlanError) residual
+                          ok (done (r8, out1))
                       | core.ops.control_flow.ControlFlow.Break residual =>
                         let r7 ←
                           core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                            plan.AscentSummary (core.convert.From.Blanket
-                            error.PlanError) residual
-                        ok (done (r7, out1))
-                    | core.ops.control_flow.ControlFlow.Break residual =>
-                      let r6 ←
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                          plan.AscentSummary
-                          error.PlanError.Insts.CoreConvertFromError residual
-                      ok (done (r6, out))
+                            plan.AscentSummary
+                            error.PlanError.Insts.CoreConvertFromError residual
+                        ok (done (r7, out))
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r6 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                        plan.AscentSummary (core.convert.From.Blanket
+                        error.PlanError) residual
+                    ok (done (r6, out))
               | core.ops.control_flow.ControlFlow.Break residual =>
                 let r5 ←
                   core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual

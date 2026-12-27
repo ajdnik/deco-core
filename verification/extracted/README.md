@@ -111,6 +111,8 @@ gives.
 | One pass of `plan_ascent`'s loop | One call of `AscentPlanner::step` | `pass_eq_step` |
 | `DecoModel::plan_ascent` | `Plans` and `Reported`: the plan `ascent_planner` and `step` give | `plan_ascent_spec` |
 | `DecoModel::plan_loop_ascent` | The same, from `loop_ascent_planner` | `plan_loop_ascent_spec` |
+| Calling `step` again and again | `EndsWithin`: over within `callsNeeded` calls | `ascent_planner_ends`, `loop_ascent_planner_ends` |
+| `max_iterations` of `callsNeeded` or more | Never runs out | `plan_ascent_ends`, `plan_loop_ascent_ends` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -179,13 +181,25 @@ deeper than its end (`arrival` in `LegTaken`). `settle_leg` and `settle_loop_leg
 depths for that and then return an error, so the theorem holds for every leg taken. It
 does not say that 64 is enough, and with stops micrometres apart it may not be.
 
-`StepTaken` leaves two things open:
+The planner ends. Within `callsNeeded` calls, `step` surfaces the diver or returns an
+error: at most `2 * searchFuel + 3` calls at each stop depth above the start, and as
+many at the start. With stops 3 m apart, the default 600-minute cap and a start at 160 m
+or less that is 2,585 calls (`callsNeeded_default`), and the default budget is 10,000.
+Nothing is assumed of the tissues, unlike in `PlannerLoop.lean` in `DecoSpec`, which
+models the same machine. The search ends whatever its trials show. A leg up ends at a
+stop depth (`stop` in `LegTaken`). A leg that goes nowhere starts a stop or is an error,
+and a stop as long as its search found lets the diver leave.
 
-- When a call returns an error, the theorems do not say which one, except in the
-  gas choice and the stop search.
-- `PlannerLoop.lean` in `DecoSpec` models the same machine to prove that it ends.
-  Of what it assumes, `step_spec` proves that a leg never goes down. The match of
-  the rest is by reading.
+On open circuit the theorem asks for `SettledGas`. It holds for a start at a stop depth
+or above the ceiling (`Started.settledGas`). For a start between two stops it asks that
+the best gas there can still be breathed one stop up, or that `gas_switch_minutes` is
+zero. Otherwise the time for a gas switch could, as far as is proved, be held there
+again and again. A loop needs none of this.
+
+`StepTaken` leaves one thing open. When a call returns an error, the theorems do not say
+which one, except in the gas choice and the stop search. So `plan_ascent_ends` says that
+an error comes from a call of `step` or a full buffer. That no call returns
+`BudgetExceeded` is by reading.
 
 The definitions the planner rows name, such as `depthOver`, `loopGasFx`,
 `stopPeriods` and everything in `Route.lean` and `Gases.lean`, are made here,
@@ -197,7 +211,7 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
-`Start.lean`, `Plan.lean` and `Constructors.lean`.
+`Start.lean`, `Plan.lean`, `Ends.lean` and `Constructors.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

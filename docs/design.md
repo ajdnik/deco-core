@@ -79,6 +79,9 @@ No call can run unboundedly:
   cannot exceed `MAX_PLAN_ITERATIONS` (100 000). A single stop is capped at
   `AscentConfig::max_stop_minutes`, 600 by default and at most
   `MAX_STOP_MINUTES` (14 days).
+- A step that could change nothing is an error, not a step, so a caller who
+  steps the planner is never left in a loop. The proofs give the most steps a
+  plan can take: 2 585 from 160 m or less with the default settings.
 
 Exhausting a budget is a computational failure (`PlanError::BudgetExceeded`,
 `PlanError::StopTooLong`), not a physiological conclusion.

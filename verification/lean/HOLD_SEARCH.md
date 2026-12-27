@@ -81,12 +81,13 @@ through any number of stops and gas switches, given
   the next stop up;
 - the leg right after a stop goes up.
 
-[`../extracted`](../extracted/README.md) proves the second for the Rust code. The
-last three hold when waiting and ascending do not raise the ceiling, proved for
+The last three hold when waiting and ascending do not raise the ceiling, proved for
 off-gassing compartments in `DecoSpec/StopCeiling.lean`; beyond that case
-they are assumptions. Without the third, `plan_leg` can cap a leg at the
-diver's depth when the ceiling on arrival would be deeper than the start, and
-the planner would repeat that step until its budget runs out. A sweep of 2,400
-dives (air, nitrox and trimix with decompression gases, ascent rates from 0.2 to
-60 m a minute) found no such step. With the default 600-minute cap the bound is
+they are assumptions. The third used to fail: `plan_leg` can cap a leg at the
+diver's depth when the ceiling on arrival would be deeper than the next stop, and
+the planner repeated that step until its budget ran out. It now returns
+`NoProgress`, which this model does not have.
+
+[`../extracted`](../extracted/README.md) proves that the Rust code ends, without
+the first, third or fourth of these. With the default 600-minute cap the bound is
 `48 (d + 1)` steps, so the default budget of 10,000 covers 208 stop depths.

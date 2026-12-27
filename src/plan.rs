@@ -929,6 +929,7 @@ impl AscentPlanner {
             self.arrive(probe, leg.to, travel_time, hold);
             return Ok(AscentStep::Working);
         }
+        check_progress(self.depth, leg.to)?;
         self.arrive(probe, leg.to, travel_time, Phase::Travel);
         if floor == 0 {
             return Ok(AscentStep::Working);
@@ -976,6 +977,7 @@ impl AscentPlanner {
                 search: HoldSearch::new(),
             }
         } else {
+            check_progress(from, to)?;
             Phase::Travel
         };
         self.arrive(probe, to, travel_time, phase);
@@ -1152,6 +1154,18 @@ pub(crate) fn spend_iteration(budget: &mut u32) -> Result<(), PlanError> {
     *budget = budget.checked_sub(1).ok_or(PlanError::BudgetExceeded)?;
     debug_assert!(*budget < before, "every iteration spends budget");
     Ok(())
+}
+
+/// Refuse a leg from `from` to `to` that goes nowhere where no stop is needed.
+///
+/// The ceiling lets the diver leave, but every shallower stop would be above
+/// the ceiling on arrival. Travelling again from here would change nothing.
+fn check_progress(from: Meters, to: Meters) -> Result<(), PlanError> {
+    if to < from {
+        Ok(())
+    } else {
+        Err(PlanError::NoProgress)
+    }
 }
 
 /// The next, longer hold to try after `minutes` did not clear the stop.
@@ -1349,8 +1363,7 @@ impl DecoModel {
             return Err(PlanError::NoGases);
         }
         debug_assert!(from_depth >= Meters::ZERO, "the start was validated");
-        let env = *self.environment();
-        let mut probe = *self;
+        let (env, mut probe) = (*self.environment(), *self);
         let mut budget = config.max_iterations;
         let (mut written, mut stop_time) = (0usize, Minutes::ZERO);
         let (mut depth, mut travel_time) =
@@ -1376,8 +1389,8 @@ impl DecoModel {
                 };
                 (halt, minutes.max(halt.least))
             } else {
-                let leg = plan_leg(&probe, gases, depth, config, &env)?;
-                probe.record_transit(depth, leg.to, leg.duration, leg.gas)?;
+                let (from, leg) = (depth, plan_leg(&probe, gases, depth, config, &env)?);
+                probe.record_transit(from, leg.to, leg.duration, leg.gas)?;
                 travel_time += leg.duration;
                 depth = leg.to;
                 if depth <= Meters::ZERO {
@@ -1397,6 +1410,7 @@ impl DecoModel {
                     searching = Some(halt);
                     continue;
                 }
+                check_progress(from, depth)?;
                 (halt, halt.least)
             };
             if minutes == 0 {

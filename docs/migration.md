@@ -154,6 +154,9 @@ file with a depth or a gas written by hand has to be rewritten too.
 - With stops a metre or less apart, the planner could end a leg above the
   ceiling, by up to 2 m in the worst case found. It now stops deeper, or fails
   with `PlanError::NoProgress` if it cannot settle on a depth.
+- Where no stop is needed but every leg up would end above the ceiling, the
+  planner fails with `PlanError::NoProgress`. `plan_ascent` used to fail with
+  `PlanError::BudgetExceeded`, and `AscentPlanner::step` never ended.
 
 ## 0.2 to 0.3
 
