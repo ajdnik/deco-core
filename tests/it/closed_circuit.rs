@@ -184,6 +184,32 @@ fn the_dedicated_loop_path_loads_a_little_less_than_recording_the_loop_gas() {
     close(difference, 1.3 * WATER_VAPOUR / ambient.to_f64(), 1e-9);
 }
 
+/// A depth the model cannot reach is refused the same way on the loop as on open
+/// circuit, and time that does not pass is accepted at any depth.
+#[test]
+fn loop_and_open_circuit_refuse_the_same_depths() {
+    let ccr = air_loop();
+    let mut model = loaded();
+    let before = model;
+    let minute = mins(1.0);
+    let (ten, too_deep, negative) = (m(10.0), m(1000.0), m(-1.0));
+    let too_deep_error = Err(Error::InvalidInput(Field::Depth));
+    assert_eq!(model.record_loop(too_deep, minute, &ccr), too_deep_error);
+
+    for time in [mins(-1.0), Minutes::ZERO, minute] {
+        for from in [negative, ten, too_deep] {
+            let open = { model }.record(from, time, Gas::AIR);
+            assert_eq!({ model }.record_loop(from, time, &ccr), open);
+            for to in [negative, ten, too_deep] {
+                let open = { model }.record_transit(from, to, time, Gas::AIR);
+                let on_loop = { model }.record_loop_transit(from, to, time, &ccr);
+                assert_eq!(on_loop, open, "{from:?} to {to:?} over {time:?}");
+            }
+        }
+    }
+    assert_eq!(model, before);
+}
+
 #[test]
 fn loop_updates_validate_and_are_atomic() {
     let ccr = air_loop();
@@ -232,6 +258,16 @@ fn loop_updates_validate_and_are_atomic() {
     assert_eq!(
         model.record_loop_transit(ten, ten, Minutes::ZERO, &ccr),
         Ok(())
+    );
+    let two = bar(2.0);
+    assert_eq!(model.record_loop_pressure(two, Minutes::ZERO, &ccr), Ok(()));
+    assert_eq!(
+        model.record_loop_transit_pressure(two, two, Minutes::ZERO, &ccr),
+        Ok(())
+    );
+    assert_eq!(
+        model.record_loop_transit_pressure(two, bar(3.0), Minutes::ZERO, &ccr),
+        Err(Error::InvalidInput(Field::Duration))
     );
     assert_eq!(model, before);
 

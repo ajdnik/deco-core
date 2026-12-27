@@ -4823,8 +4823,38 @@ def model.DecoModel.record_loop
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ← environment.Environment.ambient_at self.environment depth
-    model.DecoModel.record_loop_pressure self b duration ccr1
+    let r1 ← error.nonnegative duration error.Field.Duration
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let b ←
+        units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
+          units.Minutes.ZERO
+      if b
+      then ok (core.result.Result.Ok (), self)
+      else
+        let ambient ←
+          environment.Environment.ambient_at self.environment depth
+        let r2 ← error.pressure ambient error.Field.Depth
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let b1 ←
+            core.cmp.PartialOrd.gt.default
+              units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
+              units.Minutes.ZERO
+          massert b1
+          model.DecoModel.record_loop_pressure self ambient duration ccr1
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              Unit (core.convert.From.Blanket error.Error) residual
+          ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          Unit (core.convert.From.Blanket error.Error) residual
+      ok (r2, self)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
@@ -5132,10 +5162,57 @@ def model.DecoModel.record_loop_transit
     let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let from1 ←
-        environment.Environment.ambient_at self.environment «from»
-      let to1 ← environment.Environment.ambient_at self.environment «to»
-      model.DecoModel.record_loop_transit_pressure self from1 to1 duration ccr1
+      let r2 ← error.nonnegative duration error.Field.Duration
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let b ←
+          units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
+            units.Minutes.ZERO
+        if b
+        then
+          let b1 ←
+            units.Meters.Insts.CoreCmpPartialEqMeters.eq «from» «to»
+          if b1
+          then ok (core.result.Result.Ok (), self)
+          else
+            ok (core.result.Result.Err (error.Error.InvalidInput
+              error.Field.Duration), self)
+        else
+          let from_p ←
+            environment.Environment.ambient_at self.environment «from»
+          let to_p ←
+            environment.Environment.ambient_at self.environment «to»
+          let r3 ← error.pressure from_p error.Field.FromDepth
+          let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let r4 ← error.pressure to_p error.Field.ToDepth
+            let cf4 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+            match cf4 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let b1 ←
+                core.cmp.PartialOrd.gt.default
+                  units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
+                  units.Minutes.ZERO
+              massert b1
+              model.DecoModel.record_loop_transit_pressure self from_p to_p
+                duration ccr1
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r5 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  Unit (core.convert.From.Blanket error.Error) residual
+              ok (r5, self)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                Unit (core.convert.From.Blanket error.Error) residual
+            ok (r4, self)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r3 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.Error) residual
+        ok (r3, self)
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r2 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
