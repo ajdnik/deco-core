@@ -520,6 +520,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`cargo run --example rebreather_dive` prints a dive like this one.
+
 **Bailout.** The tissues do not care how they were loaded, so a bailout plan is
 `plan_ascent` on the same model with the open-circuit gases carried. Run both
 and the diver knows what each way up costs.

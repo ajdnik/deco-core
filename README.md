@@ -111,8 +111,10 @@ fn main() -> Result<(), PlanError> {
 }
 ```
 
-A fuller worked dive, including gas planning and what conservatism costs:
+Three fuller worked dives:
 
-```sh
-cargo run --example plan_trimix_dive
-```
+| Run | Shows |
+|---|---|
+| `cargo run --example nitrox_dive_computer` | The no-stop time running down, then the ceiling and time to surface, stop by stop to the next dive |
+| `cargo run --example plan_trimix_dive` | Gas planning, a schedule, the gas used and what conservatism costs |
+| `cargo run --example rebreather_dive` | What the loop holds, a plan on the loop, and bailing out to open circuit |

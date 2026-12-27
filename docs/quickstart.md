@@ -118,16 +118,30 @@ work, and means only that no limit was found that far out.
 `loop_no_decompression_limit` answers the same question on a rebreather, and both
 have a version ending in `_pressure` for a program that has a pressure and no depth.
 
-## Run the worked example
+## Run the worked examples
 
-The repository ships a fuller dive: a 45 m trimix dive with gas planning, a
-sampled bottom phase and a comparison of gradient factor settings.
+The repository ships three fuller dives.
+
+A nitrox dive the way a dive computer sees it, through the no-stop limit, up
+along the stops and on to the next dive. [Real-Time Use](crate::guide::real_time)
+has the background:
+
+```sh
+cargo run --example nitrox_dive_computer
+```
+
+A 45 m trimix dive with gas planning, a sampled bottom phase and a comparison of
+gradient factor settings. [Planning a Dive](crate::guide::planning) walks through it:
 
 ```sh
 cargo run --example plan_trimix_dive
 ```
 
-[Planning a Dive](crate::guide::planning) walks through it.
+A 60 m dive on a rebreather, with its bailout to open circuit:
+
+```sh
+cargo run --example rebreather_dive
+```
 
 ## Next steps
 
