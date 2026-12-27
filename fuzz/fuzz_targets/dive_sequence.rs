@@ -86,6 +86,7 @@ fuzz_target!(|data: &[u8]| {
                         }
                         Ndl::Unlimited => assert!(!model.in_decompression()),
                         Ndl::AlreadyInDecompression => assert!(model.in_decompression()),
+                        other => panic!("unknown outcome {other:?}"),
                     }
                     Ok(())
                 }

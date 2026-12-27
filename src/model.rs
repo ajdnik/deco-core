@@ -132,7 +132,11 @@ fn charge_slices(
 }
 
 /// Outcome of a bounded no-decompression search.
+///
+/// A `match` needs a fallback arm. Treat an outcome the program does not know
+/// as no no-stop time, never as unlimited time.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum Ndl {
     /// A decompression obligation already exists.
     AlreadyInDecompression,

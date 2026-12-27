@@ -3461,6 +3461,7 @@ def tables.ZH_L16A_HE : RustM tables.GasTable :=
 def tables.Variant.helium (self : tables.Variant) : RustM tables.GasTable := do
   match self with
   | tables.Variant.A => tables.ZH_L16A_HE
+  | tables.Variant.B => tables.ZH_L16_HE
   | tables.Variant.C => tables.ZH_L16_HE
 
 /-- [deco_core::tables::ZH_L16C_N2]
@@ -3478,6 +3479,28 @@ def tables.ZH_L16C_N2 : RustM tables.GasTable :=
       11696#i64, 10000#i64, 8618#i64, 7562#i64, 6200#i64, 5043#i64, 4410#i64,
       4000#i64, 3750#i64, 3500#i64, 3295#i64, 3065#i64, 2835#i64, 2610#i64,
       2480#i64, 2327#i64
+      ])
+    (Array.make 16#usize [
+      5578#u32, 6514#u32, 7222#u32, 7825#u32, 8126#u32, 8434#u32, 8693#u32,
+      8910#u32, 9092#u32, 9222#u32, 9319#u32, 9403#u32, 9477#u32, 9544#u32,
+      9602#u32, 9653#u32
+      ])
+
+/-- [deco_core::tables::ZH_L16B_N2]
+    Source: 'src/tables.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def tables.ZH_L16B_N2 : RustM tables.GasTable :=
+  tables.GasTable.published
+    (Array.make 16#usize [
+      500#u32, 800#u32, 1250#u32, 1850#u32, 2700#u32, 3830#u32, 5430#u32,
+      7700#u32, 10900#u32, 14600#u32, 18700#u32, 23900#u32, 30500#u32,
+      39000#u32, 49800#u32, 63500#u32
+      ])
+    (Array.make 16#usize [
+      11696#i64, 10000#i64, 8618#i64, 7562#i64, 6667#i64, 5600#i64, 4947#i64,
+      4500#i64, 4187#i64, 3798#i64, 3497#i64, 3223#i64, 2850#i64, 2737#i64,
+      2523#i64, 2327#i64
       ])
     (Array.make 16#usize [
       5578#u32, 6514#u32, 7222#u32, 7825#u32, 8126#u32, 8434#u32, 8693#u32,
@@ -3514,6 +3537,7 @@ def tables.Variant.nitrogen
   (self : tables.Variant) : RustM tables.GasTable := do
   match self with
   | tables.Variant.A => tables.ZH_L16A_N2
+  | tables.Variant.B => tables.ZH_L16B_N2
   | tables.Variant.C => tables.ZH_L16C_N2
 
 /-- [deco_core::tissue::{deco_core::tissue::Tissues}::constant_depth_unchecked]:

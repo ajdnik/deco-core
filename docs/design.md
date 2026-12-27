@@ -120,7 +120,7 @@ tables. `deco_core::guide` holds these pages and exists only in the
 documentation.
 
 Error enums, `Field`, `Stop`, `AscentSummary`, `AscentTotals` and `AscentStep` are
-`#[non_exhaustive]`, so new variants and fields can be added without a breaking release.
+`#[non_exhaustive]`, and so are `Ndl` and `Variant`, so new variants and fields can be added without a breaking release.
 
 ## Related
 

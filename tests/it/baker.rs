@@ -83,6 +83,27 @@ const BAKER_ZHL16A_N2: [(f64, f64); COMPARTMENTS] = [
     (12.7, 41.8),
 ];
 
+/// The same tables, ZH-L16B column, compartments 1b (5.0 min) and 2 to 16:
+/// (B M0 msw, B M0 fsw).
+const BAKER_ZHL16B_N2: [(f64, f64); COMPARTMENTS] = [
+    (29.6, 97.3),
+    (25.4, 83.2),
+    (22.5, 73.8),
+    (20.3, 66.8),
+    (19.0, 62.3),
+    (17.5, 57.4),
+    (16.5, 54.1),
+    (15.7, 51.7),
+    (15.2, 49.9),
+    (14.6, 48.2),
+    (14.2, 46.8),
+    (13.9, 45.6),
+    (13.4, 44.1),
+    (13.2, 43.5),
+    (12.9, 42.6),
+    (12.7, 41.8),
+];
+
 /// "Understanding M-values" Table 4 (msw) and Table 3 (fsw), Bühlmann ZH-L16A
 /// helium, compartments 1b (1.88 min) and 2 to 16: (M0 msw, M0 fsw, slope).
 const BAKER_ZHL16A_HE: [(f64, f64, f64); COMPARTMENTS] = [
@@ -113,6 +134,22 @@ fn zh_l16c_nitrogen_m_values_match_baker() {
         assert_eq!(m0_fsw(a, b), fsw, "compartment {} M0 (fsw)", i + 1);
         assert_eq!(slope(b), expected_slope, "compartment {} slope", i + 1);
     }
+}
+
+/// ZH-L16B matches every row of Baker's B column. Its half-times and slopes are
+/// C's, and so is its helium.
+#[test]
+fn zh_l16b_nitrogen_m_values_match_baker() {
+    let (table, computers) = (n2_table(Variant::B), n2_table(Variant::C));
+    for (i, &(msw, fsw)) in BAKER_ZHL16B_N2.iter().enumerate() {
+        let (a, b) = (table.a[i], table.b[i]);
+        assert_eq!(m0_msw(a, b), msw, "compartment {} M0 (msw)", i + 1);
+        assert_eq!(m0_fsw(a, b), fsw, "compartment {} M0 (fsw)", i + 1);
+        assert_eq!(b, computers.b[i], "compartment {} b", i + 1);
+        assert_eq!(table.half_times[i], computers.half_times[i]);
+        assert!(a >= computers.a[i], "B is never stricter than C");
+    }
+    assert_eq!(Variant::B.helium(), Variant::C.helium());
 }
 
 #[test]
