@@ -10,6 +10,9 @@ jobs:
   release-please:
     name: release-please
     runs-on: ubuntu-latest
+    # One at a time: two runs at once can put old files in the release PR.
+    concurrency:
+      group: release-please
     permissions:
       contents: write
       pull-requests: write
