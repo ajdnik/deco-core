@@ -204,6 +204,13 @@ inductive model.Breath where
 | Broken : gas.Gas → model.Breaks → model.Breath
 | Loop : ccr.Rebreather → model.Breath
 
+/-- [deco_core::model::Supply]
+    Source: 'src/model.rs' -/
+@[discriminant isize]
+inductive model.Supply where
+| Open : gas.Gas → model.Supply
+| Loop : ccr.Rebreather → model.Supply
+
 /-- [deco_core::units::Scalar]
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
@@ -225,6 +232,21 @@ def oxygen.first_at_or_above.closure := units.Bar
 /-- [deco_core::model::charge_slices::{closure}]
     Source: 'src/model.rs' -/
 def model.charge_slices.closure (T0 : Type _) := Std.I64 × Std.I64
+
+/-- [deco_core::model::sample_time::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.sample_time.closure := Unit
+
+/-- [deco_core::model::Ndl]
+    Source: 'src/model.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive model.Ndl where
+| AlreadyInDecompression : model.Ndl
+| Limit : units.Minutes → model.Ndl
+| BeyondHorizon : units.Minutes → model.Ndl
+| Unlimited : model.Ndl
 
 /-- [deco_core::tissue::Tissues]
     Source: 'src/tissue.rs'

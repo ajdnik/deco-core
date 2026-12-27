@@ -80,13 +80,17 @@ fuzz_target!(|data: &[u8]| {
                 }
                 _ => {
                     // NDL probes must never change the live model.
-                    match model.no_decompression_limit(next_depth, gas)? {
-                        Ndl::Limit(t) | Ndl::BeyondHorizon(t) => {
-                            assert!((Minutes::ZERO..=Minutes::new(6350)).contains(&t))
+                    let limit = model.no_decompression_limit(next_depth, gas)?;
+                    assert_eq!(Ok(limit), model.no_decompression_limit_pressure(there, gas));
+                    for limit in [limit, model.loop_no_decompression_limit(next_depth, &ccr)?] {
+                        match limit {
+                            Ndl::Limit(t) | Ndl::BeyondHorizon(t) => {
+                                assert!((Minutes::ZERO..=Minutes::new(6350)).contains(&t))
+                            }
+                            Ndl::Unlimited => assert!(!model.in_decompression()),
+                            Ndl::AlreadyInDecompression => assert!(model.in_decompression()),
+                            other => panic!("unknown outcome {other:?}"),
                         }
-                        Ndl::Unlimited => assert!(!model.in_decompression()),
-                        Ndl::AlreadyInDecompression => assert!(model.in_decompression()),
-                        other => panic!("unknown outcome {other:?}"),
                     }
                     Ok(())
                 }

@@ -125,6 +125,7 @@ The sensor measures pressure, and a depth is only that pressure put through an
 assumed water density. `record_pressure` and `record_transit_pressure` take the
 absolute pressure as measured, so the tissues are charged at what the diver was
 actually exposed to, whatever the water. Keep the depth for the display.
+`no_decompression_limit_pressure` gives the no-stop time from the same reading.
 
 ```rust
 use deco_core::prelude::*;
@@ -285,6 +286,7 @@ decides how many to allow in total; `plan_ascent` allows
 | `record` | 32 exponentials (16 compartments, two gases) plus a validation pass. |
 | `ceiling` | A 31-step bisection for each of the 16 compartments, in 32-bit integers, with no division inside the loop. |
 | `no_decompression_limit` | Up to 32 sampled bottom times, stopping at the first that owes a stop, then a bisection down to the millisecond; each is a trial `record` and ceiling on a copy. Deep, short limits are found in the first few samples. Worth running less often than every tick on a small processor. |
+| `loop_no_decompression_limit`, and the `_pressure` versions | The same as `no_decompression_limit`. |
 | `no_decompression_limit_within` | The same over a shorter horizon. A computer that displays at most 99 minutes can pass 99 and skip the long samples. |
 | `plan_ascent` | Per stop, about `2 * log2(minutes)` trial holds, each one `record` and one ceiling on a copy. |
 | `AscentPlanner::step` | One travel leg (a ceiling, a pass over the gas list, and up to 64 trial transits, usually one or two) or one trial hold. |

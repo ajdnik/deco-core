@@ -377,18 +377,20 @@ theorem ramp_spec (m : deco_core.model.DecoModel) (hm : ModelValid m) (P Q : dec
   subst hr
   exact ⟨fun i => (ht' i).1, fun i => (ht' i).2, hcns, hotu, href, rfl, rfl, rfl⟩
 
-/-- A step the model's own check passes leaves a valid model. -/
-theorem Stepped.valid {m r : deco_core.model.DecoModel} {step : ℕ → Bool → ℤ → ℤ}
-    {l : List DecoSpec.Exposure} (h : Stepped m r step l) (hm : ModelValid m)
-    (hr : Holds r.tissues r.oxygen) : ModelValid r := by
-  refine ⟨hr, h.environment ▸ hm.environment, h.factors ▸ hm.low, h.factors ▸ hm.high, ?_⟩
+/-- The refreshed reference stays between zero and 16 bar. -/
+theorem refreshed_range {m : deco_core.model.DecoModel} (hm : ModelValid m)
+    {t : deco_core.tissue.Tissues} (ht : ∀ i, totalFx t i ≤ 2 ^ 44) {new : Option ℤ}
+    (h : new = DecoSpec.refreshFx m.gradient_factors.low.val m.environment.surface_pressure.val
+      (totalFx t) (blendedAFx t m.variant) (blendedBFx t m.variant)
+      (owesFx m.environment.surface_pressure.val m.gradient_factors.high.val (totalFx t)
+        (blendedAFx t m.variant) (blendedBFx t m.variant))
+      (referenceValue m.gradient_reference)) : ∀ r ∈ new, 0 ≤ r ∧ r ≤ 2 ^ 44 := by
   intro x hx
-  rw [h.reference] at hx
+  rw [h] at hx
   have hs0 := hm.environment.surface_pos
   have hs1 := hm.environment.surface_max
   have hd := deepestFx_le m.gradient_factors.low.val m.environment.surface_pressure.val (2 ^ 44)
-    (totalFx r.tissues) (blendedAFx r.tissues m.variant) (blendedBFx r.tissues m.variant) hs1
-    (fun i => (hr.tensions i).2.2)
+    (totalFx t) (blendedAFx t m.variant) (blendedBFx t m.variant) hs1 ht
   have hold := hm.reference
   unfold DecoSpec.refreshFx at hx
   simp only at hx
@@ -403,6 +405,13 @@ theorem Stepped.valid {m r : deco_core.model.DecoModel} {step : ℕ → Bool →
       · simp only [Option.mem_def, Option.some.injEq] at hx; omega
     · exact hold x hx
   · simp at hx
+
+/-- A step the model's own check passes leaves a valid model. -/
+theorem Stepped.valid {m r : deco_core.model.DecoModel} {step : ℕ → Bool → ℤ → ℤ}
+    {l : List DecoSpec.Exposure} (h : Stepped m r step l) (hm : ModelValid m)
+    (hr : Holds r.tissues r.oxygen) : ModelValid r :=
+  ⟨hr, h.environment ▸ hm.environment, h.factors ▸ hm.low, h.factors ▸ hm.high,
+    refreshed_range hm (fun i => (hr.tensions i).2.2) h.reference⟩
 
 /-! ### The public calls -/
 

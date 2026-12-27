@@ -115,6 +115,9 @@ about oxygen exposure or gas supply. `BeyondHorizon` comes from
 `no_decompression_limit_within`, which searches a shorter horizon for less
 work, and means only that no limit was found that far out.
 
+`loop_no_decompression_limit` answers the same question on a rebreather, and both
+have a version ending in `_pressure` for a program that has a pressure and no depth.
+
 ## Run the worked example
 
 The repository ships a fuller dive: a 45 m trimix dive with gas planning, a

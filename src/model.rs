@@ -38,6 +38,24 @@ pub(crate) enum Breath {
     Loop(Rebreather),
 }
 
+/// What a diver breathes for the whole of a no-decompression search.
+#[derive(Debug, Clone, Copy, PartialEq)]
+enum Supply {
+    Open(Gas),
+    Loop(Rebreather),
+}
+
+impl Supply {
+    /// How the supply loads the tissues at `ambient`, as
+    /// [`Rebreather::drive_at`].
+    fn drive_at(self, ambient: Bar) -> (Bar, Gas) {
+        match self {
+            Supply::Open(gas) => (Bar::ZERO, gas),
+            Supply::Loop(ccr) => ccr.drive_at(ambient),
+        }
+    }
+}
+
 /// Breaks from a stop gas: so long on it, so long on the break gas, and round
 /// again.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -131,6 +149,24 @@ fn charge_slices(
     );
 }
 
+/// Bottom time number `k` of the [`NDL_SAMPLES`] a no-decompression search
+/// tries: evenly spaced in proportion, from a minute to `horizon`.
+fn sample_time(k: u32, horizon: Minutes) -> Minutes {
+    let last = NDL_SAMPLES.saturating_sub(1);
+    if k >= last {
+        return horizon;
+    }
+    let first = horizon.min(Minutes::new(1));
+    let log = |time: Minutes| log2(time.elapsed()).unwrap_or(0);
+    let growth = log(horizon).saturating_sub(log(first));
+    // A step at a time, so the product stays in range.
+    let step = growth.checked_div(i64::from(last)).unwrap_or(0);
+    let ratio = exp2(step.saturating_mul(i64::from(k)));
+    let millis = mul_shift(first.elapsed(), ratio, 32);
+    debug_assert!(first > Minutes::ZERO, "the horizon was validated");
+    Minutes(i64::try_from(millis).unwrap_or(i64::MAX)).min(horizon)
+}
+
 /// Outcome of a bounded no-decompression search.
 ///
 /// A `match` needs a fallback arm. Treat an outcome the program does not know
@@ -146,7 +182,7 @@ pub enum Ndl {
     BeyondHorizon(Minutes),
     /// No limit exists: the search ran to equilibrium without finding an
     /// obligation, and a diver fully equilibrated at this depth on this gas
-    /// owes nothing either.
+    /// or loop owes nothing either.
     ///
     /// This is what the model permits. It is not a statement about oxygen
     /// exposure, gas supply, or how well the model describes very long dives.
@@ -1191,43 +1227,216 @@ impl DecoModel {
         horizon: Minutes,
     ) -> Result<Ndl, crate::Error> {
         crate::error::nonnegative(depth.0, Field::Depth)?;
+        let ambient = self.environment.ambient_at(depth);
+        self.no_stop_limit(ambient, Field::Depth, Supply::Open(gas), horizon)
+    }
+
+    /// [`DecoModel::no_decompression_limit`] for a caller that has an absolute
+    /// pressure, which is what a dive computer's sensor reports.
+    ///
+    /// See [`DecoModel::record_pressure`]. The stop is still one owed on the
+    /// way to the surface of the model's [`Environment`].
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    ///
+    /// let model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let depth = Meters::new(30);
+    /// let ambient = model.environment().ambient_at(depth);
+    /// assert_eq!(
+    ///     model.no_decompression_limit_pressure(ambient, Gas::AIR)?,
+    ///     model.no_decompression_limit(depth, Gas::AIR)?
+    /// );
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a pressure that is not positive or is
+    /// above [`Bar::MAX`]; [`Error::NumericalFailure`](crate::Error::NumericalFailure) if a projected
+    /// exposure produces an invalid state.
+    pub fn no_decompression_limit_pressure(
+        &self,
+        ambient: Bar,
+        gas: Gas,
+    ) -> Result<Ndl, crate::Error> {
+        self.no_decompression_limit_pressure_within(ambient, gas, NDL_SATURATION)
+    }
+
+    /// [`DecoModel::no_decompression_limit_within`] for a caller that has an
+    /// absolute pressure.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::no_decompression_limit_pressure`], and
+    /// [`Error::InvalidInput`](crate::Error::InvalidInput) for a horizon that is not positive.
+    pub fn no_decompression_limit_pressure_within(
+        &self,
+        ambient: Bar,
+        gas: Gas,
+        horizon: Minutes,
+    ) -> Result<Ndl, crate::Error> {
+        crate::error::pressure(ambient, Field::AmbientPressure)?;
+        self.no_stop_limit(ambient, Field::AmbientPressure, Supply::Open(gas), horizon)
+    }
+
+    /// How much longer the diver may stay at `depth` on a rebreather loop
+    /// before owing a decompression stop.
+    ///
+    /// [`DecoModel::no_decompression_limit`] for a diver who stays on the loop
+    /// at its present setpoint. A bailout to open circuit has a limit of its
+    /// own: ask for that with the bailout gas.
+    ///
+    /// ```
+    /// use deco_core::prelude::*;
+    /// use deco_core::Rebreather;
+    ///
+    /// let model = DecoModel::new(
+    ///     Environment::SEA_LEVEL_SALT,
+    ///     Variant::C,
+    ///     GradientFactors::MODERATE,
+    /// );
+    /// let ccr = Rebreather::new(Bar::from_millibar(1300), Gas::AIR)?;
+    /// let depth = Meters::new(30);
+    ///
+    /// let on_loop = model.loop_no_decompression_limit(depth, &ccr)?;
+    /// let on_air = model.no_decompression_limit(depth, Gas::AIR)?;
+    /// let (Ndl::Limit(on_loop), Ndl::Limit(on_air)) = (on_loop, on_air) else {
+    ///     panic!("30 m has a limit on both");
+    /// };
+    /// // More oxygen in the loop leaves less nitrogen to take up.
+    /// assert!(on_loop > on_air);
+    /// # Ok::<(), Error>(())
+    /// ```
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::no_decompression_limit`].
+    pub fn loop_no_decompression_limit(
+        &self,
+        depth: Meters,
+        ccr: &Rebreather,
+    ) -> Result<Ndl, crate::Error> {
+        self.loop_no_decompression_limit_within(depth, ccr, NDL_SATURATION)
+    }
+
+    /// [`DecoModel::loop_no_decompression_limit`] over a horizon the caller
+    /// chooses, as [`DecoModel::no_decompression_limit_within`].
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::no_decompression_limit_within`].
+    pub fn loop_no_decompression_limit_within(
+        &self,
+        depth: Meters,
+        ccr: &Rebreather,
+        horizon: Minutes,
+    ) -> Result<Ndl, crate::Error> {
+        crate::error::nonnegative(depth.0, Field::Depth)?;
+        let ambient = self.environment.ambient_at(depth);
+        self.no_stop_limit(ambient, Field::Depth, Supply::Loop(*ccr), horizon)
+    }
+
+    /// [`DecoModel::loop_no_decompression_limit`] for a caller that has an
+    /// absolute pressure.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::no_decompression_limit_pressure`].
+    pub fn loop_no_decompression_limit_pressure(
+        &self,
+        ambient: Bar,
+        ccr: &Rebreather,
+    ) -> Result<Ndl, crate::Error> {
+        self.loop_no_decompression_limit_pressure_within(ambient, ccr, NDL_SATURATION)
+    }
+
+    /// [`DecoModel::loop_no_decompression_limit_within`] for a caller that has
+    /// an absolute pressure.
+    ///
+    /// # Errors
+    ///
+    /// As [`DecoModel::no_decompression_limit_pressure_within`].
+    pub fn loop_no_decompression_limit_pressure_within(
+        &self,
+        ambient: Bar,
+        ccr: &Rebreather,
+        horizon: Minutes,
+    ) -> Result<Ndl, crate::Error> {
+        crate::error::pressure(ambient, Field::AmbientPressure)?;
+        self.no_stop_limit(ambient, Field::AmbientPressure, Supply::Loop(*ccr), horizon)
+    }
+
+    /// The search behind every no-decompression limit. `field` is what the
+    /// caller gave for `ambient`, to name in an error.
+    fn no_stop_limit(
+        &self,
+        ambient: Bar,
+        field: Field,
+        supply: Supply,
+        horizon: Minutes,
+    ) -> Result<Ndl, crate::Error> {
         crate::error::positive(horizon.0, Field::Duration)?;
         if self.in_decompression() {
             return Ok(Ndl::AlreadyInDecompression);
         }
-        let Some((clean, owing)) = self.first_owing_sample(depth, gas, horizon)? else {
-            let settled = horizon >= NDL_SATURATION && !self.owes_at_equilibrium(depth, gas)?;
+        crate::error::pressure(ambient, field)?;
+        let Some((clean, owing)) = self.first_owing_sample(ambient, supply, horizon)? else {
+            let settled =
+                horizon >= NDL_SATURATION && !self.owes_at_equilibrium(ambient, supply)?;
             return Ok(if settled {
                 Ndl::Unlimited
             } else {
                 Ndl::BeyondHorizon(horizon)
             });
         };
+        debug_assert!(owing <= horizon, "samples stay inside the horizon");
         // An obligation starts somewhere between the two samples.
-        let (mut lo, mut hi) = (clean, owing);
+        let limit = self.last_clean_time(ambient, supply, clean, owing)?;
+        Ok(Ndl::Limit(limit))
+    }
+
+    /// Close in on a time that owes no stop when a millisecond more does.
+    /// `lo` owes none and `hi` owes one.
+    fn last_clean_time(
+        &self,
+        ambient: Bar,
+        supply: Supply,
+        mut lo: Minutes,
+        mut hi: Minutes,
+    ) -> Result<Minutes, crate::Error> {
         for _ in 0..LIMIT_ITERATIONS {
-            // Down to the millisecond: `lo` is clean and `hi` is not.
             let mid = lo + Minutes((hi - lo).0 / 2);
-            if mid == lo {
+            if mid <= lo {
                 break;
             }
-            if self.owes_after(depth, mid, gas)? {
+            if self.owes_after(ambient, mid, supply)? {
                 hi = mid;
             } else {
                 lo = mid;
             }
         }
-        debug_assert!(
-            (Minutes::ZERO..=horizon).contains(&lo) && lo <= hi,
-            "bisection stays inside the search horizon"
-        );
-        Ok(Ndl::Limit(lo))
+        debug_assert!(lo <= hi, "the bracket never turns inside out");
+        Ok(lo)
     }
 
-    /// Whether a further `duration` at `depth` on `gas` would owe a stop.
-    fn owes_after(&self, depth: Meters, duration: Minutes, gas: Gas) -> Result<bool, crate::Error> {
+    /// Whether a further `duration` at `ambient` on `supply` would owe a stop.
+    fn owes_after(
+        &self,
+        ambient: Bar,
+        duration: Minutes,
+        supply: Supply,
+    ) -> Result<bool, crate::Error> {
         let mut probe = *self;
-        probe.record(depth, duration, gas)?;
+        let outcome = match supply {
+            Supply::Open(gas) => probe.record_pressure(ambient, duration, gas),
+            Supply::Loop(ccr) => probe.record_loop_pressure(ambient, duration, &ccr),
+        };
+        outcome?;
         Ok(probe.in_decompression())
     }
 
@@ -1235,29 +1444,16 @@ impl DecoModel {
     /// it, which does not. `None` if no sample up to `horizon` owes one.
     fn first_owing_sample(
         &self,
-        depth: Meters,
-        gas: Gas,
+        ambient: Bar,
+        supply: Supply,
         horizon: Minutes,
     ) -> Result<Option<(Minutes, Minutes)>, crate::Error> {
-        // Evenly spaced in proportion, from a minute to the horizon.
-        let first = horizon.min(Minutes::new(1));
-        let log = |time: Minutes| log2(time.elapsed()).unwrap_or(0);
-        let growth = log(horizon).saturating_sub(log(first));
-        let last_index = i64::from(NDL_SAMPLES.saturating_sub(1));
         let mut clean = Minutes::ZERO;
         for k in 0..NDL_SAMPLES {
-            let k = i64::from(k);
-            let sample = if k == last_index {
-                horizon
-            } else {
-                // A step at a time, so the product stays in range.
-                let step = growth.checked_div(last_index).unwrap_or(0);
-                let ratio = exp2(step.saturating_mul(k));
-                let millis = mul_shift(first.elapsed(), ratio, 32);
-                Minutes(i64::try_from(millis).unwrap_or(i64::MAX)).min(horizon)
-            };
-            debug_assert!(sample >= clean, "samples run forward to the horizon");
-            if self.owes_after(depth, sample, gas)? {
+            // Never backwards, however the powers of two round.
+            let sample = sample_time(k, horizon).max(clean);
+            debug_assert!(sample <= horizon, "samples stay inside the horizon");
+            if self.owes_after(ambient, sample, supply)? {
                 return Ok(Some((clean, sample)));
             }
             clean = sample;
@@ -1265,11 +1461,12 @@ impl DecoModel {
         Ok(None)
     }
 
-    /// Whether a diver fully equilibrated at `depth` on `gas` would owe a stop.
-    fn owes_at_equilibrium(&self, depth: Meters, gas: Gas) -> Result<bool, crate::Error> {
-        let ambient = self.environment.ambient_at(depth);
+    /// Whether a diver fully equilibrated at `ambient` on `supply` would owe a
+    /// stop.
+    fn owes_at_equilibrium(&self, ambient: Bar, supply: Supply) -> Result<bool, crate::Error> {
+        let (shift, gas) = supply.drive_at(ambient);
         let mut settled = *self;
-        settled.tissues = Tissues::equilibrated_internal(ambient, gas);
+        settled.tissues = Tissues::equilibrated_internal(ambient - shift, gas);
         settled.refresh_gradient_reference();
         settled.validate()?;
         Ok(settled.in_decompression())
