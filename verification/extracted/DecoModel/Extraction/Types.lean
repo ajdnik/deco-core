@@ -436,20 +436,6 @@ structure plan.Leg where
 @[reducible]
 def plan.LoopAscentPlanner := plan.AscentPlanner
 
-/-- [deco_core::plan::{deco_core::plan::Halt}::stop::{closure}]
-    Source: 'src/plan.rs' -/
-@[reducible]
-def plan.Halt.stop.closure := gas.Gas
-
-/-- [deco_core::plan::Halt]
-    Source: 'src/plan.rs' -/
-structure plan.Halt where
-  gas : _root_.deco_core.gas.Gas
-  next_up : units.Meters
-  least : Std.U32
-  breaks : core.option.Option model.Breaks
-  search : plan.HoldSearch
-
 /-- [deco_core::plan::check_loop_oxygen::{closure}]
     Source: 'src/plan.rs' -/
 def plan.check_loop_oxygen.closure :=

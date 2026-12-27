@@ -65,13 +65,14 @@ pub(crate) struct HalfTime {
 impl HalfTime {
     /// A half-time in milliseconds. Zero is treated as one.
     pub(crate) const fn from_millis(millis: u32) -> Self {
-        let millis = if millis == 0 { 1 } else { millis };
         // Widening cast; `From` is not const.
-        let reciprocal = match u64::MAX.checked_div(millis as u64) {
-            Some(value) => value,
-            None => u64::MAX,
-        };
-        HalfTime { millis, reciprocal }
+        match u64::MAX.checked_div(millis as u64) {
+            Some(reciprocal) => HalfTime { millis, reciprocal },
+            None => HalfTime {
+                millis: 1,
+                reciprocal: u64::MAX,
+            },
+        }
     }
 
     /// `duration / self` as whole half-times and a fraction of one.

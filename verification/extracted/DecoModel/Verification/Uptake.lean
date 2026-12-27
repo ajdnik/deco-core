@@ -194,23 +194,20 @@ def HalfTimeValid (h : deco_core.fixed.HalfTime) : Prop :=
 theorem from_millis_spec (millis : Std.U32) :
     deco_core.fixed.HalfTime.from_millis millis ⦃ h =>
       HalfTimeValid h ∧ h.millis.val = max 1 millis.val ⦄ := by
-  have hpositive : (if millis = 0#u32 then ok 1#u32 else ok millis) ⦃ r =>
-      r.val = max 1 millis.val ⦄ := by
-    by_cases h0 : millis = 0#u32
-    · subst h0; simp
-    · have : millis.val ≠ 0 := by scalar_tac
-      simp only [h0, ite_false, WP.spec_ok]; omega
   unfold deco_core.fixed.HalfTime.from_millis
-  step with hpositive as ⟨m, hm⟩
-  clear hpositive
   step as ⟨wide, hwide⟩
-  replace hwide : wide.val = m.val := by
+  replace hwide : wide.val = millis.val := by
     rw [hwide, UScalar.cast_val_eq]
-    exact Nat.mod_eq_of_lt (lt_trans (by scalar_tac : m.val < 2 ^ 32) (by decide))
+    exact Nat.mod_eq_of_lt (lt_trans (by scalar_tac : millis.val < 2 ^ 32) (by decide))
+  by_cases h0 : millis.val = 0
+  · have hw : wide = 0#u64 := UScalar.eq_of_val_eq (by rw [hwide, h0]; rfl)
+    simp only [hw, core.num.U64.checked_div, ite_true, bind_ok, WP.spec_ok]
+    refine ⟨⟨by decide, ?_⟩, by rw [h0]; rfl⟩
+    simp [core.num.U64.MAX, u64_rmax, DecoSpec.reciprocal]
   step as ⟨o, q, ho, hq⟩
   subst ho
   simp only [WP.spec_ok]
-  refine ⟨⟨show 0 < m.val by omega, ?_⟩, hm⟩
+  refine ⟨⟨show 0 < millis.val by omega, ?_⟩, by omega⟩
   rw [hq, hwide, u64_rmax]; rfl
 
 /-- `HalfTime::uptake` is `DecoSpec.uptakeOf`, for every duration. -/

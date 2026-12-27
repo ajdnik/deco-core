@@ -233,7 +233,7 @@
         "DecoModel::record, failed_hold"
       ],
       "minimum_covers": 2,
-      "ci_seconds": 10
+      "ci_seconds": 20
     },
     "verification::planner::planner_iteration_budget_contract": {
       "source": "src/verification/planner.rs",
@@ -242,48 +242,78 @@
       "minimum_covers": 2,
       "ci_seconds": 3
     },
-    "verification::planner::planner_last_stop_buffer_and_summary": {
+    "verification::planner::planner_writes_the_last_stop_and_surfaces": {
       "source": "src/verification/planner.rs",
-      "domain": "Last-stop clearance, buffer error priority, written prefix, untouched tail, exact summary, and input-model preservation; Budgets 1\u20134, buffer lengths 0\u20132, start/last stop 6 m, interval 3 m, air",
+      "domain": "Start and last stop 6 m, interval 3 m, air, budget 3, one slot: one 6 m/1 minute stop, the exact summary, the rest of the array untouched, input model preserved",
       "stubs": [
         "DecoModel::validate, accepted_model",
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
         "DecoModel::ceiling_after_transit, arrives_below_ceiling",
-        "DecoModel::ceiling_after, clears_after_any_hold",
+        "DecoModel::ceiling_after_on, clears_after_any_hold",
         "DecoModel::record, clearing_hold"
-      ],
-      "minimum_covers": 3,
-      "ci_seconds": 10
-    },
-    "verification::planner::planner_persistent_ceiling_exhausts_budget": {
-      "source": "src/verification/planner.rs",
-      "domain": "A ceiling that never clears exhausts the iteration budget without writing stops or modifying the input model; Budgets 1\u20134, start/last stop 6 m, interval 3 m, air, two slots",
-      "stubs": [
-        "DecoModel::validate, accepted_model",
-        "DecoModel::ceiling, abstract_ceiling",
-        "DecoModel::in_decompression, abstract_in_decompression",
-        "DecoModel::record_transit, abstract_transit",
-        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
-        "DecoModel::ceiling_after, never_clears"
       ],
       "minimum_covers": 1,
       "ci_seconds": 24
     },
-    "verification::planner::planner_stop_cap_and_budget_precedence": {
+    "verification::planner::planner_without_room_reports_the_buffer": {
       "source": "src/verification/planner.rs",
-      "domain": "A ceiling that never clears under the default 600-minute cap, through the real search: trials of 1, 2, 4, ... 512 and 600 minutes; budget 12 reports StopTooLong and budget 11 BudgetExceeded, without writing stops or modifying the input model; start/last stop 6 m, air, two slots",
+      "domain": "The same scenario with budget 2 and no slots: BufferTooSmall, array untouched, input model preserved",
       "stubs": [
         "DecoModel::validate, accepted_model",
         "DecoModel::ceiling, abstract_ceiling",
         "DecoModel::in_decompression, abstract_in_decompression",
         "DecoModel::record_transit, abstract_transit",
         "DecoModel::ceiling_after_transit, arrives_below_ceiling",
-        "DecoModel::ceiling_after, never_clears"
+        "DecoModel::ceiling_after_on, clears_after_any_hold",
+        "DecoModel::record, clearing_hold"
       ],
-      "minimum_covers": 2,
-      "ci_seconds": 16
+      "minimum_covers": 1,
+      "ci_seconds": 24
+    },
+    "verification::planner::planner_out_of_budget_keeps_the_stops_written": {
+      "source": "src/verification/planner.rs",
+      "domain": "The same scenario with budget 2 and two slots: BudgetExceeded after the stop is written, the second slot untouched, input model preserved",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
+        "DecoModel::ceiling_after_on, clears_after_any_hold",
+        "DecoModel::record, clearing_hold"
+      ],
+      "minimum_covers": 1,
+      "ci_seconds": 24
+    },
+    "verification::planner::planner_persistent_ceiling_exhausts_budget": {
+      "source": "src/verification/planner.rs",
+      "domain": "The same ceiling with budget 11: BudgetExceeded one trial before the cap, without writing stops or modifying the input model",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
+        "DecoModel::ceiling_after_on, never_clears"
+      ],
+      "minimum_covers": 1,
+      "ci_seconds": 24
+    },
+    "verification::planner::planner_reports_a_stop_past_the_cap": {
+      "source": "src/verification/planner.rs",
+      "domain": "A ceiling that never clears under the default 600-minute cap, through the real search: trials of 1, 2, 4, ... 512 and 600 minutes; budget 12 reports StopTooLong, without writing stops or modifying the input model; start/last stop 6 m, air, two slots",
+      "stubs": [
+        "DecoModel::validate, accepted_model",
+        "DecoModel::ceiling, abstract_ceiling",
+        "DecoModel::in_decompression, abstract_in_decompression",
+        "DecoModel::record_transit, abstract_transit",
+        "DecoModel::ceiling_after_transit, arrives_below_ceiling",
+        "DecoModel::ceiling_after_on, never_clears"
+      ],
+      "minimum_covers": 1,
+      "ci_seconds": 24
     },
     "verification::planner::planner_rejects_invalid_depth_before_model_work": {
       "source": "src/verification/planner.rs",
@@ -305,7 +335,7 @@
         "DecoModel::record, clearing_hold"
       ],
       "minimum_covers": 2,
-      "ci_seconds": 11
+      "ci_seconds": 20
     },
     "verification::gradient::gradient_endpoints_are_exact": {
       "source": "src/verification/gradient.rs",

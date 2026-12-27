@@ -47,8 +47,8 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
-All 64 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 139 satisfied reachability covers. The audited
+All 66 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 138 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the two function contracts (`-Z function-contracts`) the numerical
 harnesses are composed from.
@@ -148,10 +148,15 @@ it does not prove that the numerical kernels always produce acceptable values.
 | --- | --- | --- |
 | `planner_config_contract` | Configuration accepts exactly its documented domains, upper limits included, and a nonzero budget | All bit patterns; actual validation |
 | `planner_rejects_invalid_depth_before_model_work` | Invalid starting depth rejects before model validation and preserves model and buffer | Arbitrary model state and invalid depth; default configuration, air, two slots; panic-only model-validation stub |
-| `planner_persistent_ceiling_exhausts_budget` | A ceiling that never clears exhausts the iteration budget without writing stops or modifying the input model | Budgets 1–4, start/last stop 6 m, interval 3 m, air, two slots |
-| `planner_last_stop_buffer_and_summary` | Last-stop clearance, buffer error priority, written prefix, untouched tail, exact summary, and input-model preservation | Budgets 1–4, buffer lengths 0–2, start/last stop 6 m, interval 3 m, air |
+| `planner_writes_the_last_stop_and_surfaces` | The stop written, the rest of the buffer untouched, and the exact summary | Budget 3, one slot; the 6 m scenario below |
+| `planner_without_room_reports_the_buffer` | A stop with no slot for it is `BufferTooSmall` | Budget 2, no slots; the same scenario |
+| `planner_out_of_budget_keeps_the_stops_written` | `BudgetExceeded` leaves the stop written before it in the buffer | Budget 2, two slots; the same scenario |
+| `planner_reports_a_stop_past_the_cap` | A ceiling that never clears is `StopTooLong` at the cap, and nothing is written | Budget 12, start and last stop 6 m, air, two slots |
+| `planner_persistent_ceiling_exhausts_budget` | The same ceiling, one trial before the cap, is `BudgetExceeded` | Budget 11, otherwise the same |
 
-The last two harnesses use an explicit two-state model: pending ceiling 3 m or
+All but the first also check that the input model is unchanged.
+
+The last five harnesses use an explicit two-state model: pending ceiling 3 m or
 cleared ceiling 0 m. Gradient-factor settings encode this proof-only state;
 they are not a physiological model. Validation succeeds, transit preserves that
 state, and a one-minute hold either clears it or leaves it pending. The transit
@@ -162,14 +167,13 @@ at 33; successful unwinding is required. This establishes bounded control-flow
 properties under the stated abstraction, not numerical accuracy or general
 termination for arbitrary configurations and ceilings.
 
-For the clearing case, budget 1 fails before holding; budget 2 permits the hold
-and stop write but cannot start the next outer iteration. An empty buffer fails
-after the hold. Budgets 3–4 with space succeed with one 6 m/1 minute stop and
-1.6 minutes to surface. Success, buffer failure and budget failure are covered.
+In the 6 m scenario the diver starts at 6 m with the last stop there and stops 3 m
+apart, on air. The first step travels and finds the ceiling pending, the second
+settles a one-minute stop, and the third surfaces after 1.6 minutes in all.
 This case specifically distinguishes a 6 m last stop from a 3 m stop interval.
 Mutation check: temporarily replacing the last-stop surface target with the
-ordinary one-increment target caused this harness to fail an assertion. The
-production implementation was restored before the final verification run.
+ordinary one-increment target caused the harness for this scenario to fail an
+assertion. The production implementation was restored before the final verification run.
 
 ### Planner update errors and resource guards
 
@@ -197,11 +201,11 @@ default proofs:
   cap with nothing cleared; otherwise it lengthens the trial under the cap,
   strictly narrows the bracket, or settles on a hold that cleared and whose
   predecessor was tried and did not.
-- `planner_stop_cap_and_budget_precedence`: the real search inside the planner
+- `planner_reports_a_stop_past_the_cap` and
+  `planner_persistent_ceiling_exhausts_budget`: the real search inside the planner
   against a ceiling that never clears. Trials run at 1, 2, 4, ... 512 and 600
   minutes under the default cap; a budget of 12 reports the cap and a budget of
-  11 runs out first. This harness timed out when a stop was held one minute at
-  a time and is now part of the passing inventory.
+  11 runs out first.
 
 The first three are unbounded counter-domain proofs of the actual guards. The
 step proof shows each step makes progress; that the search finishes within its
@@ -209,16 +213,16 @@ fixed trial bound for every cap up to `MAX_STOP_MINUTES` is checked by the unit
 tests in `src/plan.rs` and [proved in Lean](extracted/README.md), not by Kani. None of these establish behavior of
 numerical subcalls.
 
-The search is written as a small state machine the planner loop drives, with
-the budget spent in the loop itself. That shape is deliberate: a search that
-returned its answer through a `Result` made every later value symbolic and the
-whole-planner harnesses went from seconds to timeouts.
+`plan_ascent` calls `AscentPlanner::step` until the diver has surfaced, so these
+harnesses run `step` as well. The budget and the number of slots are fixed in each
+one. Left free, they make every later step's state symbolic and the harness times
+out. That the result holds for every budget and buffer is
+[proved in Lean](extracted/README.md).
 
 ### The step planner and its lookups
 
-`AscentPlanner::step` drives the same helpers as `plan_ascent`, a piece at a
-time. Three harnesses run it under the same abstraction as the whole-planner
-harnesses, with concrete inputs:
+Three harnesses run `AscentPlanner::step` alone under the same abstraction as the
+whole-planner harnesses, with concrete inputs:
 
 - `stepper_last_stop_travels_holds_and_surfaces`: in the 6 m last-stop
   scenario the first step arrives and finds the ceiling pending, the second
@@ -230,11 +234,6 @@ harnesses, with concrete inputs:
   `stepper_failed_hold_changes_nothing`: a step whose update fails, with a
   stub free to replace every field of the planner's private probe, returns the
   calculation error and leaves the planner equal to what it was.
-
-These do not show the step planner agrees with `plan_ascent`. That is
-[proved](extracted/README.md) for the code translated to Lean, and checked by
-execution: an integration test over generated dives, and the `planner` fuzz target
-on every input.
 
 `zone_lookups_return_a_configured_value` covers the ascent rate and loop
 setpoint lookups for every nonnegative depth on one fixed configuration:

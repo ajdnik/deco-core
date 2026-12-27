@@ -31,9 +31,6 @@ PROOF_ONLY = {
     "SameCut": "a cut held at `i64::MAX`",
     "nodeValues": "a table entry as numbers",
     "entryValues": "a table entry as numbers",
-    "breathAt": "what `plan_ascent` breathes, as the step planner has it",
-    "plannerOf": "`plan_ascent`'s variables, as a step planner",
-    "passed": "what `plan_ascent`'s loop does with one answer",
     "Narrowing": "a search as the planner starts and steps it",
     "trialsLeft": "the most trials a search has left",
     "Cleared": "the ceiling lets the diver go to the next stop up",
@@ -307,7 +304,7 @@ SECTIONS = [
          "A diver above the ceiling goes down to the stop it asks for. When there is an error, the theorem "
          "does not say why."),
         (O, ["LoopReturned", "LoopStarted"], ["plan.rs::DecoModel::loop_ascent_planner"], "The same on a loop."),
-        (O, ["Plans", "Reported"], ["plan.rs::DecoModel::plan_ascent"],
+        (O, ["Plans", "Reported"], ["plan.rs::AscentPlanner::run"],
          "The plan is what calling `step` again and again gives. `Plans` lists every way it can end."),
         (O, ["GoesOn", "EndsWithin", "stopsAbove", "callsPerStop", "callsNeeded"], ["plan.rs::enum AscentStep", "plan.rs::check_progress"],
          "The planner is over within `callsNeeded` calls of `step`. `searchFuel` is the most trials one "
