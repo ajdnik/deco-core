@@ -2387,19 +2387,34 @@ def units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign
   (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
   units.Scalar.Insts.CoreOpsArithSubScalarScalar.sub self rhs
 
-/-- [deco_core::oxygen::CNS_HALF_TIME_MINUTES]
+/-- [deco_core::units::{deco_core::units::Minutes}::as_millis]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.as_millis (self : units.Minutes) : RustM Std.I64 := do
+  ok self
+
+/-- [deco_core::units::{deco_core::units::Minutes}::new]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.new (minutes : Std.I64) : RustM units.Minutes := do
+  let i ← core.num.I64.saturating_mul minutes 60000#i64
+  ok i
+
+/-- [deco_core::oxygen::CNS_HALF_TIME]
     Source: 'src/oxygen.rs'
     Visibility: public -/
 @[global_simps, irreducible]
-def oxygen.CNS_HALF_TIME_MINUTES : Std.U32 := 90#u32
+def oxygen.CNS_HALF_TIME : RustM units.Minutes := units.Minutes.new 90#i64
 
 /-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::decay_cns_unchecked::CLOCK]
     Source: 'src/oxygen.rs' -/
 @[global_simps, irreducible]
 def oxygen.OxygenExposure.decay_cns_unchecked.CLOCK
   : RustM fixed.HalfTime := do
-  let i ← oxygen.CNS_HALF_TIME_MINUTES * 60000#u32
-  fixed.HalfTime.from_millis i
+  let m ← oxygen.CNS_HALF_TIME
+  let i ← units.Minutes.as_millis m
+  let i1 ← lift (IScalar.hcast .U32 i)
+  fixed.HalfTime.from_millis i1
 
 /-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::decay_cns_unchecked]:
     Source: 'src/oxygen.rs' -/
@@ -2521,13 +2536,6 @@ def oxygen.otu_dose
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
 @[global_simps, irreducible] def units.Minutes.ZERO : units.Minutes := 0#i64
-
-/-- [deco_core::units::{deco_core::units::Minutes}::new]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.new (minutes : Std.I64) : RustM units.Minutes := do
-  let i ← core.num.I64.saturating_mul minutes 60000#i64
-  ok i
 
 /-- [deco_core::oxygen::node]:
     Source: 'src/oxygen.rs' -/
