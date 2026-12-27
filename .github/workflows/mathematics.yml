@@ -40,6 +40,7 @@ jobs:
           lake build
           python3 check_axioms.py
           python3 ../check_fixed_model.py
+          python3 ../extracted/definitions.py --check
       - name: Summary
         if: always()
         run: |

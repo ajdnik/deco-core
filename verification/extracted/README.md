@@ -4,7 +4,8 @@
 [Charon](https://github.com/AeneasVerif/charon) and
 [Aeneas](https://github.com/AeneasVerif/aeneas). This package holds the result
 and links it to the definitions in [`../lean`](../lean), which the error bounds
-are proved about.
+are proved about. [DEFINITIONS.md](DEFINITIONS.md) shows each definition beside
+the Rust code it stands for, for review.
 
 ## What is linked
 
@@ -176,8 +177,9 @@ The theorem asks for `StartValid` too.
 
 - A leg is shown to end between the ceiling's stop and the diver, and no shallower
   than where the gas, the rate or the setpoint changes. That the ceiling on arrival
-  is no deeper than the arrival depth is not shown: `plan_leg` stops looking after
-  eight tries.
+  is no deeper than the arrival depth is not shown, and does not always hold:
+  `plan_leg` stops looking after eight tries. With stops much closer than 1 m the
+  ceiling on arrival can be some centimetres deeper.
 - When a call returns an error, the theorems do not say which one, except in the
   gas choice and the stop search.
 - `PlannerLoop.lean` in `DecoSpec` models the same machine to prove that it ends.
@@ -186,7 +188,8 @@ The theorem asks for `StartValid` too.
 
 The definitions the planner rows name, such as `depthOver`, `loopGasFx`,
 `stopPeriods` and everything in `Route.lean` and `Gases.lean`, are made here,
-because `DecoSpec` has none for them. Check them against the Rust code.
+because `DecoSpec` has none for them. [DEFINITIONS.md](DEFINITIONS.md) sets them
+beside the Rust code.
 
 They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Uptake.lean`, `Ramp.lean`, `Exponential.lean`, `Units.lean`, `Tables.lean`,

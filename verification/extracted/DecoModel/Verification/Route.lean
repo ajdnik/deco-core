@@ -203,8 +203,8 @@ def zonesOf (c : deco_core.plan.AscentConfig) : List deco_core.plan.RateZone :=
 def setpointsOf (c : deco_core.plan.AscentConfig) : List deco_core.plan.SetpointChange :=
   c.setpoint_changes.val.take (min c.setpoint_change_count.val 3)
 
-/-- What `AscentConfig::validate` makes sure of, and one thing more: that the most
-oxygen allowed is no more than 16 bar, the highest pressure the model accepts. -/
+/-- What the planner needs of its settings. `AscentConfig::validate` makes sure of all of
+it (`ConfigAccepted`). -/
 structure ConfigValid (c : deco_core.plan.AscentConfig) : Prop where
   interval : 0 < c.stop_interval.val
   rate : 0 < c.ascent_rate.val
