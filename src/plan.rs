@@ -865,15 +865,17 @@ impl AscentPlanner {
     ///
     /// Each step is bounded, but the number of steps is the caller's to
     /// limit: a stop takes at most a few dozen, and a schedule one or two per
-    /// stop depth beyond that. [`DecoModel::plan_ascent`] gives up after
-    /// [`AscentConfig::max_iterations`] of them.
+    /// stop depth beyond that. With the default settings it is proved to end
+    /// within 2,585 steps from 160 m or less. [`DecoModel::plan_ascent`] gives
+    /// up after [`AscentConfig::max_iterations`] of them.
     ///
     /// # Errors
     ///
     /// Returns [`PlanError`] when no gas is usable at some depth, a stop runs
-    /// past [`AscentConfig::max_stop_minutes`], or a calculation fails. The
-    /// planner is unchanged by a failed step, and stepping again fails the
-    /// same way.
+    /// past [`AscentConfig::max_stop_minutes`], the planner cannot move up
+    /// without going above the ceiling ([`PlanError::NoProgress`]), or a
+    /// calculation fails. The planner is unchanged by a failed step, and
+    /// stepping again fails the same way.
     pub fn step(&mut self, gases: &[Gas]) -> Result<AscentStep, PlanError> {
         match self.phase {
             Phase::Travel => match self.ccr {
@@ -1287,7 +1289,7 @@ impl DecoModel {
     /// depth there, and delivers at least `min_ppo2` of oxygen at the true
     /// ambient pressure wherever it is breathed. A travel gas has to stay
     /// breathable to the end of its leg. The planner models open-circuit
-    /// ascents; it does not model a rebreather setpoint.
+    /// ascents. For a diver on a loop, see [`DecoModel::plan_loop_ascent`].
     ///
     /// # Starting above the ceiling
     ///
@@ -1374,8 +1376,9 @@ impl DecoModel {
         // planner proofs tractable and lets the source translate to Lean.
         // `AscentPlanner::step` drives the same helpers a piece at a time;
         // driving this loop through it sends those proofs from seconds to
-        // timeouts. The integration tests and the planner fuzz target hold the
-        // two to identical schedules.
+        // timeouts. The two are proved to give the same plan
+        // (`plan_ascent_spec` in verification/extracted), and the integration
+        // tests and the planner fuzz target check it.
         // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
         loop {
             spend_iteration(&mut budget)?;

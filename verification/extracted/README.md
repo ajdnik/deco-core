@@ -256,13 +256,9 @@ After a change to `src/`, with cargo-hax 0.5.1, rustup's cargo and elan on
 `PATH`:
 
 ```sh
-# From the repository root
-python3 verification/extracted/extract.py
-
-# From verification/extracted
-lake exe cache get
-lake build
-lake env lean Audit.lean
+make translate        # extract.py, then definitions.py
+make extracted-deps   # once, or after a change of versions
+make extracted        # lake build, then Audit.lean
 ```
 
 CI does the same on every pull request, and fails if the committed translation is

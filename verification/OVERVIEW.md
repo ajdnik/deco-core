@@ -8,17 +8,19 @@ None of this is a claim that the Bühlmann model, or any setting of it, is
 physiologically safe. Everything here is about whether the code computes what
 the model says it should, and how far its fixed-point arithmetic can move it.
 
-## Three layers
+## Four layers
 
 | Layer | Checks | Where |
 | --- | --- | --- |
 | Tests and fuzzing | Behaviour against published tables, other planners, real dive logs and generated dives | [`tests/`](../tests), [`fuzz/`](../fuzz), the [validation guide](../docs/validation.md) |
 | Kani | Contracts on the actual Rust code: no panics or undefined behaviour in the harnessed functions, input validation, rollback on error, ranges of the numerical kernels | [`README.md`](README.md), [`inventory.json`](inventory.json) |
-| Lean | The mathematics of the model over the reals, and an operation-by-operation model of its fixed-point arithmetic | [`lean/README.md`](lean/README.md) |
+| Lean, the model | The mathematics of the model over the reals, and an operation-by-operation model of its fixed-point arithmetic | [`lean/README.md`](lean/README.md) |
+| Lean, the code | That the Rust code, translated to Lean, does what that model says, and that the ascent planner ends | [`extracted/README.md`](extracted/README.md) |
 
 Kani works on the compiled Rust code but proves bounded properties with
 machine arithmetic. Lean proves unbounded properties of the formulas and of a
-model of the integer operations; it does not read the Rust code.
+model of the integer operations. That model is written by hand; a translation of
+the Rust source, made by hax, Charon and Aeneas, is proved to match it.
 
 ## What is guaranteed
 
@@ -82,6 +84,25 @@ finite input in their domain; the planner's guards, stop-length search and
 error propagation behave as specified under a two-state ceiling abstraction.
 The full list, with bounds and abstractions, is in [README.md](README.md).
 
+### The Rust code (Lean, translated)
+
+- **It computes the model above.** The arithmetic kernels, the ceiling, the oxygen
+  clocks, and stays and moves on open circuit or a rebreather loop return without a
+  panic and give what the definitions in `lean` give, so the error bounds above
+  hold for the code.
+- **Only valid models exist.** The constructors, and every public call that changes a
+  model, make only models these theorems hold for. `restore` accepts every snapshot
+  of one.
+- **The planner.** What one step does, that `plan_ascent` and `plan_loop_ascent` return
+  the plan those steps give, and that no leg up ends above the ceiling on arrival.
+- **The planner ends.** It surfaces the diver or returns an error within a number of
+  steps set by the depth, the stop interval and the longest stop, whatever the
+  tissues do: at most 2,585 for the default settings from 160 m or less. With a
+  `gas_switch_minutes` above zero, an open-circuit plan from between two stops
+  also needs its best gas to be breathable one stop up.
+
+The list, theorem by theorem, is in [extracted/README.md](extracted/README.md).
+
 ## What the guarantees rest on
 
 **The Lean kernel and mathlib.** Every theorem is checked by Lean's kernel,
@@ -100,6 +121,9 @@ tables, the published coefficients, and the kernels against the Rust unit tests'
 vectors. There is no
 rounding mode to trust. Lean's integers do not wrap; Kani checks the functions it
 covers for overflow.
+
+**The translation.** hax, Charon and Aeneas, and their models of the Rust library, are
+trusted to give Lean code that means what the Rust means.
 
 **Kani itself.** Kani's translation of Rust, CBMC and its SAT solvers are trusted.
 Timeouts and incomplete unwinding fail the gate rather than pass.
@@ -123,20 +147,14 @@ theorem states its own.
   bit for bit unchanged. In Lean, `restore` is [proved](extracted/README.md) to accept
   every snapshot of a model the API made. Open: that valid updates in the model's
   domain always pass the real validator.
-- **The planner loop.** Termination is proved for a model of the step machine
-  through any number of stops and gas switches, given that waiting and
-  ascending do not raise the ceiling, which is proved only for off-gassing
-  compartments. Continuous ascent clearance remains open. What one step of the Rust
-  planner does is [proved](extracted/README.md); that the model of the loop is the
-  same machine is by reading, except for the stop search and that no leg goes down.
-- **A proved Rust-to-Lean link**, which would make the fixed-point results
-  unconditional. [`extracted`](extracted/README.md) translates the Rust code to
-  Lean and proves that the arithmetic kernels, the model's ceiling, the
-  oxygen clocks, and stays and moves on open circuit or a rebreather loop are the
-  definitions in `lean`, and so is the planner's stop search. It also proves what a
-  step of the planner does, and that `plan_ascent` and `plan_loop_ascent` return the plan
-  those steps give, and that the constructors make only models these theorems hold for.
-  The tools and their models of the Rust library are trusted.
+- **Clearance along a leg.** A leg up is proved to end no shallower than the ceiling
+  there. That the diver stays below the ceiling all the way along it is not.
+- **Which error the planner returns.** When a step fails, the proofs mostly do not say
+  why. That a plan within its proved number of steps never reports `BudgetExceeded`
+  from a step is by reading.
+- **The rest of the Rust code.** The no-decompression limit, the supersaturation
+  readouts and other functions not listed in [`extracted`](extracted/README.md) are
+  covered by tests, not by a proved link.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.
 
@@ -144,14 +162,16 @@ The Kani obligations are tracked in [`inventory.json`](inventory.json).
 
 ## Running it
 
-```sh
-# Kani (from the repository root)
-python3 verification/run_kani.py
+From the repository root:
 
-# Lean (from verification/lean)
-lake exe cache get $(cat cache-modules.txt)
-lake build
-python3 check_axioms.py
+```sh
+make kani                            # Kani
+
+make lean-deps lean                  # Lean, the model
+
+make translate                       # Lean, the code: after a change to src/
+make extracted-deps extracted
 ```
 
-Both run in CI on every pull request and are required to merge.
+CI runs all three on every pull request, and fails if the committed translation is
+not what the source gives.
