@@ -132,6 +132,12 @@ A pressure above `Bar::MAX`, 16 bar or about 150 m of sea water, is now
 `Error::InvalidInput`. So is an environment with less than 1 m or more than
 100 m of water to the bar.
 
+### Planner settings have upper limits
+
+`AscentConfig::validate`, and so every planning call, now rejects a `max_ppo2`
+above `Bar::MAX` (16 bar), and a `stop_interval` or `last_stop` above
+`MAX_STOP_DEPTH` (8.5 km). No real dive comes near these.
+
 ### Snapshots are version 2
 
 A snapshot now holds integers, and `restore` refuses a version 1 snapshot with

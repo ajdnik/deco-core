@@ -25,6 +25,13 @@ use crate::units::{Bar, Fraction, Meters, Minutes};
 /// about how long a stop the model is fit to schedule.
 pub const MAX_STOP_MINUTES: u32 = 20_160;
 
+/// Largest stop interval and deepest last stop [`AscentConfig::validate`]
+/// accepts.
+///
+/// 8.5 km, far deeper than the model can be taken. It keeps stop depths well
+/// inside the range the planner's arithmetic is proved for.
+pub const MAX_STOP_DEPTH: Meters = Meters::new(8_500);
+
 /// Per-stop cap of [`AscentConfig::default`], in whole minutes.
 const DEFAULT_MAX_STOP_MINUTES: u32 = 600;
 
@@ -200,17 +207,18 @@ pub struct AscentConfig {
     /// [`MAX_STOP_MINUTES`]. Raise it for exposures long enough to owe more
     /// than ten hours at one depth.
     pub(crate) max_stop_minutes: u32,
-    /// Spacing between stops. Conventionally 3 m.
+    /// Spacing between stops. Conventionally 3 m, at most [`MAX_STOP_DEPTH`].
     pub(crate) stop_interval: Meters,
     /// Ascent rate in metres per minute. 10 is the common technical figure;
     /// recreational training caps it at 18.
     pub(crate) ascent_rate: Meters,
     /// Oxygen partial pressure ceiling used when choosing decompression gases.
     /// Defaults to 1.6 bar, the resting limit, which is what puts pure oxygen
-    /// at 6 m.
+    /// at 6 m. At most [`Bar::MAX`].
     pub(crate) max_ppo2: Bar,
     /// Shallowest stop the planner will schedule. Usually equal to
     /// `stop_interval`, but some divers prefer a 6 m last stop.
+    /// At most [`MAX_STOP_DEPTH`].
     pub(crate) last_stop: Meters,
     /// How far past its maximum operating depth a gas may still be selected.
     ///
@@ -466,7 +474,7 @@ impl AscentConfig {
         self
     }
 
-    /// Set the spacing between stops.
+    /// Set the spacing between stops, at most [`MAX_STOP_DEPTH`].
     #[must_use]
     pub const fn with_stop_interval(mut self, stop_interval: Meters) -> Self {
         self.stop_interval = stop_interval;
@@ -480,14 +488,16 @@ impl AscentConfig {
         self
     }
 
-    /// Set the oxygen partial pressure ceiling used to choose deco gases.
+    /// Set the oxygen partial pressure ceiling used to choose deco gases, at
+    /// most [`Bar::MAX`].
     #[must_use]
     pub const fn with_max_ppo2(mut self, max_ppo2: Bar) -> Self {
         self.max_ppo2 = max_ppo2;
         self
     }
 
-    /// Set the shallowest stop the planner will schedule.
+    /// Set the shallowest stop the planner will schedule, at most
+    /// [`MAX_STOP_DEPTH`].
     #[must_use]
     pub const fn with_last_stop(mut self, last_stop: Meters) -> Self {
         self.last_stop = last_stop;
@@ -628,8 +638,9 @@ impl AscentConfig {
     /// # Errors
     ///
     /// [`Error::InvalidInput`](crate::Error::InvalidInput) naming the first setting that is out of range:
-    /// non-positive distances, rates or pressure limit, more
-    /// than three ascent rate zones or one with a bad depth or rate, a
+    /// non-positive distances or rates, a stop interval or last stop above
+    /// [`MAX_STOP_DEPTH`], an oxygen pressure limit that is not positive or is
+    /// above [`Bar::MAX`], more than three ascent rate zones or one with a bad depth or rate, a
     /// negative gas switch tolerance, a minimum oxygen pressure that is
     /// negative or above the maximum, an iteration budget of zero or above
     /// [`MAX_PLAN_ITERATIONS`], a stop cap of zero or above
@@ -638,10 +649,10 @@ impl AscentConfig {
     /// threshold that is not positive, or more than three setpoint
     /// changes or one with a bad depth or setpoint.
     pub fn validate(&self) -> Result<(), crate::Error> {
-        crate::error::positive(self.stop_interval.0, Field::StopInterval)?;
+        stop_setting(self.stop_interval, Field::StopInterval)?;
         crate::error::positive(self.ascent_rate.0, Field::AscentRate)?;
-        crate::error::positive(self.max_ppo2.0, Field::MaxPpo2)?;
-        crate::error::positive(self.last_stop.0, Field::LastStop)?;
+        crate::error::pressure(self.max_ppo2, Field::MaxPpo2)?;
+        stop_setting(self.last_stop, Field::LastStop)?;
         crate::error::nonnegative(self.gas_switch_tolerance.0, Field::GasSwitchTolerance)?;
         if self.max_iterations == 0 || self.max_iterations > MAX_PLAN_ITERATIONS {
             return Err(crate::Error::InvalidInput(Field::MaxIterations));
@@ -708,6 +719,16 @@ impl AscentConfig {
             left = left.saturating_sub(1);
         }
         Ok(())
+    }
+}
+
+/// A stop interval or last stop the planner can work with: positive, and at
+/// most [`MAX_STOP_DEPTH`].
+fn stop_setting(value: Meters, field: Field) -> Result<(), crate::Error> {
+    if value > Meters::ZERO && value <= MAX_STOP_DEPTH {
+        Ok(())
+    } else {
+        Err(crate::Error::InvalidInput(field))
     }
 }
 

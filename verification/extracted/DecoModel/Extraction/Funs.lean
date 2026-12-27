@@ -4506,6 +4506,19 @@ def oxygen.OxygenExposure.accumulate
         Unit (core.convert.From.Blanket error.Error) residual
     ok (r1, self)
 
+/-- [deco_core::units::{deco_core::units::Meters}::new]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Meters.new (meters : Std.I64) : RustM units.Meters := do
+  let i ← core.num.I64.saturating_mul meters 1000000#i64
+  ok i
+
+/-- [deco_core::plan::MAX_STOP_DEPTH]
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def plan.MAX_STOP_DEPTH : RustM units.Meters := units.Meters.new 8500#i64
+
 /-- [deco_core::plan::MAX_RATE_ZONES]
     Source: 'src/plan.rs' -/
 @[global_simps, irreducible] def plan.MAX_RATE_ZONES : Std.Usize := 3#usize
@@ -4797,6 +4810,26 @@ def plan.AscentConfig.switch_hold
   then ok 0#u32
   else ok self.gas_switch_minutes
 
+/-- [deco_core::plan::stop_setting]:
+    Source: 'src/plan.rs' -/
+def plan.stop_setting
+  (value : units.Meters) (field : error.Field) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let b ←
+    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      value units.Meters.ZERO
+  if b
+  then
+    let m ← plan.MAX_STOP_DEPTH
+    let b1 ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        value m
+    if b1
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err (error.Error.InvalidInput field))
+  else ok (core.result.Result.Err (error.Error.InvalidInput field))
+
 /-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]: loop body 0:
     Source: 'src/plan.rs' -/
 @[rust_loop_body]
@@ -4929,28 +4962,25 @@ def plan.AscentConfig.validate
   (self : plan.AscentConfig) :
   RustM (core.result.Result Unit error.Error)
   := do
-  let i := self.stop_interval
-  let r ← error.positive i error.Field.StopInterval
+  let r ← plan.stop_setting self.stop_interval error.Field.StopInterval
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i1 := self.ascent_rate
-    let r1 ← error.positive i1 error.Field.AscentRate
+    let i := self.ascent_rate
+    let r1 ← error.positive i error.Field.AscentRate
     let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
     match cf1 with
     | core.ops.control_flow.ControlFlow.Continue _ =>
-      let i2 := self.max_ppo2
-      let r2 ← error.positive i2 error.Field.MaxPpo2
+      let r2 ← error.pressure self.max_ppo2 error.Field.MaxPpo2
       let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
       match cf2 with
       | core.ops.control_flow.ControlFlow.Continue _ =>
-        let i3 := self.last_stop
-        let r3 ← error.positive i3 error.Field.LastStop
+        let r3 ← plan.stop_setting self.last_stop error.Field.LastStop
         let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
         match cf3 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          let i4 := self.gas_switch_tolerance
-          let r4 ← error.nonnegative i4 error.Field.GasSwitchTolerance
+          let i1 := self.gas_switch_tolerance
+          let r4 ← error.nonnegative i1 error.Field.GasSwitchTolerance
           let cf4 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
           match cf4 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -4976,10 +5006,10 @@ def plan.AscentConfig.validate
                   else
                     match self.surfacing_rate with
                     | core.option.Option.None =>
-                      let i5 ←
+                      let i2 ←
                         core.Usize.Insts.CoreConvertFromU8.from
                           self.rate_zone_count
-                      if i5 > plan.MAX_RATE_ZONES
+                      if i2 > plan.MAX_RATE_ZONES
                       then
                         ok (core.result.Result.Err (error.Error.InvalidInput
                           error.Field.AscentRateZone))
@@ -4990,17 +5020,17 @@ def plan.AscentConfig.validate
                           ok (core.result.Result.Err (error.Error.InvalidInput
                             error.Field.OxygenBreak))
                         else
-                          let i6 := self.break_above_ppo2
-                          let r5 ← error.positive i6 error.Field.OxygenBreak
+                          let i3 := self.break_above_ppo2
+                          let r5 ← error.positive i3 error.Field.OxygenBreak
                           let cf5 ←
                             core.result.Result.Insts.CoreOpsTry_traitTry.branch
                               r5
                           match cf5 with
                           | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let i7 ←
+                            let i4 ←
                               core.Usize.Insts.CoreConvertFromU8.from
                                 self.setpoint_change_count
-                            if i7 > plan.MAX_SETPOINT_CHANGES
+                            if i4 > plan.MAX_SETPOINT_CHANGES
                             then
                               ok (core.result.Result.Err
                                 (error.Error.InvalidInput
@@ -5021,9 +5051,9 @@ def plan.AscentConfig.validate
                                 match cf7 with
                                 | core.ops.control_flow.ControlFlow.Continue _
                                   =>
-                                  let i8 := self.min_ppo2
+                                  let i5 := self.min_ppo2
                                   let r8 ←
-                                    error.nonnegative i8 error.Field.MinPpo2
+                                    error.nonnegative i5 error.Field.MinPpo2
                                   let cf8 ←
                                     core.result.Result.Insts.CoreOpsTry_traitTry.branch
                                       r8
@@ -5086,10 +5116,10 @@ def plan.AscentConfig.validate
                         core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
                       match cf5 with
                       | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let i5 ←
+                        let i2 ←
                           core.Usize.Insts.CoreConvertFromU8.from
                             self.rate_zone_count
-                        if i5 > plan.MAX_RATE_ZONES
+                        if i2 > plan.MAX_RATE_ZONES
                         then
                           ok (core.result.Result.Err (error.Error.InvalidInput
                             error.Field.AscentRateZone))
@@ -5101,18 +5131,18 @@ def plan.AscentConfig.validate
                               (error.Error.InvalidInput
                               error.Field.OxygenBreak))
                           else
-                            let i6 := self.break_above_ppo2
+                            let i3 := self.break_above_ppo2
                             let r6 ←
-                              error.positive i6 error.Field.OxygenBreak
+                              error.positive i3 error.Field.OxygenBreak
                             let cf6 ←
                               core.result.Result.Insts.CoreOpsTry_traitTry.branch
                                 r6
                             match cf6 with
                             | core.ops.control_flow.ControlFlow.Continue _ =>
-                              let i7 ←
+                              let i4 ←
                                 core.Usize.Insts.CoreConvertFromU8.from
                                   self.setpoint_change_count
-                              if i7 > plan.MAX_SETPOINT_CHANGES
+                              if i4 > plan.MAX_SETPOINT_CHANGES
                               then
                                 ok (core.result.Result.Err
                                   (error.Error.InvalidInput
@@ -5134,9 +5164,9 @@ def plan.AscentConfig.validate
                                   match cf8 with
                                   | core.ops.control_flow.ControlFlow.Continue
                                     _ =>
-                                    let i8 := self.min_ppo2
+                                    let i5 := self.min_ppo2
                                     let r9 ←
-                                      error.nonnegative i8 error.Field.MinPpo2
+                                      error.nonnegative i5 error.Field.MinPpo2
                                     let cf9 ←
                                       core.result.Result.Insts.CoreOpsTry_traitTry.branch
                                         r9

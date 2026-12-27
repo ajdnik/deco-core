@@ -140,7 +140,7 @@ pub use oxygen::{
 };
 pub use plan::{
     AscentConfig, AscentPlanner, AscentStep, AscentSummary, AscentTotals, LoopAscentPlanner,
-    MAX_PLAN_ITERATIONS, MAX_STOP_MINUTES, Stop, next_stop_depth,
+    MAX_PLAN_ITERATIONS, MAX_STOP_DEPTH, MAX_STOP_MINUTES, Stop, next_stop_depth,
 };
 pub use tables::{COMPARTMENTS, Variant};
 pub use tissue::Tissues;

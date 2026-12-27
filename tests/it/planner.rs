@@ -58,6 +58,23 @@ fn each_editable_planner_setting_is_validated() {
             );
         }
     }
+    let deepest = defaults
+        .with_stop_interval(MAX_STOP_DEPTH)
+        .with_last_stop(MAX_STOP_DEPTH)
+        .with_max_ppo2(Bar::MAX);
+    assert_eq!(deepest.validate(), Ok(()));
+    let too_deep = MAX_STOP_DEPTH + Meters::from_bits(1);
+    for (config, field) in [
+        (defaults.with_stop_interval(too_deep), Field::StopInterval),
+        (defaults.with_last_stop(too_deep), Field::LastStop),
+        (defaults.with_max_ppo2(bar(16.001)), Field::MaxPpo2),
+    ] {
+        assert_eq!(config.validate(), Err(Error::InvalidInput(field)));
+        assert_eq!(
+            surface_model().plan_ascent(Meters::ZERO, &[Gas::AIR], &config, &mut []),
+            Err(PlanError::Calculation(Error::InvalidInput(field)))
+        );
+    }
     for bad in [-1.0, -0.001] {
         let config = defaults.with_gas_switch_tolerance(m(bad));
         assert_eq!(

@@ -772,7 +772,7 @@ returns, or works out the plan that planner gives a step at a time, spending one
 `max_iterations` on each step. -/
 theorem plan_ascent_spec (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
     (gases : Slice deco_core.gas.Gas) (hg : ∀ g ∈ gases.val, GasValid g)
-    (c : deco_core.plan.AscentConfig) (hv : StartValid m c) (out : Slice deco_core.plan.Stop) :
+    (c : deco_core.plan.AscentConfig) (hv : StartValid m) (out : Slice deco_core.plan.Stop) :
     deco_core.plan.DecoModel.plan_ascent m start gases c out ⦃ outcome out' =>
       (∃ p stops r, deco_core.plan.DecoModel.ascent_planner m start gases c = ok (.Ok p) ∧
         Started m start gases.val c p ∧ PlannerValid p ∧
@@ -823,7 +823,7 @@ theorem plan_ascent_spec (m : deco_core.model.DecoModel) (start : deco_core.unit
 /-- `DecoModel::plan_loop_ascent`: the same, on a rebreather. -/
 theorem plan_loop_ascent_spec (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
     (deep : deco_core.ccr.Rebreather) (hdeep : LoopValid deep) (c : deco_core.plan.AscentConfig)
-    (hv : StartValid m c) (out : Slice deco_core.plan.Stop) :
+    (hv : StartValid m) (out : Slice deco_core.plan.Stop) :
     deco_core.plan.DecoModel.plan_loop_ascent m start deep c out ⦃ outcome out' =>
       (∃ p stops r, deco_core.plan.DecoModel.loop_ascent_planner m start deep c = ok (.Ok p) ∧
         LoopStarted m start deep c p ∧ PlannerValid p ∧

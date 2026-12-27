@@ -150,7 +150,7 @@ it does not prove that the numerical kernels always produce acceptable values.
 
 | Harness | Property | Bounds and assumptions |
 | --- | --- | --- |
-| `planner_config_contract` | Configuration accepts exactly its documented positive/nonnegative domains and a nonzero budget | All bit patterns; actual validation |
+| `planner_config_contract` | Configuration accepts exactly its documented domains, upper limits included, and a nonzero budget | All bit patterns; actual validation |
 | `planner_rejects_invalid_depth_before_model_work` | Invalid starting depth rejects before model validation and preserves model and buffer | Arbitrary model state and invalid depth; default configuration, air, two slots; panic-only model-validation stub |
 | `planner_persistent_ceiling_exhausts_budget` | A ceiling that never clears exhausts the iteration budget without writing stops or modifying the input model | Budgets 1–4, start/last stop 6 m, interval 3 m, air, two slots |
 | `planner_last_stop_buffer_and_summary` | Last-stop clearance, buffer error priority, written prefix, untouched tail, exact summary, and input-model preservation | Budgets 1–4, buffer lengths 0–2, start/last stop 6 m, interval 3 m, air |

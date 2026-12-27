@@ -4,8 +4,7 @@ import DecoModel.Verification.Route
 # The planner's settings
 
 `AscentConfig::validate` passes exactly when the settings are as `ConfigAccepted` says.
-With a limit on the oxygen pressure besides, that is all the planner's theorems ask of
-them (`ConfigAccepted.valid`).
+That is all the planner's theorems ask of them (`ConfigAccepted.valid`).
 -/
 
 open CoreModels Aeneas
@@ -156,12 +155,37 @@ theorem check_setpoint_changes_spec (c : deco_core.plan.AscentConfig) :
       simp
     rw [hslice]
 
+/-- `stop_setting` accepts what is above zero and at most `MAX_STOP_DEPTH`, 8.5 km. -/
+theorem stop_setting_eq (d : deco_core.units.Meters) (f : deco_core.error.Field) :
+    deco_core.plan.stop_setting d f =
+      ok (if 0 < d.val ∧ d.val ≤ 8500000000 then .Ok () else .Err (.InvalidInput f)) := by
+  have hm0 : deco_core.units.Meters.ZERO.val = 0 := by simp [deco_core.units.Meters.ZERO]
+  have htop : deco_core.plan.MAX_STOP_DEPTH ⦃ r => r.val = 8500000000 ⦄ := by
+    have h1 : (8500#i64 : Std.I64).val = 8500 := by simp
+    have h2 : (1000000#i64 : Std.I64).val = 1000000 := by simp
+    unfold deco_core.plan.MAX_STOP_DEPTH deco_core.units.Meters.new
+    step with i64_saturating_mul_spec 8500#i64 1000000#i64 (by rw [h1, h2]; norm_num)
+      (by rw [h1, h2]; norm_num) as ⟨r, hr⟩
+    rw [hr]; norm_num
+  obtain ⟨top, ht, htv⟩ := WP.spec_imp_exists htop
+  unfold deco_core.plan.stop_setting
+  simp only [meters_gt_eq, meters_le_eq, ht, htv, hm0, bind_ok]
+  by_cases h0 : 0 < d.val
+  · by_cases h1 : d.val ≤ 8500000000
+    · simp only [h0, h1, decide_true, ite_true, and_self]
+    · simp only [h0, h1, decide_true, decide_false, ite_true, Bool.false_eq_true, ite_false,
+        and_false]
+  · simp only [h0, decide_false, Bool.false_eq_true, ite_false, false_and]
+
 /-- What `AscentConfig::validate` accepts. -/
 structure ConfigAccepted (c : deco_core.plan.AscentConfig) : Prop where
   interval : 0 < c.stop_interval.val
+  interval_max : c.stop_interval.val ≤ 8500000000
   rate : 0 < c.ascent_rate.val
   oxygen_pos : 0 < c.max_ppo2.val
+  oxygen_max : c.max_ppo2.val ≤ 2 ^ 44
   last : 0 < c.last_stop.val
+  last_max : c.last_stop.val ≤ 8500000000
   tolerance : 0 ≤ c.gas_switch_tolerance.val
   budget_pos : 0 < c.max_iterations.val
   budget : c.max_iterations.val ≤ 100000
@@ -178,16 +202,16 @@ structure ConfigAccepted (c : deco_core.plan.AscentConfig) : Prop where
   oxygen_order : c.min_ppo2.val ≤ c.max_ppo2.val
   switch : c.gas_switch_minutes.val ≤ c.max_stop_minutes.val
 
-/-- The planner's theorems ask for one thing that `validate` does not check. -/
-theorem ConfigAccepted.valid {c : deco_core.plan.AscentConfig} (h : ConfigAccepted c)
-    (hmax : c.max_ppo2.val ≤ 2 ^ 44) : ConfigValid c where
+/-- Settings that `validate` accepts are all that the planner's theorems ask for. -/
+theorem ConfigAccepted.valid {c : deco_core.plan.AscentConfig} (h : ConfigAccepted c) :
+    ConfigValid c where
   interval := h.interval
   rate := h.rate
   last := h.last
   tolerance := h.tolerance
   oxygen_min := h.oxygen_min
   oxygen_order := h.oxygen_order
-  oxygen_max := hmax
+  oxygen_max := h.oxygen_max
   cap_pos := h.cap_pos
   cap := h.cap
   switch := h.switch
@@ -197,6 +221,8 @@ theorem ConfigAccepted.valid {c : deco_core.plan.AscentConfig} (h : ConfigAccept
   breaks := h.breaks
 
 theorem validate_rest (c : deco_core.plan.AscentConfig) (h1 : 0 < c.stop_interval.val)
+    (h1' : c.stop_interval.val ≤ 8500000000) (h4' : c.max_ppo2.val ≤ 2 ^ 44)
+    (h5' : c.last_stop.val ≤ 8500000000)
     (h2 : 0 < c.ascent_rate.val) (h4 : 0 < c.max_ppo2.val) (h5 : 0 < c.last_stop.val)
     (h6 : 0 ≤ c.gas_switch_tolerance.val) (h7 : 0 < c.max_iterations.val)
     (h8 : c.max_iterations.val ≤ 100000) (h9 : 0 < c.max_stop_minutes.val)
@@ -373,7 +399,7 @@ theorem validate_rest (c : deco_core.plan.AscentConfig) (h1 : 0 < c.stop_interva
   simp only [meters_gt_eq, hm0, gt_iff_lt, h1, h2, decide_true, massert, ite_true, bind_ok]
   simp only [gt_iff_lt] at e3
   simp only [e3, ite_true, bind_ok, WP.spec_ok]
-  exact .inl ⟨trivial, ⟨h1, h2, h4, h5, h6, h7, h8, h9, h10, hsurf, by scalar_tac, hb', ha,
+  exact .inl ⟨trivial, ⟨h1, h1', h2, h4, h4', h5, h5', h6, h7, h8, h9, h10, hsurf, by scalar_tac, hb', ha,
     by scalar_tac, hsp, hzs, hmin, hord', by scalar_tac⟩⟩
 
 /-- `AscentConfig::validate` passes exactly when the settings are as `ConfigAccepted`
@@ -396,12 +422,13 @@ theorem validate_config_spec (c : deco_core.plan.AscentConfig) :
         ¬ ConfigAccepted c)) := fun f h => .inr ⟨⟨f, rfl⟩, h⟩
   unfold deco_core.plan.AscentConfig.validate
   dsimp only
-  by_cases h1 : 0 < c.stop_interval.val
+  by_cases h1b : 0 < c.stop_interval.val ∧ c.stop_interval.val ≤ 8500000000
   swap
-  · rw [positive_eq, ite_eq_right h1, bind_ok, result_branch_err, bind_ok]
+  · rw [stop_setting_eq, ite_eq_right h1b, bind_ok, result_branch_err, bind_ok]
     simp only [result_from_residual, WP.spec_ok]
-    exact bad _ fun a => h1 a.interval
-  rw [positive_eq, ite_eq_left h1, bind_ok, result_branch_ok, bind_ok]
+    exact bad _ fun a => h1b ⟨a.interval, a.interval_max⟩
+  rw [stop_setting_eq, ite_eq_left h1b, bind_ok, result_branch_ok, bind_ok]
+  obtain ⟨h1, h1'⟩ := h1b
   dsimp only
   by_cases h2 : 0 < c.ascent_rate.val
   swap
@@ -410,19 +437,21 @@ theorem validate_config_spec (c : deco_core.plan.AscentConfig) :
     exact bad _ fun a => h2 a.rate
   rw [positive_eq, ite_eq_left h2, bind_ok, result_branch_ok, bind_ok]
   dsimp only
-  by_cases h4 : 0 < c.max_ppo2.val
+  by_cases h4b : 0 < c.max_ppo2.val ∧ c.max_ppo2.val ≤ 2 ^ 44
   swap
-  · rw [positive_eq, ite_eq_right h4, bind_ok, result_branch_err, bind_ok]
+  · rw [pressure_eq, ite_eq_right h4b, bind_ok, result_branch_err, bind_ok]
     simp only [result_from_residual, WP.spec_ok]
-    exact bad _ fun a => h4 a.oxygen_pos
-  rw [positive_eq, ite_eq_left h4, bind_ok, result_branch_ok, bind_ok]
+    exact bad _ fun a => h4b ⟨a.oxygen_pos, a.oxygen_max⟩
+  rw [pressure_eq, ite_eq_left h4b, bind_ok, result_branch_ok, bind_ok]
+  obtain ⟨h4, h4'⟩ := h4b
   dsimp only
-  by_cases h5 : 0 < c.last_stop.val
+  by_cases h5b : 0 < c.last_stop.val ∧ c.last_stop.val ≤ 8500000000
   swap
-  · rw [positive_eq, ite_eq_right h5, bind_ok, result_branch_err, bind_ok]
+  · rw [stop_setting_eq, ite_eq_right h5b, bind_ok, result_branch_err, bind_ok]
     simp only [result_from_residual, WP.spec_ok]
-    exact bad _ fun a => h5 a.last
-  rw [positive_eq, ite_eq_left h5, bind_ok, result_branch_ok, bind_ok]
+    exact bad _ fun a => h5b ⟨a.last, a.last_max⟩
+  rw [stop_setting_eq, ite_eq_left h5b, bind_ok, result_branch_ok, bind_ok]
+  obtain ⟨h5, h5'⟩ := h5b
   dsimp only
   by_cases h6 : 0 ≤ c.gas_switch_tolerance.val
   swap
@@ -452,7 +481,7 @@ theorem validate_config_spec (c : deco_core.plan.AscentConfig) :
   have h9' : 0 < c.max_stop_minutes.val := by scalar_tac
   have h10' : c.max_stop_minutes.val ≤ 20160 := by scalar_tac
   have rest : (∀ r, c.surfacing_rate = some r → 0 < r.val) → _ := fun hsurf =>
-    validate_rest c h1 h2 h4 h5 h6 h7' h8' h9' h10' hsurf
+    validate_rest c h1 h1' h4' h5' h2 h4 h5 h6 h7' h8' h9' h10' hsurf
   split
   · next hr => exact rest (by simp [hr])
   · next r hr =>

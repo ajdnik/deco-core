@@ -202,7 +202,7 @@
     },
     "verification::planner::planner_config_contract": {
       "source": "src/verification/planner.rs",
-      "domain": "Configuration accepts exactly its documented domains: positive distances, rates and oxygen limit, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a positive depth and rate, oxygen break periods both set or both zero, positive break threshold, at most three setpoint changes each with a positive depth and setpoint; All bit patterns and flags; actual validation",
+      "domain": "Configuration accepts exactly its documented domains: positive distances and rates, stop interval and last stop at most 8.5 km, positive oxygen limit of at most 16 bar, nonnegative tolerance, minimum oxygen within [0, maximum], nonzero bounded budget and stop cap, gas switch stop within the stop cap, at most three ascent rate zones each with a positive depth and rate, oxygen break periods both set or both zero, positive break threshold, at most three setpoint changes each with a positive depth and setpoint; All bit patterns and flags; actual validation",
       "stubs": [],
       "minimum_covers": 2,
       "ci_seconds": 1
