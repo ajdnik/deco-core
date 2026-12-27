@@ -2004,6 +2004,23 @@ def fixed_tables.OTU_EXPONENT : Std.U64 := 15310797581178927841#u64
 @[global_simps, irreducible]
 def fixed_tables.CNS_FALL_FRACTION : Std.U64 := 2773929007054238660#u64
 
+/-- [deco_core::gas::FLAT_SURFACE]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible]
+def gas.FLAT_SURFACE : RustM units.Bar := units.Bar.from_millibar 1000#i64
+
+/-- [deco_core::gas::OXYGEN_DENSITY]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible] def gas.OXYGEN_DENSITY : Std.U64 := 14102#u64
+
+/-- [deco_core::gas::NITROGEN_DENSITY]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible] def gas.NITROGEN_DENSITY : Std.U64 := 12346#u64
+
+/-- [deco_core::gas::HELIUM_DENSITY]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible] def gas.HELIUM_DENSITY : Std.U64 := 1764#u64
+
 /-- [deco_core::gas::{impl core::cmp::PartialEq<deco_core::gas::Gas> for deco_core::gas::Gas}::eq]:
     Source: 'src/gas.rs'
     Visibility: public -/
@@ -2107,9 +2124,9 @@ def gas.Gas.max_operating_depth
   then ok core.option.Option.None
   else
     let i ← fixed.divide_by_share max_ppo2 self.o2
-    let b1 ← units.Bar.from_millibar 1000#i64
-    let water ← units.Bar.Insts.CoreOpsArithSubBarBar.sub i b1
-    let m ← environment.water_depth water meters_per_bar false
+    let b1 ← gas.FLAT_SURFACE
+    let b2 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub i b1
+    let m ← environment.water_depth b2 meters_per_bar false
     let m1 ← units.Meters.non_negative m
     ok (core.option.Option.Some m1)
 
@@ -2137,6 +2154,223 @@ def gas.Gas.is_within_mod
       units.Meters.Insts.CoreOpsArithAddMetersMeters.add mod_depth tolerance
     core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
       depth m
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::density::{impl core::ops::function::Fn<(deco_core::units::Fraction, u64), u64> for deco_core::gas::{deco_core::gas::Gas}::density::{closure}}::call]:
+    Source: 'src/gas.rs' -/
+def gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call
+  (c : gas.Gas.density.closure) (tupled_args : (units.Fraction × Std.U64)) :
+  RustM Std.U64
+  := do
+  let (share, density) := tupled_args
+  let i ← units.Fraction.to_bits share
+  let i1 ← core.U64.Insts.CoreConvertFromU32.from i
+  core.num.U64.wrapping_mul i1 density
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::density]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.density
+  (self : gas.Gas) (ambient : units.Bar) : RustM Std.U32 := do
+  let i ←
+    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
+      (self.o2, gas.OXYGEN_DENSITY)
+  let f ← gas.Gas.n2 self
+  let i1 ←
+    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
+      (f, gas.NITROGEN_DENSITY)
+  let i2 ← core.num.U64.wrapping_add i i1
+  let i3 ←
+    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
+      (self.he, gas.HELIUM_DENSITY)
+  let per_bar ← core.num.U64.wrapping_add i2 i3
+  let i4 ← 1#u64 <<< 45#i32
+  massert (per_bar < i4)
+  let i5 ← core.I64.Insts.CoreCmpOrd.max ambient 0#i64
+  let i6 ← core.num.I64.unsigned_abs i5
+  let steps ← fixed.mul_shift i6 per_bar units.BITS
+  let i7 ← 5#u64 <<< 31#i32
+  let i8 ← core.num.U64.saturating_add steps i7
+  let tenths ← i8 >>> 31#i32
+  let i9 ← tenths / 10#u64
+  let r ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i9
+  core.result.Result.unwrap_or r core.num.U32.MAX
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::equivalent_narcotic_depth]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.equivalent_narcotic_depth
+  (self : gas.Gas) (depth : units.Meters) (narcotic : gas.Narcotic)
+  (meters_per_bar : units.Meters) :
+  RustM units.Meters
+  := do
+  let b ← environment.water_pressure depth meters_per_bar
+  let b1 ← gas.FLAT_SURFACE
+  let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add b1 b
+  let on_air ←
+    match narcotic with
+    | gas.Narcotic.Nitrogen =>
+      do
+      let f ← gas.Gas.n2 self
+      let i ← fixed.portion ambient f
+      let g ← gas.Gas.AIR
+      let f1 ← gas.Gas.n2 g
+      fixed.divide_by_share i f1
+    | gas.Narcotic.NitrogenAndOxygen =>
+      do
+      let f ← units.Fraction.complement self.he
+      fixed.portion ambient f
+  let b2 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub on_air b1
+  let m ← environment.water_depth b2 meters_per_bar false
+  units.Meters.non_negative m
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::Eq for deco_core::units::Meters}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+def units.Meters.Insts.CoreCmpEq : core.cmp.Eq units.Meters := {
+  PartialEqInst := units.Meters.Insts.CoreCmpPartialEqMeters
+}
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::Ord for deco_core::units::Meters}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+impl_def units.Meters.Insts.CoreCmpOrd : core.cmp.Ord units.Meters := {
+  EqInst := units.Meters.Insts.CoreCmpEq
+  PartialOrdInst := units.Meters.Insts.CoreCmpPartialOrdMeters
+  cmp := units.Meters.Insts.CoreCmpOrd.cmp
+}
+
+/-- [deco_core::gas::share_within]:
+    Source: 'src/gas.rs' -/
+def gas.share_within
+  (limit : units.Bar) (ambient : units.Bar) : RustM units.Fraction := do
+  let b ←
+    core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar limit
+      ambient
+  if b
+  then units.Fraction.ONE
+  else
+    let i ← core.I64.Insts.CoreCmpOrd.max limit 0#i64
+    let i1 ← core.num.I64.unsigned_abs i
+    let i2 ← core.I64.Insts.CoreCmpOrd.max ambient 0#i64
+    let i3 ← core.num.I64.unsigned_abs i2
+    let part ← fixed.share i1 i3
+    let i4 ← part >>> 33#i32
+    let r ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i4
+    let steps ← core.result.Result.unwrap_or r 0#u32
+    let i5 ← core.num.U32.saturating_sub steps 1#u32
+    units.Fraction.from_bits i5
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::best_mix]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.best_mix
+  (depth : units.Meters) (max_ppo2 : units.Bar) (narcotic_depth : units.Meters)
+  (narcotic : gas.Narcotic) (meters_per_bar : units.Meters) :
+  RustM (core.option.Option gas.Gas)
+  := do
+  let m ←
+    core.cmp.Ord.min.default units.Meters.Insts.CoreCmpOrd depth narcotic_depth
+  let b ←
+    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters m
+      units.Meters.ZERO
+  if b
+  then ok core.option.Option.None
+  else
+    let b1 ←
+      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
+        max_ppo2 units.Bar.ZERO
+    if b1
+    then ok core.option.Option.None
+    else
+      let b2 ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar
+          units.Meters.ZERO
+      if b2
+      then ok core.option.Option.None
+      else
+        let b3 ← environment.water_pressure depth meters_per_bar
+        let b4 ← gas.FLAT_SURFACE
+        let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add b4 b3
+        let b5 ← environment.water_pressure narcotic_depth meters_per_bar
+        let on_air ← units.Bar.Insts.CoreOpsArithAddBarBar.add b4 b5
+        let o2 ← gas.share_within max_ppo2 ambient
+        let rest ←
+          match narcotic with
+          | gas.Narcotic.Nitrogen =>
+            do
+            let g ← gas.Gas.AIR
+            let f ← gas.Gas.n2 g
+            let i ← fixed.portion on_air f
+            let n2 ← gas.share_within i ambient
+            let i1 ← units.Fraction.to_bits o2
+            let i2 ← units.Fraction.to_bits n2
+            let i3 ← core.num.U32.saturating_add i1 i2
+            units.Fraction.from_bits i3
+          | gas.Narcotic.NitrogenAndOxygen => gas.share_within on_air ambient
+        let f ← units.Fraction.ONE
+        let b6 ←
+          core.cmp.PartialOrd.le.default
+            units.Fraction.Insts.CoreCmpPartialOrdFraction rest f
+        massert b6
+        let f1 ←
+          core.cmp.Ord.min.default units.Fraction.Insts.CoreCmpOrd o2 rest
+        let f2 ← units.Fraction.complement rest
+        let g ← gas.Gas.new_unchecked f1 f2
+        ok (core.option.Option.Some g)
+
+/-- [deco_core::units::{deco_core::units::Minutes}::elapsed]:
+    Source: 'src/units.rs' -/
+def units.Minutes.elapsed (self : units.Minutes) : RustM Std.U64 := do
+  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
+  core.num.I64.unsigned_abs i
+
+/-- [deco_core::gas::gas_used::{impl core::ops::function::FnOnce<(u64,), u64> for deco_core::gas::gas_used::{closure#1}}::call_once]:
+    Source: 'src/gas.rs' -/
+def gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
+  (c : gas.gas_used.closure_1) (tupled_args : Std.U64) : RustM Std.U64 := do
+  let i ← core.num.U64.saturating_add tupled_args 30000#u64
+  i / 60000#u64
+
+/-- Trait implementation: [deco_core::gas::gas_used::{impl core::ops::function::FnOnce<(u64,), u64> for deco_core::gas::gas_used::{closure#1}}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64 :
+  core.ops.function.FnOnce gas.gas_used.closure_1 Std.U64 Std.U64 := {
+  call_once :=
+    gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
+}
+
+/-- [deco_core::gas::gas_used::{impl core::ops::function::Fn<(i64,), u64> for deco_core::gas::gas_used::{closure}}::call]:
+    Source: 'src/gas.rs' -/
+def gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call
+  (c : gas.gas_used.closure) (tupled_args : Std.I64) : RustM Std.U64 := do
+  let i ← core.I64.Insts.CoreCmpOrd.max tupled_args 0#i64
+  core.num.I64.unsigned_abs i
+
+/-- [deco_core::gas::gas_used]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.gas_used
+  (surface_rate : units.Liters) (ambient : units.Bar)
+  (duration : units.Minutes) :
+  RustM units.Liters
+  := do
+  let i ←
+    gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call ()
+      surface_rate
+  let i1 ←
+    gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call () ambient
+  let per_minute ← fixed.mul_shift i i1 units.BITS
+  let i2 ← units.Minutes.elapsed duration
+  let o ← core.num.U64.checked_mul per_minute i2
+  let used ←
+    core.option.Option.map_or
+      gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64 o
+      core.num.U64.MAX ()
+  let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from used
+  let i3 ← core.result.Result.unwrap_or r core.num.I64.MAX
+  ok i3
 
 /-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::RAW]
     Source: 'src/gradient.rs'
@@ -2263,12 +2497,6 @@ def model.oxygen_slices
       ri slices
   massert b2
   ok slices
-
-/-- [deco_core::units::{deco_core::units::Minutes}::elapsed]:
-    Source: 'src/units.rs' -/
-def units.Minutes.elapsed (self : units.Minutes) : RustM Std.U64 := do
-  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
-  core.num.I64.unsigned_abs i
 
 /-- [deco_core::model::leg_pressure_at]:
     Source: 'src/model.rs' -/
@@ -7050,22 +7278,6 @@ def plan.next_up
         next_up units.Meters.ZERO
     massert b2
     ok (core.result.Result.Ok next_up)
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::Eq for deco_core::units::Meters}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-def units.Meters.Insts.CoreCmpEq : core.cmp.Eq units.Meters := {
-  PartialEqInst := units.Meters.Insts.CoreCmpPartialEqMeters
-}
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::Ord for deco_core::units::Meters}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-impl_def units.Meters.Insts.CoreCmpOrd : core.cmp.Ord units.Meters := {
-  EqInst := units.Meters.Insts.CoreCmpEq
-  PartialOrdInst := units.Meters.Insts.CoreCmpPartialOrdMeters
-  cmp := units.Meters.Insts.CoreCmpOrd.cmp
-}
 
 /-- [deco_core::plan::stop_at_or_below]:
     Source: 'src/plan.rs' -/

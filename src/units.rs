@@ -267,6 +267,20 @@ scalar_newtype!(
 );
 
 scalar_newtype!(
+    /// A volume of gas in litres at 1 bar, which is how a cylinder's contents
+    /// are reckoned. Also a rate of breathing, per minute.
+    ///
+    /// Counted in microlitres.
+    Liters,
+    " L",
+    MILLION,
+    |value: i64, f: &mut fmt::Formatter<'_>| {
+        let size = value.unsigned_abs();
+        decimal(f, value < 0, size / MILLION, size % MILLION)
+    }
+);
+
+scalar_newtype!(
     /// A plain number that can exceed one: an oxygen clock or a
     /// supersaturation.
     ///
@@ -333,6 +347,26 @@ impl Meters {
     /// The distance in whole millimetres, rounded towards zero.
     #[must_use]
     pub const fn as_mm(self) -> i64 {
+        self.0 / 1000
+    }
+}
+
+impl Liters {
+    /// A volume in whole litres.
+    #[must_use]
+    pub const fn new(liters: i64) -> Self {
+        Self(liters.saturating_mul(1_000_000))
+    }
+
+    /// A volume in millilitres.
+    #[must_use]
+    pub const fn from_ml(milliliters: i64) -> Self {
+        Self(milliliters.saturating_mul(1000))
+    }
+
+    /// The volume in whole millilitres, rounded towards zero.
+    #[must_use]
+    pub const fn as_ml(self) -> i64 {
         self.0 / 1000
     }
 }

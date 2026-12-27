@@ -9,6 +9,7 @@ allow-panic-in-tests = true
 # The operators on these saturate, so they cannot overflow or panic.
 arithmetic-side-effects-allowed = [
     "units::Bar",
+    "units::Liters",
     "units::Meters",
     "units::Minutes",
     "units::Scalar",

@@ -60,6 +60,7 @@ Lean works on the stored integers.
 - [The planner](#the-planner): `PlannerValid`, `LegPlanned`, `OnStop`, `Travelled`, `LoopTravelled`, `StepTaken`, `StartValid`, `Started`, `LoopStarted`, `Reported`, `callsNeeded`, `SettledGas`
 - [No-stop limits](#no-stop-limits): `SupplyValid`, `supplyPpo2Fx`, `HeldAt`, `SettledAt`, `OwesStop`, `CheckFails`, `NoStopUnder`
 - [The wait before an altitude](#the-wait-before-an-altitude): `RestedFor`, `Blocked`, `WaitForAltitude`
+- [The gas helpers](#the-gas-helpers): `densityFx`, `flatPressureFx`, `narcoticDepthFx`, `shareWithinFx`, `bestMixFx`, `Sensible`, `NoneBetter`, `gasUsedFx`
 - [Left out](#left-out)
 
 ## Valid values
@@ -825,7 +826,7 @@ pub fn ambient_at(&self, depth: Meters) -> Bar {
     self.surface_pressure + water_pressure(depth, self.meters_per_bar)
 }
 
-fn water_pressure(depth: Meters, meters_per_bar: Meters) -> Bar {
+pub(crate) fn water_pressure(depth: Meters, meters_per_bar: Meters) -> Bar {
     let size = depth.0.unsigned_abs();
     let per_bar = u32::try_from(meters_per_bar.0).unwrap_or(u32::MAX);
     // The quotient with one more bit, to round it.
@@ -3016,8 +3017,7 @@ pub fn max_operating_depth(self, max_ppo2: Bar, meters_per_bar: Meters) -> Optio
         return None;
     }
     let ambient = Bar(divide_by_share(max_ppo2.0, self.o2));
-    let water = ambient - Bar::from_millibar(1000);
-    Some(crate::environment::water_depth(water, meters_per_bar, false).non_negative())
+    Some(water_depth(ambient - FLAT_SURFACE, meters_per_bar, false).non_negative())
 }
 ```
 
@@ -4883,6 +4883,340 @@ fn first_clear_wait(
     }
     debug_assert!(lo <= hi, "the bracket never turns inside out");
     Ok(hi)
+}
+```
+
+## The gas helpers
+
+### `mixWeight`, `densityFx`
+
+**Calculation.** Rounded to a tenth of a g/m³ and then down to a whole one.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- The weight of a mix at 1 bar, in tenths of a g/m³ and steps of `2^-31`. -/
+def mixWeight (g : deco_core.gas.Gas) : ℕ :=
+  g.o2.val * 14102 + nitrogenShare g * 12346 + g.he.val * 1764
+
+/-- `Gas::density`, in g/m³. -/
+def densityFx (g : deco_core.gas.Gas) (p : ℤ) : ℕ :=
+  ((p.toNat * mixWeight g + 2 ^ 39) / 2 ^ 40 + 5 * 2 ^ 31) / 2 ^ 31 / 10
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn density(self, ambient: Bar) -> u32 {
+    // Tenths of a g/m³ per bar, in steps of 2^-31. Below 2^45.
+    let part = |share: Fraction, density: u64| u64::from(share.to_bits()).wrapping_mul(density);
+    let per_bar = part(self.o2, OXYGEN_DENSITY)
+        .wrapping_add(part(self.n2(), NITROGEN_DENSITY))
+        .wrapping_add(part(self.he, HELIUM_DENSITY));
+    debug_assert!(per_bar < 1 << 45, "no mix is denser than oxygen");
+    let steps = mul_shift(ambient.0.max(0).unsigned_abs(), per_bar, BITS);
+    let tenths = steps.saturating_add(5 << 31) >> 31;
+    u32::try_from(tenths / 10).unwrap_or(u32::MAX)
+}
+```
+
+### `flatPressureFx`
+
+**Calculation.** Depths count from a flat 1 bar, as for `max_operating_depth`.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- The pressure at a depth under a flat 1 bar surface, held at `i64::MAX`. -/
+def flatPressureFx (mpb : ℕ) (depth : ℤ) : ℤ :=
+  min (DecoSpec.ambientFx (2 ^ 40) mpb depth) (2 ^ 63 - 1)
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn best_mix(
+    depth: Meters,
+    max_ppo2: Bar,
+    narcotic_depth: Meters,
+    narcotic: Narcotic,
+    meters_per_bar: Meters,
+) -> Option<Self> {
+    if depth.min(narcotic_depth) < Meters::ZERO
+        || max_ppo2 <= Bar::ZERO
+        || meters_per_bar <= Meters::ZERO
+    {
+        return None;
+    }
+    let ambient = FLAT_SURFACE + water_pressure(depth, meters_per_bar);
+    let on_air = FLAT_SURFACE + water_pressure(narcotic_depth, meters_per_bar);
+    let o2 = share_within(max_ppo2, ambient);
+    // Everything but the helium.
+    let rest = match narcotic {
+        Narcotic::Nitrogen => {
+            let n2 = share_within(Bar(portion(on_air.0, Gas::AIR.n2())), ambient);
+            Fraction::from_bits(o2.to_bits().saturating_add(n2.to_bits()))
+        }
+        Narcotic::NitrogenAndOxygen => share_within(on_air, ambient),
+    };
+    debug_assert!(rest <= Fraction::ONE, "a share is at most the whole");
+    Some(Gas::new_unchecked(o2.min(rest), rest.complement()))
+}
+```
+
+### `airNitrogen`, `onAirFx`, `narcoticDepthFx`
+
+**Calculation.** `450971566` is 21% oxygen, so `airNitrogen` is 79%.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- The nitrogen in air, 79%. -/
+def airNitrogen : ℕ := 2 ^ 31 - 450971566
+
+/-- The pressure of air that is as narcotic as a mix at the pressure `p`. -/
+def onAirFx (narcotic : deco_core.gas.Narcotic) (g : deco_core.gas.Gas) (p : ℤ) : ℤ :=
+  match narcotic with
+  | .Nitrogen =>
+    min (DecoSpec.divideByShare (DecoSpec.portionFx p (nitrogenShare g)) airNitrogen : ℤ)
+      (2 ^ 63 - 1)
+  | .NitrogenAndOxygen => DecoSpec.portionFx p (2 ^ 31 - g.he.val)
+
+/-- `Gas::equivalent_narcotic_depth`. -/
+def narcoticDepthFx (narcotic : deco_core.gas.Narcotic) (g : deco_core.gas.Gas) (mpb : ℕ)
+    (depth : ℤ) : ℤ :=
+  max (waterDepthFx (onAirFx narcotic g (flatPressureFx mpb depth) - 2 ^ 40) mpb) 0
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn equivalent_narcotic_depth(
+    self,
+    depth: Meters,
+    narcotic: Narcotic,
+    meters_per_bar: Meters,
+) -> Meters {
+    let ambient = FLAT_SURFACE + water_pressure(depth, meters_per_bar);
+    let on_air = match narcotic {
+        Narcotic::Nitrogen => divide_by_share(portion(ambient.0, self.n2()), Gas::AIR.n2()),
+        Narcotic::NitrogenAndOxygen => portion(ambient.0, self.he.complement()),
+    };
+    water_depth(Bar(on_air) - FLAT_SURFACE, meters_per_bar, false).non_negative()
+}
+```
+
+### `shareWithinFx`
+
+**Calculation.** The quotient can be a step over, so one is taken off.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- `share_within`: the share of `ambient` that comes to `limit`, rounded down. -/
+def shareWithinFx (limit ambient : ℤ) : ℕ :=
+  if ambient ≤ limit then 2 ^ 31
+  else DecoSpec.shareFx limit.toNat ambient.toNat / 2 ^ 33 - 1
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+fn share_within(limit: Bar, ambient: Bar) -> Fraction {
+    if limit >= ambient {
+        return Fraction::ONE;
+    }
+    let part = share(
+        limit.0.max(0).unsigned_abs(),
+        ambient.0.max(0).unsigned_abs(),
+    );
+    // The quotient can be a step over.
+    let steps = u32::try_from(part >> 33).unwrap_or(0);
+    Fraction::from_bits(steps.saturating_sub(1))
+}
+```
+
+### `notHeliumFx`, `bestMixFx`
+
+**Calculation.** The oxygen and the helium.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- The share of a best mix that is not helium: `p` is the pressure at depth, `air` the
+one where air is as narcotic as allowed, and `o2` the oxygen the limit allows. -/
+def notHeliumFx (narcotic : deco_core.gas.Narcotic) (air p : ℤ) (o2 : ℕ) : ℕ :=
+  match narcotic with
+  | .Nitrogen => min (o2 + shareWithinFx (DecoSpec.portionFx air airNitrogen) p) (2 ^ 31)
+  | .NitrogenAndOxygen => shareWithinFx air p
+
+/-- `Gas::best_mix`: the oxygen and the helium. -/
+def bestMixFx (narcotic : deco_core.gas.Narcotic) (limit air p : ℤ) : ℕ × ℕ :=
+  let o2 := shareWithinFx limit p
+  let rest := notHeliumFx narcotic air p o2
+  (min o2 rest, 2 ^ 31 - rest)
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn best_mix(
+    depth: Meters,
+    max_ppo2: Bar,
+    narcotic_depth: Meters,
+    narcotic: Narcotic,
+    meters_per_bar: Meters,
+) -> Option<Self> {
+    if depth.min(narcotic_depth) < Meters::ZERO
+        || max_ppo2 <= Bar::ZERO
+        || meters_per_bar <= Meters::ZERO
+    {
+        return None;
+    }
+    let ambient = FLAT_SURFACE + water_pressure(depth, meters_per_bar);
+    let on_air = FLAT_SURFACE + water_pressure(narcotic_depth, meters_per_bar);
+    let o2 = share_within(max_ppo2, ambient);
+    // Everything but the helium.
+    let rest = match narcotic {
+        Narcotic::Nitrogen => {
+            let n2 = share_within(Bar(portion(on_air.0, Gas::AIR.n2())), ambient);
+            Fraction::from_bits(o2.to_bits().saturating_add(n2.to_bits()))
+        }
+        Narcotic::NitrogenAndOxygen => share_within(on_air, ambient),
+    };
+    debug_assert!(rest <= Fraction::ONE, "a share is at most the whole");
+    Some(Gas::new_unchecked(o2.min(rest), rest.complement()))
+}
+```
+
+### `Sensible`
+
+**Outcome.** There is a mix exactly for these inputs.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- The inputs `Gas::best_mix` has an answer for. -/
+def Sensible (d : deco_core.units.Meters) (limit : deco_core.units.Bar)
+    (nd mpb : deco_core.units.Meters) : Prop :=
+  0 ≤ d.val ∧ 0 ≤ nd.val ∧ 0 < limit.val ∧ 0 < mpb.val
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn best_mix(
+    depth: Meters,
+    max_ppo2: Bar,
+    narcotic_depth: Meters,
+    narcotic: Narcotic,
+    meters_per_bar: Meters,
+) -> Option<Self> {
+    if depth.min(narcotic_depth) < Meters::ZERO
+        || max_ppo2 <= Bar::ZERO
+        || meters_per_bar <= Meters::ZERO
+    {
+        return None;
+    }
+    let ambient = FLAT_SURFACE + water_pressure(depth, meters_per_bar);
+    let on_air = FLAT_SURFACE + water_pressure(narcotic_depth, meters_per_bar);
+    let o2 = share_within(max_ppo2, ambient);
+    // Everything but the helium.
+    let rest = match narcotic {
+        Narcotic::Nitrogen => {
+            let n2 = share_within(Bar(portion(on_air.0, Gas::AIR.n2())), ambient);
+            Fraction::from_bits(o2.to_bits().saturating_add(n2.to_bits()))
+        }
+        Narcotic::NitrogenAndOxygen => share_within(on_air, ambient),
+    };
+    debug_assert!(rest <= Fraction::ONE, "a share is at most the whole");
+    Some(Gas::new_unchecked(o2.min(rest), rest.complement()))
+}
+```
+
+### `WithinBoth`, `NoneBetter`
+
+**Outcome.** What the documentation promises. `p` is the pressure at depth, and `air` the one where air is as narcotic as allowed.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- What `Gas::best_mix` promises, for the pressure `p` at depth: the oxygen is within
+`limit`, and the narcotic gases are within what air has of them at the pressure `air`. -/
+def WithinBoth (narcotic : deco_core.gas.Narcotic) (limit air p : ℤ) (g : deco_core.gas.Gas) :
+    Prop :=
+  DecoSpec.portionFx p g.o2.val ≤ limit ∧
+    match narcotic with
+    | .Nitrogen => DecoSpec.portionFx p (nitrogenShare g) ≤ DecoSpec.portionFx air airNitrogen
+    | .NitrogenAndOxygen => DecoSpec.portionFx p (2 ^ 31 - g.he.val) ≤ air
+
+/-- Two steps more oxygen, or two steps less helium, are too much for a limit. A step
+is `2^-31` of the mix. -/
+def NoneBetter (narcotic : deco_core.gas.Narcotic) (limit air p : ℤ) (g : deco_core.gas.Gas) :
+    Prop :=
+  (g.o2.val + g.he.val < 2 ^ 31 → g.o2.val < 2 ^ 31 → limit * 2 ^ 31 < (g.o2.val + 2) * p) ∧
+    (0 < g.he.val → match narcotic with
+      | .Nitrogen =>
+        DecoSpec.portionFx air airNitrogen * 2 ^ 31 < (nitrogenShare g + 2) * p
+      | .NitrogenAndOxygen => air * 2 ^ 31 < ((2 ^ 31 - g.he.val : ℕ) + 2) * p)
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn best_mix(
+    depth: Meters,
+    max_ppo2: Bar,
+    narcotic_depth: Meters,
+    narcotic: Narcotic,
+    meters_per_bar: Meters,
+) -> Option<Self> {
+    if depth.min(narcotic_depth) < Meters::ZERO
+        || max_ppo2 <= Bar::ZERO
+        || meters_per_bar <= Meters::ZERO
+    {
+        return None;
+    }
+    let ambient = FLAT_SURFACE + water_pressure(depth, meters_per_bar);
+    let on_air = FLAT_SURFACE + water_pressure(narcotic_depth, meters_per_bar);
+    let o2 = share_within(max_ppo2, ambient);
+    // Everything but the helium.
+    let rest = match narcotic {
+        Narcotic::Nitrogen => {
+            let n2 = share_within(Bar(portion(on_air.0, Gas::AIR.n2())), ambient);
+            Fraction::from_bits(o2.to_bits().saturating_add(n2.to_bits()))
+        }
+        Narcotic::NitrogenAndOxygen => share_within(on_air, ambient),
+    };
+    debug_assert!(rest <= Fraction::ONE, "a share is at most the whole");
+    Some(Gas::new_unchecked(o2.min(rest), rest.complement()))
+}
+```
+
+### `perMinuteFx`, `gasUsedFx`
+
+**Calculation.** Rounded once for a minute and once for the whole time.
+
+Lean, in [`Mixes.lean`](DecoModel/Verification/Mixes.lean):
+
+```lean
+/-- What a diver at the pressure `p` breathes in a minute, for `rate` at 1 bar. -/
+def perMinuteFx (rate p : ℤ) : ℕ := (rate.toNat * p.toNat + 2 ^ 39) / 2 ^ 40
+
+/-- `gas_used`, in microlitres: `rate` microlitres a minute for `t` milliseconds. -/
+def gasUsedFx (rate p : ℤ) (t : ℕ) : ℕ := (perMinuteFx rate p * t + 30000) / 60000
+```
+
+Rust, in [`gas.rs`](../../src/gas.rs):
+
+```rust
+pub fn gas_used(surface_rate: Liters, ambient: Bar, duration: Minutes) -> Liters {
+    let size = |value: i64| value.max(0).unsigned_abs();
+    let per_minute = mul_shift(size(surface_rate.0), size(ambient.0), BITS);
+    let used = per_minute
+        .checked_mul(duration.elapsed())
+        .map_or(u64::MAX, |total| total.saturating_add(30_000) / 60_000);
+    Liters(i64::try_from(used).unwrap_or(i64::MAX))
 }
 ```
 

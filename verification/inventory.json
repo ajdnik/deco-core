@@ -680,6 +680,17 @@
       ],
       "minimum_covers": 2,
       "ci_seconds": 4
+    },
+    "verification::gases::best_mix_is_a_gas": {
+      "source": "src/verification/gases.rs",
+      "domain": "Any depths, oxygen limit, water density and narcosis convention; a mix is returned exactly when the inputs make sense, and its shares are at most the whole",
+      "stubs": [
+        "fixed::share, any value",
+        "environment::water_pressure, any pressure",
+        "fixed::scale, verified contract (stub_verified)"
+      ],
+      "minimum_covers": 3,
+      "ci_seconds": 5
     }
   },
   "excluded_experiments": {

@@ -307,6 +307,7 @@ fn accepted_tissues_have_valid_tensions() {
 mod planner;
 
 mod blending;
+mod gases;
 mod gradient;
 mod model_state;
 mod numerical;

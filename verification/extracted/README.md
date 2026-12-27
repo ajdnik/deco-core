@@ -121,6 +121,11 @@ gives.
 | `DecoModel::permits_altitude` | The ceiling is no deeper than `atmospheric_pressure` there | `permits_altitude_spec` |
 | `last_blocked_sample`, `first_clear_wait` | A wait that is refused and a later one that is not, with the horizon clear; then the same a millisecond apart | `last_blocked_spec`, `first_clear_spec` |
 | `DecoModel::time_to_altitude`, `time_to_altitude_within` | `WaitForAltitude` | `time_to_altitude_spec`, `time_to_altitude_within_spec` |
+| `Gas::density` | `densityFx`, up to `2^17` bar | `density_spec`, `densityFx_error` |
+| `Gas::equivalent_narcotic_depth` | `narcoticDepthFx` | `equivalent_narcotic_depth_spec`, `onAirFx_error` |
+| `share_within` | `shareWithinFx`: never over the limit, and at most two steps under | `share_within_spec`, `shareWithinFx_spec` |
+| `Gas::best_mix` | `bestMixFx`, exactly for `Sensible` inputs; `WithinBoth` and `NoneBetter` | `best_mix_spec` |
+| `gas_used` | `gasUsedFx`, up to 3·10⁸ L | `gas_used_spec`, `gasUsedFx_error` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -221,6 +226,11 @@ reports and at the horizon, and is refused a millisecond before the wait is over
 means that it is refused at the horizon. The theorems take the pressure at an altitude as
 `atmospheric_pressure` gives it.
 
+A best mix is within both of its limits, and two steps of `2^-31` more oxygen, or two less
+helium, would be over one. The `_error` theorems say how far rounding can take a density,
+a pressure on air or a volume from the exact formula. The densities of the pure gases are
+taken from BS 8547 and are not something Lean can check.
+
 The definitions the planner rows name, such as `depthOver`, `loopGasFx`,
 `stopPeriods` and everything in `Route.lean` and `Gases.lean`, are made here,
 because `DecoSpec` has none for them. [DEFINITIONS.md](DEFINITIONS.md) sets them
@@ -232,7 +242,7 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
 `Start.lean`, `Plan.lean`, `Ends.lean`, `Constructors.lean`,
-`NoStop.lean` and `Altitude.lean`.
+`NoStop.lean`, `Altitude.lean` and `Mixes.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

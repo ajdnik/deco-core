@@ -24,6 +24,7 @@ mod closed_circuit;
 mod decotengu_parity;
 mod environment;
 mod float_reference;
+mod gas_helpers;
 mod long_exposures;
 mod no_stop_limits;
 mod oxygen;

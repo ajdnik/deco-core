@@ -83,7 +83,7 @@ pub(crate) fn water_depth(water: Bar, meters_per_bar: Meters, up: bool) -> Meter
 }
 
 /// The weight of `depth` of water, rounded to nearest.
-fn water_pressure(depth: Meters, meters_per_bar: Meters) -> Bar {
+pub(crate) fn water_pressure(depth: Meters, meters_per_bar: Meters) -> Bar {
     let size = depth.0.unsigned_abs();
     let per_bar = u32::try_from(meters_per_bar.0).unwrap_or(u32::MAX);
     // The quotient with one more bit, to round it.
