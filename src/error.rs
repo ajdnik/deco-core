@@ -21,6 +21,8 @@ pub enum Field {
     CnsExposure,
     /// A depth.
     Depth,
+    /// A [`DiveConfig`](crate::DiveConfig) descent rate.
+    DescentRate,
     /// A duration, or a zero-length move between two different depths.
     Duration,
     /// Pressure at the end of a transit.
@@ -91,6 +93,7 @@ impl Field {
             Self::AscentRateZone => "ascent rate zone",
             Self::CnsExposure => "CNS exposure",
             Self::Depth => "depth",
+            Self::DescentRate => "descent rate",
             Self::Duration => "duration",
             Self::EndingPressure => "ending pressure",
             Self::FromDepth => "from depth",
@@ -256,6 +259,8 @@ pub enum PlanError {
     StopTooLong,
     /// The gas list was empty.
     NoGases,
+    /// The list of levels was empty.
+    NoLevels,
 }
 
 impl fmt::Display for PlanError {
@@ -274,6 +279,7 @@ impl fmt::Display for PlanError {
             }
             Self::StopTooLong => f.write_str("stop exceeded the maximum permitted length"),
             Self::NoGases => f.write_str("no gases supplied"),
+            Self::NoLevels => f.write_str("no levels supplied"),
         }
     }
 }
@@ -355,6 +361,7 @@ mod tests {
             Field::AscentRateZone,
             Field::CnsExposure,
             Field::Depth,
+            Field::DescentRate,
             Field::Duration,
             Field::EndingPressure,
             Field::FromDepth,

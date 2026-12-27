@@ -68,6 +68,7 @@ inductive error.Field where
 | AscentRateZone : error.Field
 | CnsExposure : error.Field
 | Depth : error.Field
+| DescentRate : error.Field
 | Duration : error.Field
 | EndingPressure : error.Field
 | FromDepth : error.Field
@@ -139,233 +140,33 @@ def ceiling.FactorLine.new.closure := Unit
 @[reducible]
 def ceiling.FactorLine.at.closure := Std.U32
 
-/-- [deco_core::units::Meters]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-@[reducible]
-def units.Meters := Std.I64
-
-/-- [deco_core::fixed::uptake::{closure}]
-    Source: 'src/fixed.rs' -/
-@[reducible]
-def fixed.uptake.closure := Unit
-
-/-- [deco_core::environment::atmospheric_pressure::{closure}]
-    Source: 'src/environment.rs' -/
-@[reducible]
-def environment.atmospheric_pressure.closure := Unit
-
-/-- [deco_core::environment::Environment]
-    Source: 'src/environment.rs'
-    Visibility: public -/
-structure environment.Environment where
-  surface_pressure : units.Bar
-  meters_per_bar : units.Meters
-
-/-- [deco_core::error::PlanError]
-    Source: 'src/error.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive error.PlanError where
-| Calculation : error.Error → error.PlanError
-| AboveCeiling : error.PlanError
-| BudgetExceeded : error.PlanError
-| NoProgress : error.PlanError
-| BufferTooSmall : error.PlanError
-| NoGasWithinMod : error.PlanError
-| NoBreathableGas : error.PlanError
-| StopTooLong : error.PlanError
-| NoGases : error.PlanError
-
-/-- [deco_core::fixed::HalfTime]
-    Source: 'src/fixed.rs' -/
-structure fixed.HalfTime where
-  millis : Std.U32
-  reciprocal : Std.U64
-
-/-- [deco_core::gas::Narcotic]
-    Source: 'src/gas.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive gas.Narcotic where
-| Nitrogen : gas.Narcotic
-| NitrogenAndOxygen : gas.Narcotic
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::density::{closure}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-def gas.Gas.density.closure := Unit
-
 /-- [deco_core::units::Minutes]
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
 @[reducible]
 def units.Minutes := Std.I64
 
-/-- [deco_core::units::Liters]
+/-- [deco_core::units::Meters]
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
 @[reducible]
-def units.Liters := Std.I64
+def units.Meters := Std.I64
 
-/-- [deco_core::gas::gas_used::{closure#1}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-def gas.gas_used.closure_1 := Unit
-
-/-- [deco_core::gas::gas_used::{closure}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-def gas.gas_used.closure := Unit
-
-/-- [deco_core::model::Breaks]
-    Source: 'src/model.rs' -/
-structure model.Breaks where
-  on : units.Minutes
-  off : units.Minutes
+/-- [deco_core::dive::Level]
+    Source: 'src/dive.rs'
+    Visibility: public -/
+structure dive.Level where
+  depth : units.Meters
+  duration : units.Minutes
   gas : _root_.deco_core.gas.Gas
 
-/-- [deco_core::model::Breath]
-    Source: 'src/model.rs' -/
-@[discriminant isize]
-inductive model.Breath where
-| Open : gas.Gas → model.Breath
-| Broken : gas.Gas → model.Breaks → model.Breath
-| Loop : ccr.Rebreather → model.Breath
-
-/-- [deco_core::model::Supply]
-    Source: 'src/model.rs' -/
-@[discriminant isize]
-inductive model.Supply where
-| Open : gas.Gas → model.Supply
-| Loop : ccr.Rebreather → model.Supply
-
-/-- [deco_core::units::Scalar]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+/-- [deco_core::dive::LoopLevel]
+    Source: 'src/dive.rs'
     Visibility: public -/
-@[reducible]
-def units.Scalar := Std.I64
-
-/-- [deco_core::oxygen::OxygenExposure]
-    Source: 'src/oxygen.rs'
-    Visibility: public -/
-structure oxygen.OxygenExposure where
-  cns_fraction : units.Scalar
-  otu : units.Scalar
-
-/-- [deco_core::oxygen::first_at_or_above::{closure}]
-    Source: 'src/oxygen.rs' -/
-@[reducible]
-def oxygen.first_at_or_above.closure := units.Bar
-
-/-- [deco_core::model::charge_slices::{closure}]
-    Source: 'src/model.rs' -/
-def model.charge_slices.closure (T0 : Type _) := Std.I64 × Std.I64
-
-/-- [deco_core::model::sample_time::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.sample_time.closure := Unit
-
-/-- [deco_core::model::Ndl]
-    Source: 'src/model.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive model.Ndl where
-| AlreadyInDecompression : model.Ndl
-| Limit : units.Minutes → model.Ndl
-| BeyondHorizon : units.Minutes → model.Ndl
-| Unlimited : model.Ndl
-
-/-- [deco_core::tissue::Tissues]
-    Source: 'src/tissue.rs'
-    Visibility: public -/
-structure tissue.Tissues where
-  n2 : Array units.Bar 16#usize
-  he : Array units.Bar 16#usize
-
-/-- [deco_core::tables::Variant]
-    Source: 'src/tables.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive tables.Variant where
-| A : tables.Variant
-| B : tables.Variant
-| C : tables.Variant
-
-/-- [deco_core::model::ModelSnapshot]
-    Source: 'src/model.rs'
-    Visibility: public -/
-structure model.ModelSnapshot where
-  version : Std.U32
-  tissues : tissue.Tissues
-  oxygen : oxygen.OxygenExposure
-  environment : environment.Environment
-  variant : tables.Variant
-  gradient_factors : gradient.GradientFactors
-  gradient_reference : core.option.Option units.Bar
-
-/-- [deco_core::model::DecoModel]
-    Source: 'src/model.rs'
-    Visibility: public -/
-structure model.DecoModel where
-  tissues : tissue.Tissues
-  oxygen : oxygen.OxygenExposure
-  environment : environment.Environment
-  variant : tables.Variant
-  gradient_factors : gradient.GradientFactors
-  gradient_reference : core.option.Option units.Bar
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::validate::{closure}]
-    Source: 'src/tissue.rs' -/
-@[reducible]
-def tissue.Tissues.validate.closure := Unit
-
-/-- [deco_core::tables::GasTable]
-    Source: 'src/tables.rs'
-    Visibility: public -/
-structure tables.GasTable where
-  half_times : Array units.Minutes 16#usize
-  a : Array units.Bar 16#usize
-  b : Array units.Fraction 16#usize
-  kinetics : Array fixed.HalfTime 16#usize
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::refresh_gradient_reference::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.refresh_gradient_reference.closure :=
-  core.option.Option units.Bar
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::refresh_gradient_reference::{closure}::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.refresh_gradient_reference.closure.closure := units.Bar
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.set_environment.closure := environment.Environment
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::restore::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.restore.closure := environment.Environment
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::ramp_unchecked::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.ramp_unchecked.closure := gas.Gas
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::loop_piece_unchecked::{closure}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.loop_piece_unchecked.closure := ccr.Rebreather
-
-/-- [deco_core::plan::RateZone]
-    Source: 'src/plan.rs' -/
-structure plan.RateZone where
+structure dive.LoopLevel where
   depth : units.Meters
-  rate : units.Meters
+  duration : units.Minutes
+  ccr : ccr.Rebreather
 
 /-- [deco_core::plan::SetpointChange]
     Source: 'src/plan.rs' -/
@@ -373,15 +174,11 @@ structure plan.SetpointChange where
   depth : units.Meters
   setpoint : units.Bar
 
-/-- [deco_core::plan::Stop]
-    Source: 'src/plan.rs'
-    Visibility: public -/
-structure plan.Stop where
+/-- [deco_core::plan::RateZone]
+    Source: 'src/plan.rs' -/
+structure plan.RateZone where
   depth : units.Meters
-  duration : units.Minutes
-  gas : _root_.deco_core.gas.Gas
-  break_minutes : units.Minutes
-  break_gas : core.option.Option _root_.deco_core.gas.Gas
+  rate : units.Meters
 
 /-- [deco_core::plan::AscentConfig]
     Source: 'src/plan.rs'
@@ -406,6 +203,24 @@ structure plan.AscentConfig where
   break_off_minutes : Std.U32
   break_above_ppo2 : units.Bar
 
+/-- [deco_core::dive::DiveConfig]
+    Source: 'src/dive.rs'
+    Visibility: public -/
+structure dive.DiveConfig where
+  descent_rate : units.Meters
+  max_ppo2 : units.Bar
+  ascent : plan.AscentConfig
+
+/-- [deco_core::plan::Stop]
+    Source: 'src/plan.rs'
+    Visibility: public -/
+structure plan.Stop where
+  depth : units.Meters
+  duration : units.Minutes
+  gas : _root_.deco_core.gas.Gas
+  break_minutes : units.Minutes
+  break_gas : core.option.Option _root_.deco_core.gas.Gas
+
 /-- [deco_core::plan::AscentSummary]
     Source: 'src/plan.rs'
     Visibility: public -/
@@ -415,6 +230,154 @@ structure plan.AscentSummary where
   stop_time : units.Minutes
   started_above_ceiling : Bool
 
+/-- [deco_core::tissue::Tissues]
+    Source: 'src/tissue.rs'
+    Visibility: public -/
+structure tissue.Tissues where
+  n2 : Array units.Bar 16#usize
+  he : Array units.Bar 16#usize
+
+/-- [deco_core::tables::Variant]
+    Source: 'src/tables.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive tables.Variant where
+| A : tables.Variant
+| B : tables.Variant
+| C : tables.Variant
+
+/-- [deco_core::units::Scalar]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+@[reducible]
+def units.Scalar := Std.I64
+
+/-- [deco_core::oxygen::OxygenExposure]
+    Source: 'src/oxygen.rs'
+    Visibility: public -/
+structure oxygen.OxygenExposure where
+  cns_fraction : units.Scalar
+  otu : units.Scalar
+
+/-- [deco_core::environment::Environment]
+    Source: 'src/environment.rs'
+    Visibility: public -/
+structure environment.Environment where
+  surface_pressure : units.Bar
+  meters_per_bar : units.Meters
+
+/-- [deco_core::model::DecoModel]
+    Source: 'src/model.rs'
+    Visibility: public -/
+structure model.DecoModel where
+  tissues : tissue.Tissues
+  oxygen : oxygen.OxygenExposure
+  environment : environment.Environment
+  variant : tables.Variant
+  gradient_factors : gradient.GradientFactors
+  gradient_reference : core.option.Option units.Bar
+
+/-- [deco_core::dive::DiveSummary]
+    Source: 'src/dive.rs'
+    Visibility: public -/
+structure dive.DiveSummary where
+  run_time : units.Minutes
+  bottom_time : units.Minutes
+  ascent : plan.AscentSummary
+  after : model.DecoModel
+
+/-- [deco_core::model::Supply]
+    Source: 'src/model.rs' -/
+@[discriminant isize]
+inductive model.Supply where
+| Open : gas.Gas → model.Supply
+| Loop : ccr.Rebreather → model.Supply
+
+/-- [deco_core::dive::Stay]
+    Source: 'src/dive.rs' -/
+structure dive.Stay where
+  depth : units.Meters
+  duration : units.Minutes
+  supply : model.Supply
+
+/-- [deco_core::plan::usable_gas::{closure}]
+    Source: 'src/plan.rs' -/
+@[reducible]
+def plan.usable_gas.closure := Slice gas.Gas
+
+/-- [deco_core::error::PlanError]
+    Source: 'src/error.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive error.PlanError where
+| Calculation : error.Error → error.PlanError
+| AboveCeiling : error.PlanError
+| BudgetExceeded : error.PlanError
+| NoProgress : error.PlanError
+| BufferTooSmall : error.PlanError
+| NoGasWithinMod : error.PlanError
+| NoBreathableGas : error.PlanError
+| StopTooLong : error.PlanError
+| NoGases : error.PlanError
+| NoLevels : error.PlanError
+
+/-- [deco_core::fixed::HalfTime]
+    Source: 'src/fixed.rs' -/
+structure fixed.HalfTime where
+  millis : Std.U32
+  reciprocal : Std.U64
+
+/-- [deco_core::tables::GasTable]
+    Source: 'src/tables.rs'
+    Visibility: public -/
+structure tables.GasTable where
+  half_times : Array units.Minutes 16#usize
+  a : Array units.Bar 16#usize
+  b : Array units.Fraction 16#usize
+  kinetics : Array fixed.HalfTime 16#usize
+
+/-- [deco_core::fixed::uptake::{closure}]
+    Source: 'src/fixed.rs' -/
+@[reducible]
+def fixed.uptake.closure := Unit
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::refresh_gradient_reference::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.refresh_gradient_reference.closure :=
+  core.option.Option units.Bar
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::refresh_gradient_reference::{closure}::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.refresh_gradient_reference.closure.closure := units.Bar
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ramp_unchecked::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.ramp_unchecked.closure := gas.Gas
+
+/-- [deco_core::oxygen::first_at_or_above::{closure}]
+    Source: 'src/oxygen.rs' -/
+@[reducible]
+def oxygen.first_at_or_above.closure := units.Bar
+
+/-- [deco_core::model::charge_slices::{closure}]
+    Source: 'src/model.rs' -/
+def model.charge_slices.closure (T0 : Type _) := Std.I64 × Std.I64
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::validate::{closure}]
+    Source: 'src/tissue.rs' -/
+@[reducible]
+def tissue.Tissues.validate.closure := Unit
+
+/-- [deco_core::plan::HoldSearch]
+    Source: 'src/plan.rs' -/
+structure plan.HoldSearch where
+  lo : Std.U32
+  hi : core.option.Option Std.U32
+  trial : Std.U32
+
 /-- [deco_core::plan::AscentTotals]
     Source: 'src/plan.rs'
     Visibility: public -/
@@ -423,21 +386,20 @@ structure plan.AscentTotals where
   stop_time : units.Minutes
   started_above_ceiling : Bool
 
-/-- [deco_core::plan::AscentStep]
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[discriminant isize]
-inductive plan.AscentStep where
-| Working : plan.AscentStep
-| Stop : plan.Stop → plan.AscentStep
-| Surfaced : plan.AscentTotals → plan.AscentStep
+/-- [deco_core::model::Breaks]
+    Source: 'src/model.rs' -/
+structure model.Breaks where
+  on : units.Minutes
+  off : units.Minutes
+  gas : _root_.deco_core.gas.Gas
 
-/-- [deco_core::plan::HoldSearch]
-    Source: 'src/plan.rs' -/
-structure plan.HoldSearch where
-  lo : Std.U32
-  hi : core.option.Option Std.U32
-  trial : Std.U32
+/-- [deco_core::model::Breath]
+    Source: 'src/model.rs' -/
+@[discriminant isize]
+inductive model.Breath where
+| Open : gas.Gas → model.Breath
+| Broken : gas.Gas → model.Breaks → model.Breath
+| Loop : ccr.Rebreather → model.Breath
 
 /-- [deco_core::plan::Phase]
     Source: 'src/plan.rs' -/
@@ -465,10 +427,19 @@ structure plan.AscentPlanner where
   ccr : core.option.Option ccr.Rebreather
   phase : plan.Phase
 
-/-- [deco_core::plan::usable_gas::{closure}]
-    Source: 'src/plan.rs' -/
+/-- [deco_core::plan::AscentStep]
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive plan.AscentStep where
+| Working : plan.AscentStep
+| Stop : plan.Stop → plan.AscentStep
+| Surfaced : plan.AscentTotals → plan.AscentStep
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::loop_piece_unchecked::{closure}]
+    Source: 'src/model.rs' -/
 @[reducible]
-def plan.usable_gas.closure := Slice gas.Gas
+def model.DecoModel.loop_piece_unchecked.closure := ccr.Rebreather
 
 /-- [deco_core::plan::breaks_at::{closure}]
     Source: 'src/plan.rs' -/
@@ -481,15 +452,91 @@ structure plan.Leg where
   «to» : units.Meters
   duration : units.Minutes
 
+/-- [deco_core::plan::check_loop_oxygen::{closure}]
+    Source: 'src/plan.rs' -/
+def plan.check_loop_oxygen.closure :=
+  ccr.Rebreather × plan.AscentConfig × environment.Environment
+
+/-- [deco_core::dive::check_supply::{closure}]
+    Source: 'src/dive.rs' -/
+@[reducible]
+def dive.check_supply.closure := Unit
+
 /-- [deco_core::plan::LoopAscentPlanner]
     Source: 'src/plan.rs'
     Visibility: public -/
 @[reducible]
 def plan.LoopAscentPlanner := plan.AscentPlanner
 
-/-- [deco_core::plan::check_loop_oxygen::{closure}]
-    Source: 'src/plan.rs' -/
-def plan.check_loop_oxygen.closure :=
-  ccr.Rebreather × plan.AscentConfig × environment.Environment
+/-- [deco_core::environment::atmospheric_pressure::{closure}]
+    Source: 'src/environment.rs' -/
+@[reducible]
+def environment.atmospheric_pressure.closure := Unit
+
+/-- [deco_core::gas::Narcotic]
+    Source: 'src/gas.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive gas.Narcotic where
+| Nitrogen : gas.Narcotic
+| NitrogenAndOxygen : gas.Narcotic
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::density::{closure}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.Gas.density.closure := Unit
+
+/-- [deco_core::units::Liters]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+@[reducible]
+def units.Liters := Std.I64
+
+/-- [deco_core::gas::gas_used::{closure#1}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure_1 := Unit
+
+/-- [deco_core::gas::gas_used::{closure}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure := Unit
+
+/-- [deco_core::model::sample_time::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.sample_time.closure := Unit
+
+/-- [deco_core::model::Ndl]
+    Source: 'src/model.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive model.Ndl where
+| AlreadyInDecompression : model.Ndl
+| Limit : units.Minutes → model.Ndl
+| BeyondHorizon : units.Minutes → model.Ndl
+| Unlimited : model.Ndl
+
+/-- [deco_core::model::ModelSnapshot]
+    Source: 'src/model.rs'
+    Visibility: public -/
+structure model.ModelSnapshot where
+  version : Std.U32
+  tissues : tissue.Tissues
+  oxygen : oxygen.OxygenExposure
+  environment : environment.Environment
+  variant : tables.Variant
+  gradient_factors : gradient.GradientFactors
+  gradient_reference : core.option.Option units.Bar
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.set_environment.closure := environment.Environment
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::restore::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.restore.closure := environment.Environment
 
 end deco_core

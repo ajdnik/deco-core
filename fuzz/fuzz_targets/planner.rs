@@ -170,6 +170,10 @@ fuzz_target!(|data: &[u8]| {
         loop_ascent(&mut input, &model, from, &config);
         assert_eq!(model, before);
     }
+    if !input.byte().is_multiple_of(2) {
+        whole_dive(&mut input, &model, &gases, &config);
+        assert_eq!(model, before);
+    }
     // Entries past the returned stops are untouched.
     if let Some(written) = written {
         assert!(out[written..capacity].iter().all(|stop| *stop == sentinel));
@@ -289,4 +293,55 @@ fn loop_ascent(input: &mut Input, model: &DecoModel, from: Meters, config: &Asce
         panic!("the stepped loop plan outlasted the budget");
     })();
     assert_eq!(whole, stepped);
+}
+
+/// Plan a whole dive, and make the calls it stands for one by one.
+fn whole_dive(input: &mut Input, model: &DecoModel, gases: &[Gas], ascent: &AscentConfig) {
+    let rate = input.meters(Meters::new(20), Meters::new(60));
+    let config = DiveConfig::default()
+        .with_ascent(*ascent)
+        .with_descent_rate(rate)
+        .with_max_ppo2(input.bar(Bar::from_millibar(1400), Bar::from_millibar(3000)));
+    let mut levels = Vec::new();
+    for _ in 0..input.byte() % 4 {
+        levels.push(Level::new(input.depth(), input.duration(), input.gas()));
+    }
+    let mut out = [Stop::default(); 32];
+    let Ok(dive) = model.plan_dive(&levels, gases, &config, &mut out) else {
+        return;
+    };
+    let time = |distance: Meters, rate: Meters| {
+        let ms = (i128::from(distance.to_bits()) * 60_000 + i128::from(rate.to_bits() / 2))
+            / i128::from(rate.to_bits());
+        let least = i64::from(distance > Meters::ZERO);
+        Minutes::from_millis((ms as i64).max(least))
+    };
+    let mut diver = *model;
+    let (mut at, mut gas) = (Meters::ZERO, levels[0].gas);
+    let mut bottom_time = Minutes::ZERO;
+    for level in &levels {
+        let down = level.depth > at;
+        let travel = if down {
+            gas = level.gas;
+            time(level.depth - at, rate)
+        } else {
+            time(at - level.depth, ascent.ascent_rate())
+        };
+        diver.record_transit(at, level.depth, travel, gas).unwrap();
+        assert!(diver.ceiling() <= level.depth);
+        diver
+            .record(level.depth, level.duration - travel, level.gas)
+            .unwrap();
+        (at, gas) = (level.depth, level.gas);
+        bottom_time += level.duration;
+        let ambient = model.environment().ambient_at(level.depth);
+        assert!(gas.ppo2(ambient) + ROUNDING >= ascent.min_ppo2());
+    }
+    let mut expected = [Stop::default(); 32];
+    let plan = diver.plan_ascent(at, gases, ascent, &mut expected).unwrap();
+    assert_eq!(dive.ascent, plan);
+    assert_eq!(dive.bottom_time, bottom_time);
+    assert_eq!(dive.run_time, bottom_time + plan.time_to_surface);
+    assert_model(&dive.after);
+    assert!(!dive.after.in_decompression());
 }

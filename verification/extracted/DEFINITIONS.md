@@ -61,6 +61,7 @@ Lean works on the stored integers.
 - [No-stop limits](#no-stop-limits): `SupplyValid`, `supplyPpo2Fx`, `HeldAt`, `SettledAt`, `OwesStop`, `CheckFails`, `NoStopUnder`
 - [The wait before an altitude](#the-wait-before-an-altitude): `RestedFor`, `Blocked`, `WaitForAltitude`
 - [The gas helpers](#the-gas-helpers): `densityFx`, `flatPressureFx`, `narcoticDepthFx`, `shareWithinFx`, `bestMixFx`, `Sensible`, `NoneBetter`, `gasUsedFx`
+- [Planning a whole dive](#planning-a-whole-dive): `DiveAccepted`, `SupplyAllowed`, `travelTime`, `staySegment`, `Moved`, `surfaceBefore`, `bottomTime`, `Surfaces`, `DivePlanned`
 - [Left out](#left-out)
 
 ## Valid values
@@ -2777,7 +2778,7 @@ def timeForFx (distance rate : ℤ) : ℤ :=
 Rust, in [`plan.rs`](../../src/plan.rs):
 
 ```rust
-fn time_for(distance: Meters, rate: Meters) -> Minutes {
+pub(crate) fn time_for(distance: Meters, rate: Meters) -> Minutes {
     if distance <= Meters::ZERO {
         return Minutes::ZERO;
     }
@@ -3065,7 +3066,7 @@ pub fn is_within_mod(
     }
 }
 
-fn usable_gas(
+pub(crate) fn usable_gas(
     gases: &[Gas],
     deep: Meters,
     shallow: Meters,
@@ -3134,7 +3135,7 @@ def chooseFx (c : deco_core.plan.AscentConfig) (e : deco_core.environment.Enviro
 Rust, in [`plan.rs`](../../src/plan.rs):
 
 ```rust
-fn usable_gas(
+pub(crate) fn usable_gas(
     gases: &[Gas],
     deep: Meters,
     shallow: Meters,
@@ -3261,7 +3262,7 @@ def LoopBreathable (c : deco_core.plan.AscentConfig) (e : deco_core.environment.
 Rust, in [`plan.rs`](../../src/plan.rs):
 
 ```rust
-fn check_loop_oxygen(
+pub(crate) fn check_loop_oxygen(
     deep: &Rebreather,
     start: Meters,
     config: &AscentConfig,
@@ -4334,8 +4335,8 @@ def Reported (buffer : List deco_core.plan.Stop) (stops : List deco_core.plan.St
 Rust, in [`plan.rs`](../../src/plan.rs):
 
 ```rust
-fn run<'o>(
-    mut self,
+pub(crate) fn run<'o>(
+    &mut self,
     gases: &[Gas],
     out: &'o mut [Stop],
 ) -> Result<AscentSummary<'o>, PlanError> {
@@ -4457,7 +4458,7 @@ def SupplyValid : deco_core.model.Supply → Prop
 Rust, in [`model.rs`](../../src/model.rs):
 
 ```rust
-enum Supply {
+pub(crate) enum Supply {
     Open(Gas),
     Loop(Rebreather),
 }
@@ -5220,6 +5221,461 @@ pub fn gas_used(surface_rate: Liters, ambient: Bar, duration: Minutes) -> Liters
 }
 ```
 
+## Planning a whole dive
+
+### `limitsOf`, `DiveAccepted`
+
+**Condition.** The ascent's settings have to be good for the ascent and, with the other oxygen limit, for the levels.
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- `AscentConfig::at_levels`: the limits before the ascent. The oxygen limit is the one
+for the levels, a depth is met exactly, and no setpoint changes. -/
+def limitsOf (c : deco_core.dive.DiveConfig) : deco_core.plan.AscentConfig :=
+  { c.ascent with
+    max_ppo2 := c.max_ppo2
+    gas_switch_tolerance := deco_core.units.Meters.ZERO
+    setpoint_change_count := 0#u8 }
+
+/-- What `DiveConfig::validate` accepts. -/
+def DiveAccepted (c : deco_core.dive.DiveConfig) : Prop :=
+  ConfigAccepted c.ascent ∧ 0 < c.descent_rate.val ∧ ConfigAccepted (limitsOf c)
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs), [`dive.rs`](../../src/dive.rs):
+
+```rust
+pub(crate) const fn at_levels(&self, max_ppo2: Bar) -> AscentConfig {
+    let mut limits = *self;
+    limits.max_ppo2 = max_ppo2;
+    limits.gas_switch_tolerance = Meters::ZERO;
+    limits.setpoint_change_count = 0;
+    limits
+}
+
+pub fn validate(&self) -> Result<(), Error> {
+    AscentConfig::validate(&self.ascent)?;
+    crate::error::positive(self.descent_rate.0, Field::DescentRate)?;
+    AscentConfig::validate(&self.ascent.at_levels(self.max_ppo2))
+}
+```
+
+### `SupplyAllowed`
+
+**Condition.** 
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- A supply that may be breathed from `deep` up to `shallow`. A loop is judged at the deep
+end, where it holds the most oxygen. -/
+def SupplyAllowed (c : deco_core.plan.AscentConfig) (e : deco_core.environment.Environment)
+    (deep shallow : ℤ) : deco_core.model.Supply → Prop
+  | .Open g => Usable c e deep shallow g
+  | .Loop l => LoopBreathable c e l deep
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn check_supply(
+    supply: Supply,
+    deep: Meters,
+    shallow: Meters,
+    limits: &AscentConfig,
+    env: &Environment,
+) -> Result<(), PlanError> {
+    match supply {
+        Supply::Open(gas) => usable_gas(&[gas], deep, shallow, limits, env).map(|_| ()),
+        Supply::Loop(ccr) => check_loop_oxygen(&ccr, deep, limits, env),
+    }
+}
+```
+
+### `onTheWay`, `travelTime`
+
+**Calculation.** What is breathed between two levels, and how long that takes.
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- What is breathed from one level to the next: the switch is made at the shallower end. -/
+def onTheWay (a b : deco_core.dive.Stay) : deco_core.model.Supply :=
+  if a.depth.val < b.depth.val then b.supply else a.supply
+
+/-- How long it takes from one level to the next, in milliseconds. -/
+def travelTime (c : deco_core.dive.DiveConfig) (a b : deco_core.dive.Stay) : ℤ :=
+  if a.depth.val < b.depth.val then timeForFx (b.depth.val - a.depth.val) c.descent_rate.val
+  else timeForFx (a.depth.val - b.depth.val) c.ascent.ascent_rate.val
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn go_to(&mut self, from: &Stay, to: Stay, config: &DiveConfig) -> Result<Stay, PlanError> {
+    crate::error::nonnegative(to.depth.0, Field::Depth)?;
+    crate::error::positive(to.duration.0, Field::Duration)?;
+    let env = *self.environment();
+    crate::error::pressure(env.ambient_at(to.depth), Field::Depth)?;
+    let down = to.depth > from.depth;
+    // The switch is made at the shallower end.
+    let on_the_way = if down { to.supply } else { from.supply };
+    let travel = if down {
+        time_for(to.depth - from.depth, config.descent_rate)
+    } else {
+        time_for(from.depth - to.depth, config.ascent.ascent_rate)
+    };
+    let limits = config.ascent.at_levels(config.max_ppo2);
+    let (deep, shallow) = (from.depth.max(to.depth), from.depth.min(to.depth));
+    check_supply(on_the_way, deep, shallow, &limits, &env)?;
+    check_supply(to.supply, to.depth, to.depth, &limits, &env)?;
+    if travel > to.duration {
+        return Err(Error::InvalidInput(Field::Duration).into());
+    }
+    self.record_travel(from.depth, to.depth, travel, on_the_way)?;
+    if self.ceiling() > to.depth {
+        return Err(PlanError::AboveCeiling);
+    }
+    debug_assert!(travel <= to.duration, "the travel fits in the level");
+    self.record_stay(to.depth, to.duration - travel, to.supply)?;
+    Ok(to)
+}
+```
+
+### `travelSegment`, `staySegment`
+
+**Calculation.** `move` and `stay` are open circuit, and the other two are the loop.
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- The change of depth `DecoSpec` works out for a supply. -/
+def travelSegment (a b : ℤ) (t : ℕ) : deco_core.model.Supply → DecoSpec.Segment
+  | .Open g => .move a b g.o2.val g.he.val t
+  | .Loop l => .loopMove a b l.setpoint.val l.diluent.o2.val l.diluent.he.val t
+
+/-- The stay `DecoSpec` works out for a supply. -/
+def staySegment (d : ℤ) (t : ℕ) : deco_core.model.Supply → DecoSpec.Segment
+  | .Open g => .stay d g.o2.val g.he.val t
+  | .Loop l => .loopStay d l.setpoint.val l.diluent.o2.val l.diluent.he.val t
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn record_travel(
+    &mut self,
+    from: Meters,
+    to: Meters,
+    duration: Minutes,
+    supply: Supply,
+) -> Result<(), Error> {
+    match supply {
+        Supply::Open(gas) => self.record_transit(from, to, duration, gas),
+        Supply::Loop(ccr) => self.record_loop_transit(from, to, duration, &ccr),
+    }
+}
+
+fn record_stay(
+    &mut self,
+    depth: Meters,
+    duration: Minutes,
+    supply: Supply,
+) -> Result<(), Error> {
+    match supply {
+        Supply::Open(gas) => self.record(depth, duration, gas),
+        Supply::Loop(ccr) => self.record_loop(depth, duration, &ccr),
+    }
+}
+```
+
+### `Took`, `Moved`
+
+**Outcome.** **The heart of it:** the checks, the travel, the ceiling on arrival and the stay, in that order.
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- `r` is `m` after a segment, which may take no time. -/
+def Took (m : deco_core.model.DecoModel) (s : DecoSpec.Segment)
+    (r : deco_core.model.DecoModel) : Prop :=
+  (s.duration = 0 ∧ r = m) ∨ (0 < s.duration ∧ AfterSegment m r s)
+
+/-- The diver `m` at the level `a` goes to the level `b` and stays there, which leaves `r`.
+Everything breathed is within the limits, there is time to get there, and the ceiling is no
+deeper than the level on arrival. -/
+def Moved (c : deco_core.dive.DiveConfig) (m : deco_core.model.DecoModel)
+    (a b : deco_core.dive.Stay) (r : deco_core.model.DecoModel) : Prop :=
+  0 ≤ b.depth.val ∧ 0 < b.duration.val ∧ Accepted m b.depth ∧
+    SupplyAllowed (limitsOf c) m.environment (max a.depth.val b.depth.val)
+      (min a.depth.val b.depth.val) (onTheWay a b) ∧
+    SupplyAllowed (limitsOf c) m.environment b.depth.val b.depth.val b.supply ∧
+    travelTime c a b ≤ b.duration.val ∧
+    ∃ arrived,
+      Took m (travelSegment a.depth.val b.depth.val (travelTime c a b).toNat (onTheWay a b))
+        arrived ∧
+      ceilingOf arrived ≤ b.depth.val ∧
+      Took arrived (staySegment b.depth.val (b.duration.val - travelTime c a b).toNat b.supply) r
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn go_to(&mut self, from: &Stay, to: Stay, config: &DiveConfig) -> Result<Stay, PlanError> {
+    crate::error::nonnegative(to.depth.0, Field::Depth)?;
+    crate::error::positive(to.duration.0, Field::Duration)?;
+    let env = *self.environment();
+    crate::error::pressure(env.ambient_at(to.depth), Field::Depth)?;
+    let down = to.depth > from.depth;
+    // The switch is made at the shallower end.
+    let on_the_way = if down { to.supply } else { from.supply };
+    let travel = if down {
+        time_for(to.depth - from.depth, config.descent_rate)
+    } else {
+        time_for(from.depth - to.depth, config.ascent.ascent_rate)
+    };
+    let limits = config.ascent.at_levels(config.max_ppo2);
+    let (deep, shallow) = (from.depth.max(to.depth), from.depth.min(to.depth));
+    check_supply(on_the_way, deep, shallow, &limits, &env)?;
+    check_supply(to.supply, to.depth, to.depth, &limits, &env)?;
+    if travel > to.duration {
+        return Err(Error::InvalidInput(Field::Duration).into());
+    }
+    self.record_travel(from.depth, to.depth, travel, on_the_way)?;
+    if self.ceiling() > to.depth {
+        return Err(PlanError::AboveCeiling);
+    }
+    debug_assert!(travel <= to.duration, "the travel fits in the level");
+    self.record_stay(to.depth, to.duration - travel, to.supply)?;
+    Ok(to)
+}
+```
+
+### `openStay`, `loopStay`, `surfaceBefore`
+
+**Condition.** 
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- `Stay::open` and `Stay::on_loop`. -/
+def openStay (l : deco_core.dive.Level) : deco_core.dive.Stay :=
+  { depth := l.depth, duration := l.duration, supply := .Open l.gas }
+
+def loopStay (l : deco_core.dive.LoopLevel) : deco_core.dive.Stay :=
+  { depth := l.depth, duration := l.duration, supply := .Loop l.ccr }
+
+/-- `Stay::before`: the diver at the surface, about to go down to the first level. -/
+def surfaceBefore (first : deco_core.dive.Stay) : deco_core.dive.Stay :=
+  { first with depth := deco_core.units.Meters.ZERO, duration := deco_core.units.Minutes.ZERO }
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+fn open(level: &Level) -> Stay {
+    Stay {
+        depth: level.depth,
+        duration: level.duration,
+        supply: Supply::Open(level.gas),
+    }
+}
+
+fn on_loop(level: &LoopLevel) -> Stay {
+    Stay {
+        depth: level.depth,
+        duration: level.duration,
+        supply: Supply::Loop(level.ccr),
+    }
+}
+
+fn before(first: &Stay) -> Stay {
+    Stay {
+        depth: Meters::ZERO,
+        duration: Minutes::ZERO,
+        supply: first.supply,
+    }
+}
+```
+
+### `Dived`, `bottomTime`
+
+**Outcome.** Each level starts from the one before it. The times add up to the bottom time.
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- The diver goes from one level to the next, to the end of the list. -/
+inductive Dived (c : deco_core.dive.DiveConfig) :
+    deco_core.model.DecoModel → deco_core.dive.Stay → List deco_core.dive.Stay →
+      deco_core.model.DecoModel → deco_core.dive.Stay → Prop
+  | arrived (m a) : Dived c m a [] m a
+  | level {m m' r a b last rest} : Moved c m a b m' → Dived c m' b rest r last →
+      Dived c m a (b :: rest) r last
+
+/-- The levels' times together. -/
+def bottomTime (levels : List deco_core.dive.Stay) : ℤ :=
+  (levels.map fun s => s.duration.val).sum
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+pub fn plan_dive<'o>(
+    &self,
+    levels: &[Level],
+    gases: &[Gas],
+    config: &DiveConfig,
+    out: &'o mut [Stop],
+) -> Result<DiveSummary<'o>, PlanError> {
+    config.validate()?;
+    self.validate()?;
+    let Some(first) = levels.first() else {
+        return Err(PlanError::NoLevels);
+    };
+    let mut diver = *self;
+    let mut at = Stay::before(&Stay::open(first));
+    let mut bottom_time = Minutes::ZERO;
+    for level in levels {
+        at = diver.go_to(&at, Stay::open(level), config)?;
+        bottom_time += at.duration;
+    }
+    debug_assert!(bottom_time > Minutes::ZERO, "every level takes time");
+    let mut planner = diver.ascent_planner(at.depth, gases, &config.ascent)?;
+    let ascent = planner.run(gases, out)?;
+    Ok(DiveSummary::of(bottom_time, ascent, *planner.model()))
+}
+```
+
+### `Leads`, `Surfaces`
+
+**Outcome.** `run` leaves the planner that has just surfaced, and `after` is its model.
+
+Lean, in [`Plan.lean`](DecoModel/Verification/Plan.lean):
+
+```lean
+/-- Calling `step` leads from the first planner to the second, and it has not surfaced or
+failed on the way. -/
+inductive Leads (step : deco_core.plan.AscentPlanner →
+    RustM (core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError ×
+      deco_core.plan.AscentPlanner)) :
+    deco_core.plan.AscentPlanner → deco_core.plan.AscentPlanner → Prop
+  | here (p) : Leads step p p
+  | step {p p' q o} : step p = ok (o, p') → GoesOn o → Leads step p' q → Leads step p q
+
+/-- Calling `step` on `p` again and again surfaces in the end, with the totals `t`, and
+leaves the planner `p'`. -/
+def Surfaces (step : deco_core.plan.AscentPlanner →
+    RustM (core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError ×
+      deco_core.plan.AscentPlanner)) (p : deco_core.plan.AscentPlanner)
+    (t : deco_core.plan.AscentTotals) (p' : deco_core.plan.AscentPlanner) : Prop :=
+  ∃ q, Leads step p q ∧ step q = ok (.Ok (.Surfaced t), p')
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs):
+
+```rust
+pub(crate) fn run<'o>(
+    &mut self,
+    gases: &[Gas],
+    out: &'o mut [Stop],
+) -> Result<AscentSummary<'o>, PlanError> {
+    let mut budget = self.config.max_iterations;
+    let mut written = 0usize;
+    // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
+    loop {
+        spend_iteration(&mut budget)?;
+        match self.step(gases)? {
+            AscentStep::Working => {}
+            AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
+            AscentStep::Surfaced(totals) => {
+                debug_assert!(written <= out.len(), "never write past the buffer");
+                return Ok(AscentSummary::of(written_prefix(out, written), totals));
+            }
+        }
+    }
+}
+```
+
+### `DivePlanned`
+
+**Outcome.** `ascend` is the answer of `plan_ascent` or `plan_loop_ascent`, and `surfaced` ties `after` to the same planner.
+
+Lean, in [`Dives.lean`](DecoModel/Verification/Dives.lean):
+
+```lean
+/-- A planned dive: the levels in order, and then the ascent `ascend` gives from the last,
+with `surfaced` saying what it leaves. -/
+def DivePlanned (c : deco_core.dive.DiveConfig) (m : deco_core.model.DecoModel)
+    (levels : List deco_core.dive.Stay)
+    (ascend : deco_core.model.DecoModel → deco_core.dive.Stay →
+      deco_core.plan.AscentSummary → Prop)
+    (surfaced : deco_core.model.DecoModel → deco_core.dive.Stay →
+      deco_core.model.DecoModel → Prop)
+    (s : deco_core.dive.DiveSummary) : Prop :=
+  ∃ first diver last, levels.head? = some first ∧
+    Dived c m (surfaceBefore first) levels diver last ∧ ascend diver last s.ascent ∧
+    surfaced diver last s.after ∧
+    s.bottom_time.val = min (bottomTime levels) (2 ^ 63 - 1) ∧
+    s.run_time.val = min (s.bottom_time.val + s.ascent.time_to_surface.val) (2 ^ 63 - 1)
+```
+
+Rust, in [`dive.rs`](../../src/dive.rs):
+
+```rust
+pub fn plan_dive<'o>(
+    &self,
+    levels: &[Level],
+    gases: &[Gas],
+    config: &DiveConfig,
+    out: &'o mut [Stop],
+) -> Result<DiveSummary<'o>, PlanError> {
+    config.validate()?;
+    self.validate()?;
+    let Some(first) = levels.first() else {
+        return Err(PlanError::NoLevels);
+    };
+    let mut diver = *self;
+    let mut at = Stay::before(&Stay::open(first));
+    let mut bottom_time = Minutes::ZERO;
+    for level in levels {
+        at = diver.go_to(&at, Stay::open(level), config)?;
+        bottom_time += at.duration;
+    }
+    debug_assert!(bottom_time > Minutes::ZERO, "every level takes time");
+    let mut planner = diver.ascent_planner(at.depth, gases, &config.ascent)?;
+    let ascent = planner.run(gases, out)?;
+    Ok(DiveSummary::of(bottom_time, ascent, *planner.model()))
+}
+
+pub fn plan_loop_dive<'o>(
+    &self,
+    levels: &[LoopLevel],
+    config: &DiveConfig,
+    out: &'o mut [Stop],
+) -> Result<DiveSummary<'o>, PlanError> {
+    config.validate()?;
+    self.validate()?;
+    let Some(first) = levels.first() else {
+        return Err(PlanError::NoLevels);
+    };
+    let mut diver = *self;
+    let mut at = Stay::before(&Stay::on_loop(first));
+    let mut ccr = first.ccr;
+    let mut bottom_time = Minutes::ZERO;
+    for level in levels {
+        at = diver.go_to(&at, Stay::on_loop(level), config)?;
+        ccr = level.ccr;
+        bottom_time += at.duration;
+    }
+    debug_assert!(bottom_time > Minutes::ZERO, "every level takes time");
+    let mut planner = diver.loop_ascent_planner(at.depth, &ccr, &config.ascent)?;
+    let ascent = planner.0.run(&[], out)?;
+    Ok(DiveSummary::of(bottom_time, ascent, *planner.model()))
+}
+```
+
 ## Left out
 
 These definitions only carry a proof from one step to the next. The theorems about the
@@ -5248,6 +5704,7 @@ public calls do not rest on what they say.
 | `RunTo` | The state inside the loop over a leg's cuts |
 | `SameCut` | A cut held at `i64::MAX` |
 | `trialsLeft` | The most trials a search has left |
+| `Underway` | The state inside the loop over a dive's levels |
 | `Within` | A bound on tensions |
 | `workHere` | The calls left at one depth |
 

@@ -121,6 +121,11 @@ gives.
 | `DecoModel::permits_altitude` | The ceiling is no deeper than `atmospheric_pressure` there | `permits_altitude_spec` |
 | `last_blocked_sample`, `first_clear_wait` | A wait that is refused and a later one that is not, with the horizon clear; then the same a millisecond apart | `last_blocked_spec`, `first_clear_spec` |
 | `DecoModel::time_to_altitude`, `time_to_altitude_within` | `WaitForAltitude` | `time_to_altitude_spec`, `time_to_altitude_within_spec` |
+| `DiveConfig::validate` | Passes exactly for `DiveAccepted` settings | `dive_config_spec` |
+| `check_supply` | `SupplyAllowed` | `check_supply_spec` |
+| `go_to` | `Moved`: one level, with what is breathed on the way there and at it within the limits | `go_to_spec` |
+| `DecoModel::plan_dive` | `DivePlanned`: `Dived` through the levels in order, and then `plan_ascent` | `plan_dive_spec` |
+| `DecoModel::plan_loop_dive` | The same, and then `plan_loop_ascent` | `plan_loop_dive_spec` |
 | `Gas::density` | `densityFx`, up to `2^17` bar | `density_spec`, `densityFx_error` |
 | `Gas::equivalent_narcotic_depth` | `narcoticDepthFx` | `equivalent_narcotic_depth_spec`, `onAirFx_error` |
 | `share_within` | `shareWithinFx`: never over the limit, and at most two steps under | `share_within_spec`, `shareWithinFx_spec` |
@@ -226,6 +231,12 @@ reports and at the horizon, and is refused a millisecond before the wait is over
 means that it is refused at the horizon. The theorems take the pressure at an altitude as
 `atmospheric_pressure` gives it.
 
+A planned dive is its levels and then an ascent. `Dived` records each level as
+`record_transit` and `record` do, so the theorems on those say what the model holds, and
+the ascent is `plan_ascent`'s answer for that model. The model a plan returns is the
+planner's once it has surfaced (`Surfaces`). When a plan fails, the theorems do not say
+with which error.
+
 A best mix is within both of its limits, and two steps of `2^-31` more oxygen, or two less
 helium, would be over one. The `_error` theorems say how far rounding can take a density,
 a pressure on air or a volume from the exact formula. The densities of the pure gases are
@@ -242,7 +253,7 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
 `Start.lean`, `Plan.lean`, `Ends.lean`, `Constructors.lean`,
-`NoStop.lean`, `Altitude.lean` and `Mixes.lean`.
+`NoStop.lean`, `Altitude.lean`, `Mixes.lean` and `Dives.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on

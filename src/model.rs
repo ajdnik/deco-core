@@ -40,7 +40,7 @@ pub(crate) enum Breath {
 
 /// What a diver breathes for the whole of a no-decompression search.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum Supply {
+pub(crate) enum Supply {
     Open(Gas),
     Loop(Rebreather),
 }

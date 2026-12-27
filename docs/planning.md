@@ -136,6 +136,9 @@ fn main() -> Result<(), Error> {
 On arrival there are about 3 minutes of no-stop time. After 20 minutes the
 ceiling is at 18.3 m, with the CNS clock at 9% and 26 OTU.
 
+This is the long way round, and what a dive computer has to do. To plan a dive from
+start to finish, use [a whole dive in one call](#a-whole-dive-in-one-call).
+
 ## Step 3: Plan the ascent
 
 Hand the planner every gas carried. It picks the richest usable one at each
@@ -288,6 +291,51 @@ fn main() {
 
 To see the schedule without a gas, leave it out of the list. Planning on the
 bottom mix alone shows the contingency.
+
+### A whole dive in one call
+
+[`DecoModel::plan_dive`](crate::DecoModel::plan_dive) takes the levels of a dive and
+does steps 2 and 3 together:
+
+```rust
+use deco_core::prelude::*;
+use deco_core::{DiveConfig, Level};
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let model = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::from_percent(40, 85)?,
+    );
+    let bottom_mix = Gas::from_percent(21, 35)?;
+    let levels = [
+        Level::new(Meters::new(45), Minutes::new(20), bottom_mix),
+        Level::new(Meters::new(30), Minutes::new(10), bottom_mix),
+    ];
+    let gases = [bottom_mix, Gas::EAN50, Gas::OXYGEN];
+    let mut stops = [Stop::default(); 16];
+    let dive = model.plan_dive(&levels, &gases, &DiveConfig::default(), &mut stops)?;
+
+    println!(
+        "{:.0} on the bottom, {:.0} in all, {:.0}% CNS",
+        dive.bottom_time,
+        dive.run_time,
+        dive.after.oxygen().cns_percent(),
+    );
+    Ok(())
+}
+```
+
+- The time at a level includes getting there, so 20 minutes at 45 m is a little less at
+  depth than in step 2.
+- Every gas is checked wherever it is breathed before the ascent, against 1.4 bar unless
+  [`DiveConfig::with_max_ppo2`](crate::DiveConfig::with_max_ppo2) says otherwise. Step 2
+  leaves that to you.
+- `dive.after` is the diver at the surface. Record a surface interval on it and plan the
+  next dive from there.
+
+[`DecoModel::plan_loop_dive`](crate::DecoModel::plan_loop_dive) is the same for a
+rebreather.
 
 ## Ascent policy
 

@@ -483,6 +483,17 @@ impl AscentConfig {
         self
     }
 
+    /// These settings for checking what is breathed before the ascent: another
+    /// oxygen limit, met exactly, and no setpoint changes, which are for the
+    /// ascent.
+    pub(crate) const fn at_levels(&self, max_ppo2: Bar) -> AscentConfig {
+        let mut limits = *self;
+        limits.max_ppo2 = max_ppo2;
+        limits.gas_switch_tolerance = Meters::ZERO;
+        limits.setpoint_change_count = 0;
+        limits
+    }
+
     /// Set the ascent rate in metres per minute.
     #[must_use]
     pub const fn with_ascent_rate(mut self, ascent_rate: Meters) -> Self {
@@ -898,12 +909,22 @@ impl AscentPlanner {
         self.depth
     }
 
+    /// The diver at the depth the plan has reached: the model the plan was
+    /// started from, with everything planned so far recorded on it.
+    ///
+    /// Once the plan has surfaced, this is the state to plan a next dive from,
+    /// and its [`DecoModel::oxygen`] has the clocks at the end of the dive.
+    #[must_use]
+    pub const fn model(&self) -> &DecoModel {
+        &self.probe
+    }
+
     /// Step until the diver has surfaced, writing the stops to `out`.
     ///
     /// What [`DecoModel::plan_ascent`] and [`DecoModel::plan_loop_ascent`] do.
     /// On a loop there is no gas to choose, and `gases` is not read.
-    fn run<'o>(
-        mut self,
+    pub(crate) fn run<'o>(
+        &mut self,
         gases: &[Gas],
         out: &'o mut [Stop],
     ) -> Result<AscentSummary<'o>, PlanError> {
@@ -1108,7 +1129,7 @@ impl<'a> AscentSummary<'a> {
 /// # Ok::<(), Box<dyn std::error::Error>>(())
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq)]
-pub struct LoopAscentPlanner(AscentPlanner);
+pub struct LoopAscentPlanner(pub(crate) AscentPlanner);
 
 impl LoopAscentPlanner {
     /// Do one bounded piece of planning. See [`AscentPlanner::step`].
@@ -1126,6 +1147,13 @@ impl LoopAscentPlanner {
     #[must_use]
     pub const fn depth(&self) -> Meters {
         self.0.depth()
+    }
+
+    /// The diver at the depth the plan has reached. See
+    /// [`AscentPlanner::model`].
+    #[must_use]
+    pub const fn model(&self) -> &DecoModel {
+        self.0.model()
     }
 }
 
@@ -1162,7 +1190,7 @@ fn stop_depth_above(depth: Meters, interval: Meters) -> Meters {
 
 /// How long `distance` takes at `rate` metres a minute, to the nearest
 /// millisecond and at least one for a move of any length.
-fn time_for(distance: Meters, rate: Meters) -> Minutes {
+pub(crate) fn time_for(distance: Meters, rate: Meters) -> Minutes {
     if distance <= Meters::ZERO {
         return Minutes::ZERO;
     }
@@ -1533,7 +1561,7 @@ impl DecoModel {
 /// At one setpoint the oxygen in the loop only falls on the way up, so each
 /// setpoint is checked at the deepest depth it is run at: the start for the
 /// one in force there, and its own change depth for each one after.
-fn check_loop_oxygen(
+pub(crate) fn check_loop_oxygen(
     deep: &Rebreather,
     start: Meters,
     config: &AscentConfig,
@@ -1828,7 +1856,7 @@ fn travel_gas(
 /// The maximum operating depth follows [`Gas::is_within_mod`], against the
 /// conventional 1 bar surface. The minimum is judged against the true ambient
 /// pressure of the site, since that is what the diver breathes.
-fn usable_gas(
+pub(crate) fn usable_gas(
     gases: &[Gas],
     deep: Meters,
     shallow: Meters,
