@@ -111,6 +111,7 @@ extern crate std;
 
 mod ccr;
 mod ceiling;
+mod dive;
 mod environment;
 mod error;
 mod fixed;
@@ -126,6 +127,7 @@ mod units;
 pub mod tables;
 
 pub use ccr::Rebreather;
+pub use dive::{DiveConfig, DiveSummary, Level, LoopLevel};
 pub use environment::{
     Environment, FRESH_WATER_M_PER_BAR, SALT_WATER_M_PER_BAR, atmospheric_pressure,
     meters_per_bar_from_density,

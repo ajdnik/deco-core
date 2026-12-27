@@ -21,6 +21,8 @@ include = [
     "deco_core::model::DecoModel::loop_ascent_planner",
     "deco_core::model::DecoModel::plan_ascent",
     "deco_core::model::DecoModel::plan_loop_ascent",
+    "deco_core::model::DecoModel::plan_dive",
+    "deco_core::model::DecoModel::plan_loop_dive",
     "deco_core::environment::Environment::new",
     "deco_core::environment::Environment::fresh_at_altitude",
     "deco_core::gradient::GradientFactors::new",

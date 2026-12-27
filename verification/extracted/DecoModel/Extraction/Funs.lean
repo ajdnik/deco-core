@@ -940,511 +940,6 @@ def ceiling.compartment_ceiling
   let i4 ← i2 <<< i3
   ok i4
 
-/-- [deco_core::units::{deco_core::units::Meters}::new]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Meters.new (meters : Std.I64) : RustM units.Meters := do
-  let i ← core.num.I64.saturating_mul meters 1000000#i64
-  ok i
-
-/-- [deco_core::environment::SALT_WATER_M_PER_BAR]
-    Source: 'src/environment.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def environment.SALT_WATER_M_PER_BAR : RustM units.Meters :=
-  units.Meters.new 10#i64
-
-/-- [deco_core::units::{deco_core::units::Meters}::from_cm]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Meters.from_cm (centimeters : Std.I64) : RustM units.Meters := do
-  let i ← core.num.I64.saturating_mul centimeters 10000#i64
-  ok i
-
-/-- [deco_core::environment::FRESH_WATER_M_PER_BAR]
-    Source: 'src/environment.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def environment.FRESH_WATER_M_PER_BAR : RustM units.Meters :=
-  units.Meters.from_cm 1020#i64
-
-/-- [deco_core::environment::MIN_M_PER_BAR]
-    Source: 'src/environment.rs' -/
-@[global_simps, irreducible]
-def environment.MIN_M_PER_BAR : RustM units.Meters := units.Meters.new 1#i64
-
-/-- [deco_core::environment::MAX_M_PER_BAR]
-    Source: 'src/environment.rs' -/
-@[global_simps, irreducible]
-def environment.MAX_M_PER_BAR : RustM units.Meters := units.Meters.new 100#i64
-
-/-- [deco_core::units::{deco_core::units::Bar}::STANDARD_ATMOSPHERE]
-    Source: 'src/units.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def units.Bar.STANDARD_ATMOSPHERE : RustM units.Bar :=
-  units.Bar.from_microbar 1013250#i64
-
-/-- [deco_core::fixed_tables::ALTITUDE_EXPONENT_FRACTION]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.ALTITUDE_EXPONENT_FRACTION : Std.U64 :=
-  4720152873580800068#u64
-
-/-- [deco_core::fixed_tables::ALTITUDE_LOSS]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.ALTITUDE_LOSS : Std.U64 := 1787205121548020648#u64
-
-/-- [deco_core::fixed_tables::LN_2]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.LN_2 : Std.U64 := 12786308645202655660#u64
-
-/-- [deco_core::fixed_tables::INV_FACTORIAL]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.INV_FACTORIAL : Array Std.U64 11#usize :=
-  Array.make 11#usize [
-    9223372036854775808#u64, 3074457345618258603#u64, 768614336404564651#u64,
-    153722867280912930#u64, 25620477880152155#u64, 3660068268593165#u64,
-    457508533574146#u64, 50834281508238#u64, 5083428150824#u64,
-    462129831893#u64, 38510819324#u64
-    ]
-
-/-- [deco_core::fixed::mul_fraction]:
-    Source: 'src/fixed.rs' -/
-def fixed.mul_fraction (a : Std.U64) (b : Std.U64) : RustM Std.U64 := do
-  let (i, _) ← fixed.mul_wide a b
-  ok i
-
-/-- [deco_core::fixed::decay_series]: loop body 0:
-    Source: 'src/fixed.rs' -/
-@[rust_loop_body]
-def fixed.decay_series_loop.body
-  (y : Std.U64)
-  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.Usize))
-  (tail : Std.U64) :
-  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.ops.range.Range
-    Std.Usize)) × Std.U64) Std.U64)
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
-      core.Usize.Insts.CoreIterRangeStep) iter
-  match o with
-  | core.option.Option.None => ok (done tail)
-  | core.option.Option.Some i =>
-    let s ← core.array.Array.as_slice fixed_tables.INV_FACTORIAL
-    let o1 ←
-      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-        Std.U64) s i
-    let o2 ←
-      core.option.OptionShared0T.copied core.U64.Insts.CoreMarkerCopy o1
-    let inverse ← core.option.Option.unwrap_or o2 0#u64
-    let i1 ← core.num.U64.wrapping_sub inverse tail
-    let tail1 ← fixed.mul_fraction y i1
-    ok (cont (iter1, tail1))
-
-/-- [deco_core::fixed::decay_series]: loop 0:
-    Source: 'src/fixed.rs' -/
-@[rust_loop]
-def fixed.decay_series_loop
-  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.Usize))
-  (y : Std.U64) (tail : Std.U64) :
-  RustM Std.U64
-  := do
-  loop
-    (fun (iter1, tail1) => fixed.decay_series_loop.body y iter1 tail1)
-    (iter, tail)
-
-/-- [deco_core::fixed::decay_series]:
-    Source: 'src/fixed.rs' -/
-def fixed.decay_series (y : Std.U64) : RustM Std.U64 := do
-  let iter ←
-    core.iter.traits.iterator.Iterator.rev.default
-      (core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator
-      core.Usize.Insts.CoreIterRangeStep)
-      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
-      core.Usize.Insts.CoreIterRangeStep)
-      { start := 0#usize, «end» := 7#usize }
-  let tail ← fixed.decay_series_loop iter y 0#u64
-  let i ← fixed.mul_fraction y tail
-  core.num.U64.wrapping_sub y i
-
-/-- [deco_core::fixed_tables::NODE_UPTAKE]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.NODE_UPTAKE : Array Std.U64 32#usize :=
-  Array.make 32#usize [
-    0#u64, 395275686695533766#u64, 782081430518313940#u64,
-    1160598724878338613#u64, 1531005174156084945#u64, 1893474577036392280#u64,
-    2248177008056671983#u64, 2595278897407707307#u64, 2934943109024486668#u64,
-    3267329017003711398#u64, 3592592580383833884#u64, 3910886416322713693#u64,
-    4222359871707227427#u64, 4527159093228432298#u64, 4825427095955163457#u64,
-    5117303830438240535#u64, 5402926248376769404#u64, 5682428366877350512#u64,
-    5955941331336344890#u64, 6223593476974702856#u64, 6485510389054228246#u64,
-    6741814961803532263#u64, 6992627456081325650#u64, 7238065555804105415#u64,
-    7478244423164712593#u64, 7713276752667670175#u64, 7943272824006655178#u64,
-    8168340553808915520#u64, 8388585546270910745#u64, 8604111142708935385#u64,
-    8815018470047974635#u64, 9021406488271543849#u64
-    ]
-
-/-- [deco_core::fixed::uptake::{impl core::ops::function::FnOnce<(usize,), core::option::Option<&'_0 u64>> for deco_core::fixed::uptake::{closure}<'_0>}::call_once]:
-    Source: 'src/fixed.rs' -/
-def
-  fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64.call_once
-  (c : fixed.uptake.closure) (tupled_args : Std.Usize) :
-  RustM (core.option.Option Std.U64)
-  := do
-  let s ← core.array.Array.as_slice fixed_tables.NODE_UPTAKE
-  core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-    Std.U64) s tupled_args
-
-/-- Trait implementation: [deco_core::fixed::uptake::{impl core::ops::function::FnOnce<(usize,), core::option::Option<&'_0 u64>> for deco_core::fixed::uptake::{closure}<'_0>}]
-    Source: 'src/fixed.rs' -/
-@[reducible]
-def fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64
-  : core.ops.function.FnOnce fixed.uptake.closure Std.Usize (core.option.Option
-  Std.U64) := {
-  call_once :=
-    fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64.call_once
-}
-
-/-- [deco_core::fixed::NODE_BITS]
-    Source: 'src/fixed.rs' -/
-@[global_simps, irreducible] def fixed.NODE_BITS : Std.U32 := 5#u32
-
-/-- [deco_core::fixed::uptake]:
-    Source: 'src/fixed.rs' -/
-def fixed.uptake (whole : Std.U64) (part : Std.U64) : RustM Std.U64 := do
-  let i ← core.num.U64.BITS - fixed.NODE_BITS
-  let index ← part >>> i
-  let i1 ← core.num.U64.MAX >>> fixed.NODE_BITS
-  let rest ← lift (part &&& i1)
-  let r ←
-    core.Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from index
-  let o ← core.result.Result.ok r
-  let o1 ←
-    core.option.Option.and_then
-      fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64
-      o ()
-  let o2 ← core.option.OptionShared0T.copied core.U64.Insts.CoreMarkerCopy o1
-  let node ← core.option.Option.unwrap_or o2 0#u64
-  let i2 ← fixed.mul_fraction rest fixed_tables.LN_2
-  let step ← fixed.decay_series i2
-  let i3 ← core.num.U64.wrapping_neg node
-  let i4 ← fixed.mul_fraction i3 step
-  let within ← core.num.U64.wrapping_add node i4
-  let within1 ← if node = 0#u64
-                  then ok step
-                  else ok within
-  massert (within1 >= node)
-  let r1 ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from whole
-  match r1 with
-  | core.result.Result.Ok n =>
-    match n with
-    | 0#uscalar => ok within1
-    | _ =>
-      if n < core.num.U64.BITS
-      then
-        let i5 ← core.num.U64.wrapping_sub core.num.U64.MAX within1
-        let i6 ← i5 >>> n
-        core.num.U64.wrapping_sub core.num.U64.MAX i6
-      else ok core.num.U64.MAX
-  | core.result.Result.Err _ => ok core.num.U64.MAX
-
-/-- [deco_core::fixed::LOG_BITS]
-    Source: 'src/fixed.rs' -/
-@[global_simps, irreducible] def fixed.LOG_BITS : Std.U32 := 56#u32
-
-/-- [deco_core::fixed::exp2]:
-    Source: 'src/fixed.rs' -/
-def fixed.exp2 (power : Std.I64) : RustM Std.U64 := do
-  let floor ← power >>> fixed.LOG_BITS
-  let i ← floor <<< fixed.LOG_BITS
-  let i1 ← core.num.I64.wrapping_sub power i
-  let i2 ← lift (IScalar.hcast .U64 i1)
-  let i3 ← core.num.U64.BITS - fixed.LOG_BITS
-  let part ← i2 <<< i3
-  let (above, below) ←
-    if part = 0#u64
-    then ok (floor, 0#u64)
-    else
-      do
-      let i4 ← core.num.I64.wrapping_add floor 1#i64
-      let i5 ← core.num.U64.wrapping_neg part
-      ok (i4, i5)
-  let i4 ← 1#u64 <<< 63#i32
-  let i5 ← fixed.uptake 0#u64 below
-  let i6 ← i5 >>> 1#i32
-  let scaled ← core.num.U64.wrapping_sub i4 i6
-  let i7 ← core.num.I64.wrapping_sub 31#i64 above
-  let r ← core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from i7
-  match r with
-  | core.result.Result.Ok shift =>
-    massert ((shift = 0#u32) || (scaled <= i4))
-    if shift = 0#u32
-    then ok scaled
-    else
-      let i8 ← core.num.U32.wrapping_sub shift 1#u32
-      let o ← core.num.U64.checked_shr scaled i8
-      let half ← core.option.Option.unwrap_or o 0#u64
-      let i9 ← core.num.U64.wrapping_add half 1#u64
-      i9 >>> 1#i32
-  | core.result.Result.Err _ =>
-    if above = 32#i64
-    then if below != 0#u64
-         then scaled <<< 1#i32
-         else ok core.num.U64.MAX
-    else ok core.num.U64.MAX
-
-/-- [deco_core::fixed_tables::INV_LN_2_FRACTION]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.INV_LN_2_FRACTION : Std.U64 := 8166282121979093367#u64
-
-/-- [deco_core::fixed_tables::INV_INTEGER]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.INV_INTEGER : Array Std.U64 10#usize :=
-  Array.make 10#usize [
-    9223372036854775808#u64, 6148914691236517205#u64, 4611686018427387904#u64,
-    3689348814741910323#u64, 3074457345618258603#u64, 2635249153387078802#u64,
-    2305843009213693952#u64, 2049638230412172402#u64, 1844674407370955162#u64,
-    1676976733973595601#u64
-    ]
-
-/-- [deco_core::fixed::log2]: loop body 0:
-    Source: 'src/fixed.rs' -/
-@[rust_loop_body]
-def fixed.log2_loop0.body
-  (mantissa : Std.U64)
-  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.U32))
-  (node : Std.Usize) (reduced : Std.U64) :
-  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.ops.range.Range
-    Std.U32)) × Std.Usize × Std.U64) (Std.Usize × Std.U64))
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
-      core.U32.Insts.CoreIterRangeStep) iter
-  match o with
-  | core.option.Option.None => ok (done (node, reduced))
-  | core.option.Option.Some bit =>
-    let i ← 1#usize <<< bit
-    let candidate ← lift (node ||| i)
-    let s ← core.array.Array.as_slice fixed_tables.NODE_UPTAKE
-    let o1 ←
-      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-        Std.U64) s candidate
-    let o2 ←
-      core.option.OptionShared0T.copied core.U64.Insts.CoreMarkerCopy o1
-    let up ← core.option.Option.unwrap_or o2 0#u64
-    let i1 ← core.num.U64.wrapping_neg up
-    let divided ← fixed.mul_fraction mantissa i1
-    let i2 ← 1#u64 <<< 63#i32
-    if divided >= i2
-    then ok (cont (iter1, candidate, divided))
-    else ok (cont (iter1, node, reduced))
-
-/-- [deco_core::fixed::log2]: loop 0:
-    Source: 'src/fixed.rs' -/
-@[rust_loop]
-def fixed.log2_loop0
-  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.U32))
-  (mantissa : Std.U64) (node : Std.Usize) (reduced : Std.U64) :
-  RustM (Std.Usize × Std.U64)
-  := do
-  loop
-    (fun (iter1, node1, reduced1) => fixed.log2_loop0.body mantissa iter1 node1
-      reduced1)
-    (iter, node, reduced)
-
-/-- [deco_core::fixed::log2]: loop body 1:
-    Source: 'src/fixed.rs' -/
-@[rust_loop_body]
-def fixed.log2_loop1.body
-  (z : Std.U64)
-  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
-  (tail : Std.U64) :
-  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.slice.iter.Iter
-    Std.U64)) × Std.U64) Std.U64)
-  := do
-  let (o, iter1) ←
-    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
-      Std.U64) iter
-  match o with
-  | core.option.Option.None => ok (done tail)
-  | core.option.Option.Some inverse =>
-    let i ← core.num.U64.wrapping_sub inverse tail
-    let tail1 ← fixed.mul_fraction z i
-    ok (cont (iter1, tail1))
-
-/-- [deco_core::fixed::log2]: loop 1:
-    Source: 'src/fixed.rs' -/
-@[rust_loop]
-def fixed.log2_loop1
-  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
-  (z : Std.U64) (tail : Std.U64) :
-  RustM Std.U64
-  := do
-  loop
-    (fun (iter1, tail1) => fixed.log2_loop1.body z iter1 tail1)
-    (iter, tail)
-
-/-- [deco_core::fixed::log2]:
-    Source: 'src/fixed.rs' -/
-def fixed.log2 (value : Std.U64) : RustM (core.option.Option Std.I64) := do
-  let zeros ← core.num.U64.leading_zeros value
-  let i ← core.I64.Insts.CoreConvertFromU32.from zeros
-  let exponent ← core.num.I64.wrapping_sub 31#i64 i
-  let o ← core.num.U64.checked_shl value zeros
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let iter ←
-      core.iter.traits.iterator.Iterator.rev.default
-        (core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator
-        core.U32.Insts.CoreIterRangeStep)
-        (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
-        core.U32.Insts.CoreIterRangeStep)
-        { start := 0#u32, «end» := fixed.NODE_BITS }
-    let (node, reduced) ← fixed.log2_loop0 iter val 0#usize val
-    let z ← reduced <<< 1#i32
-    let i1 ← 1#u64 <<< 59#i32
-    massert (z < i1)
-    let s ← core.array.Array.as_slice fixed_tables.INV_INTEGER
-    let i2 ← core.slice.Slice.iter s
-    let iter1 ←
-      core.iter.traits.iterator.Iterator.rev.default
-        (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-        Std.U64)
-        (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
-        Std.U64) i2
-    let tail ← fixed.log2_loop1 iter1 z 0#u64
-    let i3 ← fixed.mul_fraction z tail
-    let natural ← core.num.U64.wrapping_sub z i3
-    let i4 ← fixed.mul_fraction natural fixed_tables.INV_LN_2_FRACTION
-    let part ← core.num.U64.wrapping_add natural i4
-    let r ←
-      core.I64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from node
-    let o1 ← core.result.Result.ok r
-    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let i5 ← fixed.LOG_BITS - fixed.NODE_BITS
-      let node_log ← val1 <<< i5
-      let i6 ← core.num.U64.BITS - fixed.LOG_BITS
-      let i7 ← part >>> i6
-      let part_log ← lift (UScalar.hcast .I64 i7)
-      let i8 ← exponent <<< fixed.LOG_BITS
-      let i9 ← core.num.I64.wrapping_add i8 node_log
-      let i10 ← core.num.I64.wrapping_add i9 part_log
-      ok (core.option.Option.Some i10)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        Std.I64 residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      Std.I64 residual
-
-/-- [deco_core::fixed::{impl core::ops::function::FnOnce<(u64,), core::option::Option<i64>> for deco_core::fixed::log2}::call_once]:
-    Source: 'src/fixed.rs' -/
-def P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64.call_once
-  (f : Std.U64 → RustM (core.option.Option Std.I64)) (i : Std.U64) :
-  RustM (core.option.Option Std.I64)
-  := do
-  fixed.log2 i
-
-/-- Trait implementation: [deco_core::fixed::{impl core::ops::function::FnOnce<(u64,), core::option::Option<i64>> for deco_core::fixed::log2}]
-    Source: 'src/fixed.rs' -/
-@[reducible]
-def P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64 : core.ops.function.FnOnce
-  (Std.U64 → RustM (core.option.Option Std.I64)) Std.U64 (core.option.Option
-  Std.I64) := {
-  call_once := P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64.call_once
-}
-
-/-- [deco_core::fixed::mul_shift]:
-    Source: 'src/fixed.rs' -/
-def fixed.mul_shift
-  (a : Std.U64) (b : Std.U64) (shift : Std.U32) : RustM Std.U64 := do
-  let b1 ←
-    core.ops.range.Range.contains core.U32.Insts.CoreCmpPartialOrdU32
-      core.U32.Insts.CoreCmpPartialOrdU32 core.U32.Insts.CoreCmpPartialOrdU32
-      { start := 1#u32, «end» := core.num.U64.BITS } shift
-  massert b1
-  let (high, low) ← fixed.mul_wide a b
-  let i ← high >>> shift
-  if i != 0#u64
-  then ok core.num.U64.MAX
-  else
-    let i1 ← core.num.U32.wrapping_sub shift 1#u32
-    let i2 ← low >>> i1
-    let half ← lift (i2 &&& 1#u64)
-    let i3 ← core.num.U32.wrapping_sub core.num.U64.BITS shift
-    let i4 ← high <<< i3
-    let i5 ← low >>> shift
-    let joined ← lift (i4 ||| i5)
-    core.num.U64.saturating_add joined half
-
-/-- [deco_core::environment::atmospheric_pressure::{impl core::ops::function::FnOnce<(&'_0 i64,), bool> for deco_core::environment::atmospheric_pressure::{closure}}::call_once]:
-    Source: 'src/environment.rs' -/
-def
-  environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool.call_once
-  (c : environment.atmospheric_pressure.closure) (tupled_args : Std.I64) :
-  RustM Bool
-  := do
-  let i ← 8#i64 <<< 56#i32
-  let i1 ← -. i
-  ok (tupled_args > i1)
-
-/-- Trait implementation: [deco_core::environment::atmospheric_pressure::{impl core::ops::function::FnOnce<(&'_0 i64,), bool> for deco_core::environment::atmospheric_pressure::{closure}}]
-    Source: 'src/environment.rs' -/
-@[reducible]
-def
-  environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool
-  : core.ops.function.FnOnce environment.atmospheric_pressure.closure Std.I64
-  Bool := {
-  call_once :=
-    environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool.call_once
-}
-
-/-- [deco_core::environment::atmospheric_pressure]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.atmospheric_pressure
-  (altitude : units.Meters) : RustM units.Bar := do
-  let i ← 1#i64 <<< 32#i32
-  let i1 ← fixed.scale altitude fixed_tables.ALTITUDE_LOSS
-  let base ← core.num.I64.saturating_sub i i1
-  let r ← core.U64.Insts.CoreConvertTryFromI64TryFromIntError.try_from base
-  let o ← core.result.Result.ok r
-  let log ←
-    core.option.Option.and_then P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64
-      o (fixed.log2)
-  let o1 ←
-    core.option.Option.filter
-      environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool
-      log ()
-  match o1 with
-  | core.option.Option.None => ok units.Bar.ZERO
-  | core.option.Option.Some log1 =>
-    let i2 ← 8#i64 <<< 56#i32
-    let log2 ← core.I64.Insts.CoreCmpOrd.min log1 i2
-    let i3 ← core.num.I64.saturating_mul log2 5#i64
-    let i4 ← fixed.scale log2 fixed_tables.ALTITUDE_EXPONENT_FRACTION
-    let power ← core.num.I64.saturating_add i3 i4
-    let b ← units.Bar.STANDARD_ATMOSPHERE
-    let standard ← core.num.I64.unsigned_abs b
-    let i5 ← fixed.exp2 power
-    let i6 ← fixed.mul_shift i5 standard 32#u32
-    let r1 ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from i6
-    let i7 ← core.result.Result.unwrap_or r1 core.num.I64.MAX
-    ok i7
-
 /-- [deco_core::units::{impl core::cmp::Ord for deco_core::units::Meters}::cmp]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
@@ -1495,338 +990,42 @@ impl_def units.Meters.Insts.CoreCmpPartialOrdMeters : core.cmp.PartialOrd
     units.Meters.Insts.CoreCmpPartialOrdMeters
 }
 
+/-- [deco_core::units::{deco_core::units::Meters}::new]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Meters.new (meters : Std.I64) : RustM units.Meters := do
+  let i ← core.num.I64.saturating_mul meters 1000000#i64
+  ok i
+
+/-- [deco_core::plan::MAX_STOP_DEPTH]
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def plan.MAX_STOP_DEPTH : RustM units.Meters := units.Meters.new 8500#i64
+
 /-- [deco_core::units::{deco_core::units::Meters}::ZERO]
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
 @[global_simps, irreducible] def units.Meters.ZERO : units.Meters := 0#i64
 
-/-- [deco_core::environment::water_pressure]:
-    Source: 'src/environment.rs' -/
-def environment.water_pressure
-  (depth : units.Meters) (meters_per_bar : units.Meters) :
-  RustM units.Bar
-  := do
-  let size ← core.num.I64.unsigned_abs depth
-  let r ←
-    core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from meters_per_bar
-  let per_bar ← core.result.Result.unwrap_or r core.num.U32.MAX
-  let i ← size >>> 23#i32
-  let i1 ← size <<< 41#i32
-  let doubled ← fixed.divide_wide i i1 per_bar
-  let i2 ← doubled >>> 1#i32
-  let i3 ← lift (doubled &&& 1#u64)
-  let i4 ← core.num.U64.saturating_add i2 i3
-  let r1 ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from i4
-  let bits ← core.result.Result.unwrap_or r1 core.num.I64.MAX
-  let b ←
-    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      depth units.Meters.ZERO
-  if b
-  then let bits1 ← core.num.I64.saturating_neg bits
-       ok bits1
-  else ok bits
-
-/-- [deco_core::environment::water_depth]:
-    Source: 'src/environment.rs' -/
-def environment.water_depth
-  (water : units.Bar) (meters_per_bar : units.Meters) (up : Bool) :
-  RustM units.Meters
-  := do
-  let size ← core.num.I64.unsigned_abs water
-  let i ← core.I64.Insts.CoreCmpOrd.max meters_per_bar 0#i64
-  let per_bar ← core.num.I64.unsigned_abs i
-  let i1 ← fixed.mul_shift size per_bar units.BITS
-  let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from i1
-  let nearest ← core.result.Result.unwrap_or r core.num.I64.MAX
-  let b ←
-    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar water
-      units.Bar.ZERO
-  let i2 ← if b
-             then core.num.I64.saturating_neg nearest
-             else ok nearest
-  if up
-  then
-    let b1 ← environment.water_pressure i2 meters_per_bar
-    let b2 ←
-      core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b1
-        water
-    if b2
-    then let i3 ← core.num.I64.saturating_add i2 1#i64
-         ok i3
-    else ok i2
-  else ok i2
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::SEA_LEVEL_SALT]
-    Source: 'src/environment.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def environment.Environment.SEA_LEVEL_SALT
-  : RustM environment.Environment := do
-  let b ← units.Bar.STANDARD_ATMOSPHERE
-  let m ← environment.SALT_WATER_M_PER_BAR
-  ok { surface_pressure := b, meters_per_bar := m }
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::SEA_LEVEL_FRESH]
-    Source: 'src/environment.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def environment.Environment.SEA_LEVEL_FRESH
-  : RustM environment.Environment := do
-  let b ← units.Bar.STANDARD_ATMOSPHERE
-  let m ← environment.FRESH_WATER_M_PER_BAR
-  ok { surface_pressure := b, meters_per_bar := m }
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::new]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.Environment.new
-  (surface_pressure : units.Bar) (meters_per_bar : units.Meters) :
-  RustM (core.result.Result environment.Environment error.Error)
-  := do
-  let r ← error.pressure surface_pressure error.Field.SurfacePressure
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ← units.Bar.WATER_VAPOUR
-    let b1 ←
-      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
-        surface_pressure b
-    if b1
-    then
-      ok (core.result.Result.Err (error.Error.InvalidInput
-        error.Field.SurfacePressure))
-    else
-      let m ← environment.MIN_M_PER_BAR
-      let b2 ←
-        core.cmp.PartialOrd.lt.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar m
-      if b2
-      then
-        ok (core.result.Result.Err (error.Error.InvalidInput
-          error.Field.MetersPerBar))
-      else
-        let m1 ← environment.MAX_M_PER_BAR
-        let b3 ←
-          core.cmp.PartialOrd.gt.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar m1
-        if b3
-        then
-          ok (core.result.Result.Err (error.Error.InvalidInput
-            error.Field.MetersPerBar))
-        else ok (core.result.Result.Ok { surface_pressure, meters_per_bar })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      environment.Environment (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::fresh_at_altitude]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.Environment.fresh_at_altitude
-  (altitude : units.Meters) :
-  RustM (core.result.Result environment.Environment error.Error)
-  := do
-  let b ← environment.atmospheric_pressure altitude
-  let m ← environment.FRESH_WATER_M_PER_BAR
-  environment.Environment.new b m
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::surface_pressure]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.Environment.impl.surface_pressure
-  (self : environment.Environment) : RustM units.Bar := do
-  ok self.surface_pressure
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::meters_per_bar]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.Environment.impl.meters_per_bar
-  (self : environment.Environment) : RustM units.Meters := do
-  ok self.meters_per_bar
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::ambient_at]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.Environment.ambient_at
-  (self : environment.Environment) (depth : units.Meters) :
-  RustM units.Bar
-  := do
-  let b ← environment.water_pressure depth self.meters_per_bar
-  units.Bar.Insts.CoreOpsArithAddBarBar.add self.surface_pressure b
-
-/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Bar, deco_core::units::Bar> for deco_core::units::Bar}::sub]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Bar.Insts.CoreOpsArithSubBarBar.sub
-  (self : units.Bar) (rhs : units.Bar) : RustM units.Bar := do
-  let i ← core.num.I64.saturating_sub self rhs
-  ok i
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::depth_at]:
-    Source: 'src/environment.rs'
-    Visibility: public -/
-def environment.Environment.depth_at
-  (self : environment.Environment) (pressure : units.Bar) :
-  RustM units.Meters
-  := do
-  let b ←
-    units.Bar.Insts.CoreOpsArithSubBarBar.sub pressure self.surface_pressure
-  environment.water_depth b self.meters_per_bar false
-
-/-- [deco_core::units::{deco_core::units::Bar}::non_negative]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Bar.non_negative (self : units.Bar) : RustM units.Bar := do
-  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
-  ok i
-
-/-- [deco_core::environment::{deco_core::environment::Environment}::ceiling_at]:
-    Source: 'src/environment.rs' -/
-def environment.Environment.ceiling_at
-  (self : environment.Environment) (pressure : units.Bar) :
-  RustM units.Meters
-  := do
-  let b ←
-    units.Bar.Insts.CoreOpsArithSubBarBar.sub pressure self.surface_pressure
-  let water ← units.Bar.non_negative b
-  environment.water_depth water self.meters_per_bar true
-
-/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Field> for deco_core::error::Field}::eq]:
-    Source: 'src/error.rs'
-    Visibility: public -/
-def error.Field.Insts.CoreCmpPartialEqField.eq
-  (self : error.Field) (other : error.Field) : RustM Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  ok (self1 = other1)
-
-/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Field> for deco_core::error::Field}]
-    Source: 'src/error.rs' -/
-@[reducible]
-impl_def error.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
-  error.Field error.Field := {
-  eq := error.Field.Insts.CoreCmpPartialEqField.eq
-  ne := core.cmp.PartialEq.ne.default error.Field.Insts.CoreCmpPartialEqField
-}
-
-/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::GasError> for deco_core::error::GasError}::eq]:
-    Source: 'src/error.rs'
-    Visibility: public -/
-def error.GasError.Insts.CoreCmpPartialEqGasError.eq
-  (self : error.GasError) (other : error.GasError) : RustM Bool := do
-  ok true
-
-/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::GasError> for deco_core::error::GasError}]
-    Source: 'src/error.rs' -/
-@[reducible]
-impl_def error.GasError.Insts.CoreCmpPartialEqGasError : core.cmp.PartialEq
-  error.GasError error.GasError := {
-  eq := error.GasError.Insts.CoreCmpPartialEqGasError.eq
-  ne := core.cmp.PartialEq.ne.default
-    error.GasError.Insts.CoreCmpPartialEqGasError
-}
-
-/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Error> for deco_core::error::Error}::eq]:
-    Source: 'src/error.rs'
-    Visibility: public -/
-def error.Error.Insts.CoreCmpPartialEqError.eq
-  (self : error.Error) (other : error.Error) : RustM Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | error.Error.InvalidInput __self_0 =>
-      match other with
-      | error.Error.InvalidInput __arg1_0 =>
-        error.Field.Insts.CoreCmpPartialEqField.eq __self_0 __arg1_0
-      | error.Error.Gas _ => ok true
-      | error.Error.NumericalFailure => ok true
-      | error.Error.UnsupportedVersion => ok true
-    | error.Error.Gas __self_0 =>
-      match other with
-      | error.Error.InvalidInput _ => ok true
-      | error.Error.Gas __arg1_0 =>
-        error.GasError.Insts.CoreCmpPartialEqGasError.eq __self_0 __arg1_0
-      | error.Error.NumericalFailure => ok true
-      | error.Error.UnsupportedVersion => ok true
-    | error.Error.NumericalFailure => ok true
-    | error.Error.UnsupportedVersion => ok true
-  else ok false
-
-/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Error> for deco_core::error::Error}]
-    Source: 'src/error.rs' -/
-@[reducible]
-impl_def error.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
-  error.Error error.Error := {
-  eq := error.Error.Insts.CoreCmpPartialEqError.eq
-  ne := core.cmp.PartialEq.ne.default error.Error.Insts.CoreCmpPartialEqError
-}
-
-/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::PlanError> for deco_core::error::PlanError}::eq]:
-    Source: 'src/error.rs'
-    Visibility: public -/
-def error.PlanError.Insts.CoreCmpPartialEqPlanError.eq
-  (self : error.PlanError) (other : error.PlanError) : RustM Bool := do
-  let self1 := read_discriminant self
-  let other1 := read_discriminant other
-  if self1 = other1
-  then
-    match self with
-    | error.PlanError.Calculation __self_0 =>
-      match other with
-      | error.PlanError.Calculation __arg1_0 =>
-        error.Error.Insts.CoreCmpPartialEqError.eq __self_0 __arg1_0
-      | error.PlanError.AboveCeiling => ok true
-      | error.PlanError.BudgetExceeded => ok true
-      | error.PlanError.NoProgress => ok true
-      | error.PlanError.BufferTooSmall => ok true
-      | error.PlanError.NoGasWithinMod => ok true
-      | error.PlanError.NoBreathableGas => ok true
-      | error.PlanError.StopTooLong => ok true
-      | error.PlanError.NoGases => ok true
-    | error.PlanError.AboveCeiling => ok true
-    | error.PlanError.BudgetExceeded => ok true
-    | error.PlanError.NoProgress => ok true
-    | error.PlanError.BufferTooSmall => ok true
-    | error.PlanError.NoGasWithinMod => ok true
-    | error.PlanError.NoBreathableGas => ok true
-    | error.PlanError.StopTooLong => ok true
-    | error.PlanError.NoGases => ok true
-  else ok false
-
-/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::PlanError> for deco_core::error::PlanError}]
-    Source: 'src/error.rs' -/
-@[reducible]
-impl_def error.PlanError.Insts.CoreCmpPartialEqPlanError : core.cmp.PartialEq
-  error.PlanError error.PlanError := {
-  eq := error.PlanError.Insts.CoreCmpPartialEqPlanError.eq
-  ne := core.cmp.PartialEq.ne.default
-    error.PlanError.Insts.CoreCmpPartialEqPlanError
-}
-
-/-- [deco_core::error::{impl core::convert::From<deco_core::error::Error> for deco_core::error::PlanError}::from]:
-    Source: 'src/error.rs'
-    Visibility: public -/
-def error.PlanError.Insts.CoreConvertFromError.from
-  (error1 : error.Error) : RustM error.PlanError := do
-  ok (error.PlanError.Calculation error1)
-
-/-- Trait implementation: [deco_core::error::{impl core::convert::From<deco_core::error::Error> for deco_core::error::PlanError}]
-    Source: 'src/error.rs' -/
-@[reducible]
-def error.PlanError.Insts.CoreConvertFromError : core.convert.From
-  error.PlanError error.Error := {
-  «from» := error.PlanError.Insts.CoreConvertFromError.from
-}
-
-/-- [deco_core::error::nonnegative]:
-    Source: 'src/error.rs' -/
-def error.nonnegative
-  (value : Std.I64) (field : error.Field) :
+/-- [deco_core::plan::stop_setting]:
+    Source: 'src/plan.rs' -/
+def plan.stop_setting
+  (value : units.Meters) (field : error.Field) :
   RustM (core.result.Result Unit error.Error)
   := do
-  if value >= 0#i64
-  then ok (core.result.Result.Ok ())
+  let b ←
+    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      value units.Meters.ZERO
+  if b
+  then
+    let m ← plan.MAX_STOP_DEPTH
+    let b1 ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        value m
+    if b1
+    then ok (core.result.Result.Ok ())
+    else ok (core.result.Result.Err (error.Error.InvalidInput field))
   else ok (core.result.Result.Err (error.Error.InvalidInput field))
 
 /-- [deco_core::error::positive]:
@@ -1839,678 +1038,517 @@ def error.positive
   then ok (core.result.Result.Ok ())
   else ok (core.result.Result.Err (error.Error.InvalidInput field))
 
-/-- [deco_core::fixed::{impl core::clone::Clone for deco_core::fixed::HalfTime}::clone]:
-    Source: 'src/fixed.rs'
-    Visibility: public -/
-def fixed.HalfTime.Insts.CoreCloneClone.clone
-  (self : fixed.HalfTime) : RustM fixed.HalfTime := do
-  ok self
-
-/-- Trait implementation: [deco_core::fixed::{impl core::clone::Clone for deco_core::fixed::HalfTime}]
-    Source: 'src/fixed.rs' -/
-@[reducible]
-impl_def fixed.HalfTime.Insts.CoreCloneClone : core.clone.Clone fixed.HalfTime
-  := {
-  clone := fixed.HalfTime.Insts.CoreCloneClone.clone
-  clone_from := core.clone.Clone.clone_from.default
-    fixed.HalfTime.Insts.CoreCloneClone
-}
-
-/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::from_millis]:
-    Source: 'src/fixed.rs' -/
-def fixed.HalfTime.from_millis (millis : Std.U32) : RustM fixed.HalfTime := do
-  let i ← lift (UScalar.cast .U64 millis)
-  let o ← core.num.U64.checked_div core.num.U64.MAX i
-  match o with
-  | core.option.Option.None =>
-    ok { millis := 1#u32, reciprocal := core.num.U64.MAX }
-  | core.option.Option.Some reciprocal => ok { millis, reciprocal }
-
-/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::count]:
-    Source: 'src/fixed.rs' -/
-def fixed.HalfTime.count
-  (self : fixed.HalfTime) (duration_ms : Std.U64) :
-  RustM (Std.U64 × Std.U64)
-  := do
-  fixed.mul_wide duration_ms self.reciprocal
-
-/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::uptake]:
-    Source: 'src/fixed.rs' -/
-def fixed.HalfTime.uptake
-  (self : fixed.HalfTime) (duration_ms : Std.U64) : RustM Std.U64 := do
-  let (whole, part) ← fixed.HalfTime.count self duration_ms
-  fixed.uptake whole part
-
-/-- [deco_core::fixed::ramp_series]: loop body 0:
-    Source: 'src/fixed.rs' -/
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]: loop body 0:
+    Source: 'src/plan.rs' -/
 @[rust_loop_body]
-def fixed.ramp_series_loop.body
-  (y : Std.U64)
-  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
-  (tail : Std.U64) :
-  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.slice.iter.Iter
-    Std.U64)) × Std.U64) Std.U64)
+def plan.AscentConfig.check_rate_zones_loop.body
+  (iter : core.slice.iter.Iter plan.RateZone) (left : Std.U8) :
+  RustM (ControlFlow ((core.slice.iter.Iter plan.RateZone) × Std.U8)
+    (core.result.Result Unit error.Error))
   := do
   let (o, iter1) ←
-    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
-      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
-      Std.U64) iter
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
   match o with
-  | core.option.Option.None => ok (done tail)
-  | core.option.Option.Some inverse =>
-    let i ← core.num.U64.wrapping_sub inverse tail
-    let tail1 ← fixed.mul_fraction y i
-    ok (cont (iter1, tail1))
+  | core.option.Option.None => ok (done (core.result.Result.Ok ()))
+  | core.option.Option.Some zone =>
+    if left > 0#u8
+    then
+      let i := zone.depth
+      let r ← error.positive i error.Field.AscentRateZone
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let i1 := zone.rate
+        let r1 ← error.positive i1 error.Field.AscentRateZone
+        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let left1 ← core.num.U8.saturating_sub left 1#u8
+          ok (cont (iter1, left1))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              Unit (core.convert.From.Blanket error.Error) residual
+          ok (done r2)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.Error) residual
+        ok (done r1)
+    else
+      let left1 ← core.num.U8.saturating_sub left 1#u8
+      ok (cont (iter1, left1))
 
-/-- [deco_core::fixed::ramp_series]: loop 0:
-    Source: 'src/fixed.rs' -/
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]: loop 0:
+    Source: 'src/plan.rs' -/
 @[rust_loop]
-def fixed.ramp_series_loop
-  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
-  (y : Std.U64) (tail : Std.U64) :
-  RustM Std.U64
+def plan.AscentConfig.check_rate_zones_loop
+  (iter : core.slice.iter.Iter plan.RateZone) (left : Std.U8) :
+  RustM (core.result.Result Unit error.Error)
   := do
   loop
-    (fun (iter1, tail1) => fixed.ramp_series_loop.body y iter1 tail1)
-    (iter, tail)
+    (fun (iter1, left1) => plan.AscentConfig.check_rate_zones_loop.body iter1
+      left1)
+    (iter, left)
 
-/-- [deco_core::fixed::ramp_series]:
-    Source: 'src/fixed.rs' -/
-def fixed.ramp_series (y : Std.U64) : RustM Std.U64 := do
-  let s ← core.array.Array.as_slice fixed_tables.INV_FACTORIAL
-  let i ← core.slice.Slice.iter s
-  let iter ←
-    core.iter.traits.iterator.Iterator.rev.default
-      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
-      Std.U64)
-      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
-      Std.U64) i
-  fixed.ramp_series_loop iter y 0#u64
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.check_rate_zones
+  (self : plan.AscentConfig) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let s ← core.array.Array.as_slice self.rate_zones
+  let iter ← core.slice.Slice.iter s
+  plan.AscentConfig.check_rate_zones_loop iter self.rate_zone_count
 
-/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::ramp_uptake]:
-    Source: 'src/fixed.rs' -/
-def fixed.HalfTime.ramp_uptake
-  (self : fixed.HalfTime) (duration_ms : Std.U64) : RustM Std.U64 := do
-  let (whole, part) ← fixed.HalfTime.count self duration_ms
-  if whole = 0#u64
-  then
-    let i ← 1#u64 <<< 62#i32
-    if part < i
-    then
-      let i1 ← fixed.mul_fraction part fixed_tables.LN_2
-      fixed.ramp_series i1
-    else
-      let i1 ← fixed.uptake whole part
-      let i2 ← core.U64.Insts.CoreConvertFromU32.from self.millis
-      let (ms, fraction) ← fixed.mul_wide i1 i2
-      let (extra_ms, extra) ←
-        fixed.mul_wide ms fixed_tables.INV_LN_2_FRACTION
-      let i3 ← fixed.mul_fraction fraction fixed_tables.INV_LN_2_FRACTION
-      let (extra1, carry_a) ← core.num.U64.overflowing_add extra i3
-      let (fraction1, carry_b) ← core.num.U64.overflowing_add fraction extra1
-      let i4 ← core.num.U64.wrapping_add ms extra_ms
-      let i5 ← core.U64.Insts.CoreConvertFromBool.from carry_a
-      let i6 ← core.num.U64.wrapping_add i4 i5
-      let i7 ← core.U64.Insts.CoreConvertFromBool.from carry_b
-      let ms1 ← core.num.U64.wrapping_add i6 i7
-      massert (ms1 < duration_ms)
-      let i8 ← fixed.divide_mixed ms1 fraction1 duration_ms
-      core.num.U64.wrapping_sub core.num.U64.MAX i8
-  else
-    let i ← fixed.uptake whole part
-    let i1 ← core.U64.Insts.CoreConvertFromU32.from self.millis
-    let (ms, fraction) ← fixed.mul_wide i i1
-    let (extra_ms, extra) ← fixed.mul_wide ms fixed_tables.INV_LN_2_FRACTION
-    let i2 ← fixed.mul_fraction fraction fixed_tables.INV_LN_2_FRACTION
-    let (extra1, carry_a) ← core.num.U64.overflowing_add extra i2
-    let (fraction1, carry_b) ← core.num.U64.overflowing_add fraction extra1
-    let i3 ← core.num.U64.wrapping_add ms extra_ms
-    let i4 ← core.U64.Insts.CoreConvertFromBool.from carry_a
-    let i5 ← core.num.U64.wrapping_add i3 i4
-    let i6 ← core.U64.Insts.CoreConvertFromBool.from carry_b
-    let ms1 ← core.num.U64.wrapping_add i5 i6
-    massert (ms1 < duration_ms)
-    let i7 ← fixed.divide_mixed ms1 fraction1 duration_ms
-    core.num.U64.wrapping_sub core.num.U64.MAX i7
-
-/-- [deco_core::fixed::quotient]:
-    Source: 'src/fixed.rs' -/
-def fixed.quotient (value : Std.U64) (divisor : Std.U64) : RustM Std.I64 := do
-  let o ← core.num.U64.checked_div value divisor
-  let o1 ← core.num.U64.checked_rem value divisor
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_setpoint_changes]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.AscentConfig.check_setpoint_changes_loop.body
+  (iter : core.slice.iter.Iter plan.SetpointChange) (left : Std.U8) :
+  RustM (ControlFlow ((core.slice.iter.Iter plan.SetpointChange) × Std.U8)
+    (core.result.Result Unit error.Error))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
   match o with
-  | core.option.Option.None => ok core.num.I64.MAX
-  | core.option.Option.Some whole =>
-    match o1 with
-    | core.option.Option.None => ok core.num.I64.MAX
-    | core.option.Option.Some rest =>
-      let r ←
-        core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from whole
-      let whole1 ← core.result.Result.unwrap_or r core.num.I64.MAX
-      let i ← fixed.share rest divisor
-      let i1 ← i >>> 24#i32
-      let part ← lift (UScalar.hcast .I64 i1)
-      let i2 ← 1#i64 <<< 40#i32
-      let i3 ← core.num.I64.saturating_mul whole1 i2
-      core.num.I64.saturating_add i3 part
-
-/-- [deco_core::fixed_tables::OTU_EXPONENT]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.OTU_EXPONENT : Std.U64 := 15310797581178927841#u64
-
-/-- [deco_core::fixed_tables::CNS_FALL_FRACTION]
-    Source: 'src/fixed_tables.rs' -/
-@[global_simps, irreducible]
-def fixed_tables.CNS_FALL_FRACTION : Std.U64 := 2773929007054238660#u64
-
-/-- [deco_core::gas::FLAT_SURFACE]
-    Source: 'src/gas.rs' -/
-@[global_simps, irreducible]
-def gas.FLAT_SURFACE : RustM units.Bar := units.Bar.from_millibar 1000#i64
-
-/-- [deco_core::gas::OXYGEN_DENSITY]
-    Source: 'src/gas.rs' -/
-@[global_simps, irreducible] def gas.OXYGEN_DENSITY : Std.U64 := 14102#u64
-
-/-- [deco_core::gas::NITROGEN_DENSITY]
-    Source: 'src/gas.rs' -/
-@[global_simps, irreducible] def gas.NITROGEN_DENSITY : Std.U64 := 12346#u64
-
-/-- [deco_core::gas::HELIUM_DENSITY]
-    Source: 'src/gas.rs' -/
-@[global_simps, irreducible] def gas.HELIUM_DENSITY : Std.U64 := 1764#u64
-
-/-- [deco_core::gas::{impl core::cmp::PartialEq<deco_core::gas::Gas> for deco_core::gas::Gas}::eq]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.Insts.CoreCmpPartialEqGas.eq
-  (self : gas.Gas) (other : gas.Gas) : RustM Bool := do
-  let b ← units.Fraction.Insts.CoreCmpPartialEqFraction.eq self.o2 other.o2
-  if b
-  then units.Fraction.Insts.CoreCmpPartialEqFraction.eq self.he other.he
-  else ok false
-
-/-- Trait implementation: [deco_core::gas::{impl core::cmp::PartialEq<deco_core::gas::Gas> for deco_core::gas::Gas}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-impl_def gas.Gas.Insts.CoreCmpPartialEqGas : core.cmp.PartialEq gas.Gas gas.Gas
-  := {
-  eq := gas.Gas.Insts.CoreCmpPartialEqGas.eq
-  ne := core.cmp.PartialEq.ne.default gas.Gas.Insts.CoreCmpPartialEqGas
-}
-
-/-- [deco_core::units::{deco_core::units::Fraction}::from_ppm]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Fraction.from_ppm (ppm : Std.U32) : RustM units.Fraction := do
-  if ppm >= 1000000#u32
-  then units.Fraction.ONE
-  else
-    let i ← lift (UScalar.cast .U64 ppm)
-    let i1 ← i <<< 31#i32
-    let i2 ← core.num.U64.wrapping_add i1 500000#u64
-    let i3 ← i2 / 1000000#u64
-    let i4 ← lift (UScalar.cast .U32 i3)
-    ok i4
-
-/-- [deco_core::units::{deco_core::units::Fraction}::from_percent]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Fraction.from_percent
-  (percent : Std.U32) : RustM units.Fraction := do
-  let i ← core.num.U32.saturating_mul percent 10000#u32
-  units.Fraction.from_ppm i
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::AIR]
-    Source: 'src/gas.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def gas.Gas.AIR : RustM gas.Gas := do
-  let f ← units.Fraction.from_percent 21#u32
-  ok { o2 := f, he := units.Fraction.ZERO }
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::EAN50]
-    Source: 'src/gas.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def gas.Gas.EAN50 : RustM gas.Gas := do
-  let f ← units.Fraction.from_percent 50#u32
-  ok { o2 := f, he := units.Fraction.ZERO }
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::from_percent]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.from_percent
-  (o2 : Std.U32) (he : Std.U32) :
-  RustM (core.result.Result gas.Gas error.GasError)
-  := do
-  let i ← core.num.U32.saturating_add o2 he
-  if i > 100#u32
-  then ok (core.result.Result.Err error.GasError.ImpossibleMix)
-  else
-    let f ← units.Fraction.from_percent o2
-    let f1 ← units.Fraction.from_percent he
-    gas.Gas.new f f1
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::n2]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.n2 (self : gas.Gas) : RustM units.Fraction := do
-  let f ← gas.Gas.inert self
-  let inert ← units.Fraction.to_bits f
-  let i ← units.Fraction.to_bits self.he
-  let i1 ← core.num.U32.saturating_sub inert i
-  units.Fraction.from_bits i1
-
-/-- [deco_core::units::{deco_core::units::Meters}::non_negative]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Meters.non_negative (self : units.Meters) : RustM units.Meters := do
-  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
-  ok i
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::max_operating_depth]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.max_operating_depth
-  (self : gas.Gas) (max_ppo2 : units.Bar) (meters_per_bar : units.Meters) :
-  RustM (core.option.Option units.Meters)
-  := do
-  let b ←
-    units.Fraction.Insts.CoreCmpPartialEqFraction.eq self.o2
-      units.Fraction.ZERO
-  if b
-  then ok core.option.Option.None
-  else
-    let i ← fixed.divide_by_share max_ppo2 self.o2
-    let b1 ← gas.FLAT_SURFACE
-    let b2 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub i b1
-    let m ← environment.water_depth b2 meters_per_bar false
-    let m1 ← units.Meters.non_negative m
-    ok (core.option.Option.Some m1)
-
-/-- [deco_core::units::{impl core::ops::arith::Add<deco_core::units::Meters, deco_core::units::Meters> for deco_core::units::Meters}::add]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Meters.Insts.CoreOpsArithAddMetersMeters.add
-  (self : units.Meters) (rhs : units.Meters) : RustM units.Meters := do
-  let i ← core.num.I64.saturating_add self rhs
-  ok i
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::is_within_mod]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.is_within_mod
-  (self : gas.Gas) (depth : units.Meters) (max_ppo2 : units.Bar)
-  (meters_per_bar : units.Meters) (tolerance : units.Meters) :
-  RustM Bool
-  := do
-  let o ← gas.Gas.max_operating_depth self max_ppo2 meters_per_bar
-  match o with
-  | core.option.Option.None => ok true
-  | core.option.Option.Some mod_depth =>
-    let m ←
-      units.Meters.Insts.CoreOpsArithAddMetersMeters.add mod_depth tolerance
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      depth m
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::density::{impl core::ops::function::Fn<(deco_core::units::Fraction, u64), u64> for deco_core::gas::{deco_core::gas::Gas}::density::{closure}}::call]:
-    Source: 'src/gas.rs' -/
-def gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call
-  (c : gas.Gas.density.closure) (tupled_args : (units.Fraction × Std.U64)) :
-  RustM Std.U64
-  := do
-  let (share, density) := tupled_args
-  let i ← units.Fraction.to_bits share
-  let i1 ← core.U64.Insts.CoreConvertFromU32.from i
-  core.num.U64.wrapping_mul i1 density
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::density]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.density
-  (self : gas.Gas) (ambient : units.Bar) : RustM Std.U32 := do
-  let i ←
-    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
-      (self.o2, gas.OXYGEN_DENSITY)
-  let f ← gas.Gas.n2 self
-  let i1 ←
-    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
-      (f, gas.NITROGEN_DENSITY)
-  let i2 ← core.num.U64.wrapping_add i i1
-  let i3 ←
-    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
-      (self.he, gas.HELIUM_DENSITY)
-  let per_bar ← core.num.U64.wrapping_add i2 i3
-  let i4 ← 1#u64 <<< 45#i32
-  massert (per_bar < i4)
-  let i5 ← core.I64.Insts.CoreCmpOrd.max ambient 0#i64
-  let i6 ← core.num.I64.unsigned_abs i5
-  let steps ← fixed.mul_shift i6 per_bar units.BITS
-  let i7 ← 5#u64 <<< 31#i32
-  let i8 ← core.num.U64.saturating_add steps i7
-  let tenths ← i8 >>> 31#i32
-  let i9 ← tenths / 10#u64
-  let r ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i9
-  core.result.Result.unwrap_or r core.num.U32.MAX
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::equivalent_narcotic_depth]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.equivalent_narcotic_depth
-  (self : gas.Gas) (depth : units.Meters) (narcotic : gas.Narcotic)
-  (meters_per_bar : units.Meters) :
-  RustM units.Meters
-  := do
-  let b ← environment.water_pressure depth meters_per_bar
-  let b1 ← gas.FLAT_SURFACE
-  let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add b1 b
-  let on_air ←
-    match narcotic with
-    | gas.Narcotic.Nitrogen =>
-      do
-      let f ← gas.Gas.n2 self
-      let i ← fixed.portion ambient f
-      let g ← gas.Gas.AIR
-      let f1 ← gas.Gas.n2 g
-      fixed.divide_by_share i f1
-    | gas.Narcotic.NitrogenAndOxygen =>
-      do
-      let f ← units.Fraction.complement self.he
-      fixed.portion ambient f
-  let b2 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub on_air b1
-  let m ← environment.water_depth b2 meters_per_bar false
-  units.Meters.non_negative m
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::Eq for deco_core::units::Meters}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-def units.Meters.Insts.CoreCmpEq : core.cmp.Eq units.Meters := {
-  PartialEqInst := units.Meters.Insts.CoreCmpPartialEqMeters
-}
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::Ord for deco_core::units::Meters}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-impl_def units.Meters.Insts.CoreCmpOrd : core.cmp.Ord units.Meters := {
-  EqInst := units.Meters.Insts.CoreCmpEq
-  PartialOrdInst := units.Meters.Insts.CoreCmpPartialOrdMeters
-  cmp := units.Meters.Insts.CoreCmpOrd.cmp
-}
-
-/-- [deco_core::gas::share_within]:
-    Source: 'src/gas.rs' -/
-def gas.share_within
-  (limit : units.Bar) (ambient : units.Bar) : RustM units.Fraction := do
-  let b ←
-    core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar limit
-      ambient
-  if b
-  then units.Fraction.ONE
-  else
-    let i ← core.I64.Insts.CoreCmpOrd.max limit 0#i64
-    let i1 ← core.num.I64.unsigned_abs i
-    let i2 ← core.I64.Insts.CoreCmpOrd.max ambient 0#i64
-    let i3 ← core.num.I64.unsigned_abs i2
-    let part ← fixed.share i1 i3
-    let i4 ← part >>> 33#i32
-    let r ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i4
-    let steps ← core.result.Result.unwrap_or r 0#u32
-    let i5 ← core.num.U32.saturating_sub steps 1#u32
-    units.Fraction.from_bits i5
-
-/-- [deco_core::gas::{deco_core::gas::Gas}::best_mix]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.Gas.best_mix
-  (depth : units.Meters) (max_ppo2 : units.Bar) (narcotic_depth : units.Meters)
-  (narcotic : gas.Narcotic) (meters_per_bar : units.Meters) :
-  RustM (core.option.Option gas.Gas)
-  := do
-  let m ←
-    core.cmp.Ord.min.default units.Meters.Insts.CoreCmpOrd depth narcotic_depth
-  let b ←
-    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters m
-      units.Meters.ZERO
-  if b
-  then ok core.option.Option.None
-  else
-    let b1 ←
-      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
-        max_ppo2 units.Bar.ZERO
-    if b1
-    then ok core.option.Option.None
-    else
-      let b2 ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar
-          units.Meters.ZERO
-      if b2
-      then ok core.option.Option.None
-      else
-        let b3 ← environment.water_pressure depth meters_per_bar
-        let b4 ← gas.FLAT_SURFACE
-        let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add b4 b3
-        let b5 ← environment.water_pressure narcotic_depth meters_per_bar
-        let on_air ← units.Bar.Insts.CoreOpsArithAddBarBar.add b4 b5
-        let o2 ← gas.share_within max_ppo2 ambient
-        let rest ←
-          match narcotic with
-          | gas.Narcotic.Nitrogen =>
-            do
-            let g ← gas.Gas.AIR
-            let f ← gas.Gas.n2 g
-            let i ← fixed.portion on_air f
-            let n2 ← gas.share_within i ambient
-            let i1 ← units.Fraction.to_bits o2
-            let i2 ← units.Fraction.to_bits n2
-            let i3 ← core.num.U32.saturating_add i1 i2
-            units.Fraction.from_bits i3
-          | gas.Narcotic.NitrogenAndOxygen => gas.share_within on_air ambient
-        let f ← units.Fraction.ONE
-        let b6 ←
-          core.cmp.PartialOrd.le.default
-            units.Fraction.Insts.CoreCmpPartialOrdFraction rest f
-        massert b6
-        let f1 ←
-          core.cmp.Ord.min.default units.Fraction.Insts.CoreCmpOrd o2 rest
-        let f2 ← units.Fraction.complement rest
-        let g ← gas.Gas.new_unchecked f1 f2
-        ok (core.option.Option.Some g)
-
-/-- [deco_core::units::{deco_core::units::Minutes}::elapsed]:
-    Source: 'src/units.rs' -/
-def units.Minutes.elapsed (self : units.Minutes) : RustM Std.U64 := do
-  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
-  core.num.I64.unsigned_abs i
-
-/-- [deco_core::gas::gas_used::{impl core::ops::function::FnOnce<(u64,), u64> for deco_core::gas::gas_used::{closure#1}}::call_once]:
-    Source: 'src/gas.rs' -/
-def gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
-  (c : gas.gas_used.closure_1) (tupled_args : Std.U64) : RustM Std.U64 := do
-  let i ← core.num.U64.saturating_add tupled_args 30000#u64
-  i / 60000#u64
-
-/-- Trait implementation: [deco_core::gas::gas_used::{impl core::ops::function::FnOnce<(u64,), u64> for deco_core::gas::gas_used::{closure#1}}]
-    Source: 'src/gas.rs' -/
-@[reducible]
-def gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64 :
-  core.ops.function.FnOnce gas.gas_used.closure_1 Std.U64 Std.U64 := {
-  call_once :=
-    gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
-}
-
-/-- [deco_core::gas::gas_used::{impl core::ops::function::Fn<(i64,), u64> for deco_core::gas::gas_used::{closure}}::call]:
-    Source: 'src/gas.rs' -/
-def gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call
-  (c : gas.gas_used.closure) (tupled_args : Std.I64) : RustM Std.U64 := do
-  let i ← core.I64.Insts.CoreCmpOrd.max tupled_args 0#i64
-  core.num.I64.unsigned_abs i
-
-/-- [deco_core::gas::gas_used]:
-    Source: 'src/gas.rs'
-    Visibility: public -/
-def gas.gas_used
-  (surface_rate : units.Liters) (ambient : units.Bar)
-  (duration : units.Minutes) :
-  RustM units.Liters
-  := do
-  let i ←
-    gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call ()
-      surface_rate
-  let i1 ←
-    gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call () ambient
-  let per_minute ← fixed.mul_shift i i1 units.BITS
-  let i2 ← units.Minutes.elapsed duration
-  let o ← core.num.U64.checked_mul per_minute i2
-  let used ←
-    core.option.Option.map_or
-      gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64 o
-      core.num.U64.MAX ()
-  let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from used
-  let i3 ← core.result.Result.unwrap_or r core.num.I64.MAX
-  ok i3
-
-/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::RAW]
-    Source: 'src/gradient.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def gradient.GradientFactors.RAW : RustM gradient.GradientFactors := do
-  let f ← units.Fraction.ONE
-  ok { low := f, high := f }
-
-/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::MODERATE]
-    Source: 'src/gradient.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def gradient.GradientFactors.MODERATE : RustM gradient.GradientFactors := do
-  let f ← units.Fraction.from_percent 40#u32
-  let f1 ← units.Fraction.from_percent 85#u32
-  ok { low := f, high := f1 }
-
-/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::CONSERVATIVE]
-    Source: 'src/gradient.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def gradient.GradientFactors.CONSERVATIVE
-  : RustM gradient.GradientFactors := do
-  let f ← units.Fraction.from_percent 30#u32
-  let f1 ← units.Fraction.from_percent 70#u32
-  ok { low := f, high := f1 }
-
-/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::new]:
-    Source: 'src/gradient.rs'
-    Visibility: public -/
-def gradient.GradientFactors.new
-  (low : units.Fraction) (high : units.Fraction) :
-  RustM gradient.GradientFactors
-  := do
-  ok { low, high }
-
-/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::from_percent]:
-    Source: 'src/gradient.rs'
-    Visibility: public -/
-def gradient.GradientFactors.from_percent
-  (low : Std.U32) (high : Std.U32) :
-  RustM (core.result.Result gradient.GradientFactors error.Error)
-  := do
-  if low > 100#u32
-  then ok (core.result.Result.Err (error.Error.InvalidInput error.Field.GfLow))
-  else
-    if high > 100#u32
+  | core.option.Option.None => ok (done (core.result.Result.Ok ()))
+  | core.option.Option.Some change =>
+    if left > 0#u8
     then
-      ok (core.result.Result.Err (error.Error.InvalidInput error.Field.GfHigh))
+      let i := change.depth
+      let r ← error.positive i error.Field.SetpointChange
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let r1 ← error.pressure change.setpoint error.Field.SetpointChange
+        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let left1 ← core.num.U8.saturating_sub left 1#u8
+          ok (cont (iter1, left1))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r2 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              Unit (core.convert.From.Blanket error.Error) residual
+          ok (done r2)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.Error) residual
+        ok (done r1)
     else
-      let f ← units.Fraction.from_percent low
-      let f1 ← units.Fraction.from_percent high
-      let gf ← gradient.GradientFactors.new f f1
-      ok (core.result.Result.Ok gf)
+      let left1 ← core.num.U8.saturating_sub left 1#u8
+      ok (cont (iter1, left1))
 
-/-- [deco_core::model::LIMIT_ITERATIONS]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible] def model.LIMIT_ITERATIONS : Std.U32 := 63#u32
-
-/-- [deco_core::units::{deco_core::units::Minutes}::new]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.new (minutes : Std.I64) : RustM units.Minutes := do
-  let i ← core.num.I64.saturating_mul minutes 60000#i64
-  ok i
-
-/-- [deco_core::model::NDL_SATURATION]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible]
-def model.NDL_SATURATION : RustM units.Minutes := units.Minutes.new 6350#i64
-
-/-- [deco_core::model::NDL_SAMPLES]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible] def model.NDL_SAMPLES : Std.U32 := 32#u32
-
-/-- [deco_core::model::{deco_core::model::Supply}::drive_at]:
-    Source: 'src/model.rs' -/
-def model.Supply.drive_at
-  (self : model.Supply) (ambient : units.Bar) :
-  RustM (units.Bar × gas.Gas)
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_setpoint_changes]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.AscentConfig.check_setpoint_changes_loop
+  (iter : core.slice.iter.Iter plan.SetpointChange) (left : Std.U8) :
+  RustM (core.result.Result Unit error.Error)
   := do
-  match self with
-  | model.Supply.Open gas1 => ok (units.Bar.ZERO, gas1)
-  | model.Supply.Loop ccr1 => ccr.Rebreather.drive_at ccr1 ambient
+  loop
+    (fun (iter1, left1) => plan.AscentConfig.check_setpoint_changes_loop.body
+      iter1 left1)
+    (iter, left)
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_setpoint_changes]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.check_setpoint_changes
+  (self : plan.AscentConfig) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let s ← core.array.Array.as_slice self.setpoint_changes
+  let iter ← core.slice.Slice.iter s
+  plan.AscentConfig.check_setpoint_changes_loop iter self.setpoint_change_count
+
+/-- [deco_core::plan::MAX_PLAN_ITERATIONS]
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def plan.MAX_PLAN_ITERATIONS : Std.U32 := 100000#u32
+
+/-- [deco_core::plan::MAX_SETPOINT_CHANGES]
+    Source: 'src/plan.rs' -/
+@[global_simps, irreducible]
+def plan.MAX_SETPOINT_CHANGES : Std.Usize := 3#usize
+
+/-- [deco_core::plan::MAX_RATE_ZONES]
+    Source: 'src/plan.rs' -/
+@[global_simps, irreducible] def plan.MAX_RATE_ZONES : Std.Usize := 3#usize
 
 /-- [deco_core::plan::MAX_STOP_MINUTES]
     Source: 'src/plan.rs'
     Visibility: public -/
 @[global_simps, irreducible] def plan.MAX_STOP_MINUTES : Std.U32 := 20160#u32
 
-/-- [deco_core::model::MAX_BREAK_PERIODS]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible]
-def model.MAX_BREAK_PERIODS : Std.U32 := plan.MAX_STOP_MINUTES
-
-/-- [deco_core::model::MAX_OXYGEN_SLICES]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible] def model.MAX_OXYGEN_SLICES : Std.U32 := 64#u32
-
-/-- [deco_core::model::OXYGEN_SLICE]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible]
-def model.OXYGEN_SLICE : RustM units.Bar := units.Bar.from_millibar 50#i64
-
-/-- [deco_core::model::oxygen_slices]:
-    Source: 'src/model.rs' -/
-def model.oxygen_slices
-  («from» : units.Bar) («to» : units.Bar) : RustM Std.U32 := do
-  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
-  let range ← core.num.I64.saturating_abs b
-  let b1 ← model.OXYGEN_SLICE
-  let i ← core.num.I64.saturating_sub b1 1#i64
-  let i1 ← core.num.I64.saturating_add range i
-  let whole ← i1 / b1
-  let r ← core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from whole
-  let i2 ← core.result.Result.unwrap_or r model.MAX_OXYGEN_SLICES
-  let slices ←
-    core.U32.Insts.CoreCmpOrd.clamp i2 1#u32 model.MAX_OXYGEN_SLICES
-  let ri ← core.ops.range.RangeInclusive.new 1#u32 model.MAX_OXYGEN_SLICES
-  let b2 ←
-    core.ops.range.RangeInclusive.contains core.U32.Insts.CoreCmpPartialOrdU32
-      core.U32.Insts.CoreCmpPartialOrdU32 core.U32.Insts.CoreCmpPartialOrdU32
-      ri slices
-  massert b2
-  ok slices
-
-/-- [deco_core::model::leg_pressure_at]:
-    Source: 'src/model.rs' -/
-def model.leg_pressure_at
-  («from» : units.Bar) («to» : units.Bar) (duration : units.Minutes)
-  (t : units.Minutes) :
-  RustM units.Bar
+/-- [deco_core::error::nonnegative]:
+    Source: 'src/error.rs' -/
+def error.nonnegative
+  (value : Std.I64) (field : error.Field) :
+  RustM (core.result.Result Unit error.Error)
   := do
-  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
-  let i ← units.Minutes.elapsed t
-  let i1 ← units.Minutes.elapsed duration
-  let i2 ← fixed.share i i1
-  let i3 ← fixed.scale b i2
-  units.Bar.Insts.CoreOpsArithAddBarBar.add «from» i3
+  if value >= 0#i64
+  then ok (core.result.Result.Ok ())
+  else ok (core.result.Result.Err (error.Error.InvalidInput field))
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::validate]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.AscentConfig.validate
+  (self : plan.AscentConfig) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let r ← plan.stop_setting self.stop_interval error.Field.StopInterval
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let i := self.ascent_rate
+    let r1 ← error.positive i error.Field.AscentRate
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let r2 ← error.pressure self.max_ppo2 error.Field.MaxPpo2
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let r3 ← plan.stop_setting self.last_stop error.Field.LastStop
+        let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let i1 := self.gas_switch_tolerance
+          let r4 ← error.nonnegative i1 error.Field.GasSwitchTolerance
+          let cf4 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            if self.max_iterations = 0#u32
+            then
+              ok (core.result.Result.Err (error.Error.InvalidInput
+                error.Field.MaxIterations))
+            else
+              if self.max_iterations > plan.MAX_PLAN_ITERATIONS
+              then
+                ok (core.result.Result.Err (error.Error.InvalidInput
+                  error.Field.MaxIterations))
+              else
+                if self.max_stop_minutes = 0#u32
+                then
+                  ok (core.result.Result.Err (error.Error.InvalidInput
+                    error.Field.MaxStop))
+                else
+                  if self.max_stop_minutes > plan.MAX_STOP_MINUTES
+                  then
+                    ok (core.result.Result.Err (error.Error.InvalidInput
+                      error.Field.MaxStop))
+                  else
+                    match self.surfacing_rate with
+                    | core.option.Option.None =>
+                      let i2 ←
+                        core.Usize.Insts.CoreConvertFromU8.from
+                          self.rate_zone_count
+                      if i2 > plan.MAX_RATE_ZONES
+                      then
+                        ok (core.result.Result.Err (error.Error.InvalidInput
+                          error.Field.AscentRateZone))
+                      else
+                        if (self.break_on_minutes = 0#u32) !=
+                          (self.break_off_minutes = 0#u32)
+                        then
+                          ok (core.result.Result.Err (error.Error.InvalidInput
+                            error.Field.OxygenBreak))
+                        else
+                          let i3 := self.break_above_ppo2
+                          let r5 ← error.positive i3 error.Field.OxygenBreak
+                          let cf5 ←
+                            core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                              r5
+                          match cf5 with
+                          | core.ops.control_flow.ControlFlow.Continue _ =>
+                            let i4 ←
+                              core.Usize.Insts.CoreConvertFromU8.from
+                                self.setpoint_change_count
+                            if i4 > plan.MAX_SETPOINT_CHANGES
+                            then
+                              ok (core.result.Result.Err
+                                (error.Error.InvalidInput
+                                error.Field.SetpointChange))
+                            else
+                              let r6 ←
+                                plan.AscentConfig.check_setpoint_changes self
+                              let cf6 ←
+                                core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                  r6
+                              match cf6 with
+                              | core.ops.control_flow.ControlFlow.Continue _ =>
+                                let r7 ←
+                                  plan.AscentConfig.check_rate_zones self
+                                let cf7 ←
+                                  core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                    r7
+                                match cf7 with
+                                | core.ops.control_flow.ControlFlow.Continue _
+                                  =>
+                                  let i5 := self.min_ppo2
+                                  let r8 ←
+                                    error.nonnegative i5 error.Field.MinPpo2
+                                  let cf8 ←
+                                    core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                      r8
+                                  match cf8 with
+                                  | core.ops.control_flow.ControlFlow.Continue
+                                    _ =>
+                                    let b ←
+                                      core.cmp.PartialOrd.gt.default
+                                        units.Bar.Insts.CoreCmpPartialOrdBar
+                                        self.min_ppo2 self.max_ppo2
+                                    if b
+                                    then
+                                      ok (core.result.Result.Err
+                                        (error.Error.InvalidInput
+                                        error.Field.MinPpo2))
+                                    else
+                                      if self.gas_switch_minutes >
+                                        self.max_stop_minutes
+                                      then
+                                        ok (core.result.Result.Err
+                                          (error.Error.InvalidInput
+                                          error.Field.GasSwitchStop))
+                                      else
+                                        let b1 ←
+                                          core.cmp.PartialOrd.gt.default
+                                            units.Meters.Insts.CoreCmpPartialOrdMeters
+                                            self.stop_interval
+                                            units.Meters.ZERO
+                                        massert b1
+                                        let b2 ←
+                                          core.cmp.PartialOrd.gt.default
+                                            units.Meters.Insts.CoreCmpPartialOrdMeters
+                                            self.ascent_rate units.Meters.ZERO
+                                        massert b2
+                                        massert (self.max_iterations > 0#u32)
+                                        ok (core.result.Result.Ok ())
+                                  | core.ops.control_flow.ControlFlow.Break
+                                    residual =>
+                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                      Unit (core.convert.From.Blanket
+                                      error.Error) residual
+                                | core.ops.control_flow.ControlFlow.Break
+                                  residual =>
+                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                    Unit (core.convert.From.Blanket
+                                    error.Error) residual
+                              | core.ops.control_flow.ControlFlow.Break
+                                residual =>
+                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                  Unit (core.convert.From.Blanket error.Error)
+                                  residual
+                          | core.ops.control_flow.ControlFlow.Break residual =>
+                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                              Unit (core.convert.From.Blanket error.Error)
+                              residual
+                    | core.option.Option.Some surfacing =>
+                      let r5 ←
+                        error.positive surfacing error.Field.SurfacingRate
+                      let cf5 ←
+                        core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
+                      match cf5 with
+                      | core.ops.control_flow.ControlFlow.Continue _ =>
+                        let i2 ←
+                          core.Usize.Insts.CoreConvertFromU8.from
+                            self.rate_zone_count
+                        if i2 > plan.MAX_RATE_ZONES
+                        then
+                          ok (core.result.Result.Err (error.Error.InvalidInput
+                            error.Field.AscentRateZone))
+                        else
+                          if (self.break_on_minutes = 0#u32) !=
+                            (self.break_off_minutes = 0#u32)
+                          then
+                            ok (core.result.Result.Err
+                              (error.Error.InvalidInput
+                              error.Field.OxygenBreak))
+                          else
+                            let i3 := self.break_above_ppo2
+                            let r6 ←
+                              error.positive i3 error.Field.OxygenBreak
+                            let cf6 ←
+                              core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                r6
+                            match cf6 with
+                            | core.ops.control_flow.ControlFlow.Continue _ =>
+                              let i4 ←
+                                core.Usize.Insts.CoreConvertFromU8.from
+                                  self.setpoint_change_count
+                              if i4 > plan.MAX_SETPOINT_CHANGES
+                              then
+                                ok (core.result.Result.Err
+                                  (error.Error.InvalidInput
+                                  error.Field.SetpointChange))
+                              else
+                                let r7 ←
+                                  plan.AscentConfig.check_setpoint_changes self
+                                let cf7 ←
+                                  core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                    r7
+                                match cf7 with
+                                | core.ops.control_flow.ControlFlow.Continue _
+                                  =>
+                                  let r8 ←
+                                    plan.AscentConfig.check_rate_zones self
+                                  let cf8 ←
+                                    core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                      r8
+                                  match cf8 with
+                                  | core.ops.control_flow.ControlFlow.Continue
+                                    _ =>
+                                    let i5 := self.min_ppo2
+                                    let r9 ←
+                                      error.nonnegative i5 error.Field.MinPpo2
+                                    let cf9 ←
+                                      core.result.Result.Insts.CoreOpsTry_traitTry.branch
+                                        r9
+                                    match cf9 with
+                                    |
+                                      core.ops.control_flow.ControlFlow.Continue
+                                      _ =>
+                                      let b ←
+                                        core.cmp.PartialOrd.gt.default
+                                          units.Bar.Insts.CoreCmpPartialOrdBar
+                                          self.min_ppo2 self.max_ppo2
+                                      if b
+                                      then
+                                        ok (core.result.Result.Err
+                                          (error.Error.InvalidInput
+                                          error.Field.MinPpo2))
+                                      else
+                                        if self.gas_switch_minutes >
+                                          self.max_stop_minutes
+                                        then
+                                          ok (core.result.Result.Err
+                                            (error.Error.InvalidInput
+                                            error.Field.GasSwitchStop))
+                                        else
+                                          let b1 ←
+                                            core.cmp.PartialOrd.gt.default
+                                              units.Meters.Insts.CoreCmpPartialOrdMeters
+                                              self.stop_interval
+                                              units.Meters.ZERO
+                                          massert b1
+                                          let b2 ←
+                                            core.cmp.PartialOrd.gt.default
+                                              units.Meters.Insts.CoreCmpPartialOrdMeters
+                                              self.ascent_rate
+                                              units.Meters.ZERO
+                                          massert b2
+                                          massert (self.max_iterations > 0#u32)
+                                          ok (core.result.Result.Ok ())
+                                    | core.ops.control_flow.ControlFlow.Break
+                                      residual =>
+                                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                        Unit (core.convert.From.Blanket
+                                        error.Error) residual
+                                  | core.ops.control_flow.ControlFlow.Break
+                                    residual =>
+                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                      Unit (core.convert.From.Blanket
+                                      error.Error) residual
+                                | core.ops.control_flow.ControlFlow.Break
+                                  residual =>
+                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                    Unit (core.convert.From.Blanket
+                                    error.Error) residual
+                            | core.ops.control_flow.ControlFlow.Break residual
+                              =>
+                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                                Unit (core.convert.From.Blanket error.Error)
+                                residual
+                      | core.ops.control_flow.ControlFlow.Break residual =>
+                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                          Unit (core.convert.From.Blanket error.Error) residual
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              Unit (core.convert.From.Blanket error.Error) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          Unit (core.convert.From.Blanket error.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::at_levels]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.at_levels
+  (self : plan.AscentConfig) (max_ppo2 : units.Bar) :
+  RustM plan.AscentConfig
+  := do
+  ok
+    {
+      self
+        with
+        max_ppo2,
+        gas_switch_tolerance := units.Meters.ZERO,
+        setpoint_change_count := 0#u8
+    }
+
+/-- [deco_core::dive::{deco_core::dive::DiveConfig}::validate]:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+def dive.DiveConfig.validate
+  (self : dive.DiveConfig) : RustM (core.result.Result Unit error.Error) := do
+  let r ← plan.AscentConfig.validate self.ascent
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let i := self.descent_rate
+    let r1 ← error.positive i error.Field.DescentRate
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let ac ← plan.AscentConfig.at_levels self.ascent self.max_ppo2
+      plan.AscentConfig.validate ac
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::dive::{deco_core::dive::Stay}::open]:
+    Source: 'src/dive.rs' -/
+def dive.Stay.open (level : dive.Level) : RustM dive.Stay := do
+  ok
+    {
+      depth := level.depth,
+      duration := level.duration,
+      supply := (model.Supply.Open level.gas)
+    }
+
+/-- [deco_core::dive::{deco_core::dive::Stay}::on_loop]:
+    Source: 'src/dive.rs' -/
+def dive.Stay.on_loop (level : dive.LoopLevel) : RustM dive.Stay := do
+  ok
+    {
+      depth := level.depth,
+      duration := level.duration,
+      supply := (model.Supply.Loop level.ccr)
+    }
+
+/-- [deco_core::units::{deco_core::units::Minutes}::ZERO]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def units.Minutes.ZERO : units.Minutes := 0#i64
+
+/-- [deco_core::dive::{deco_core::dive::Stay}::before]:
+    Source: 'src/dive.rs' -/
+def dive.Stay.before (first : dive.Stay) : RustM dive.Stay := do
+  ok { first with depth := units.Meters.ZERO, duration := units.Minutes.ZERO }
 
 /-- [deco_core::units::{impl core::cmp::Ord for deco_core::units::Minutes}::cmp]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
@@ -2565,22 +1603,6 @@ impl_def units.Minutes.Insts.CoreCmpPartialOrdMinutes : core.cmp.PartialOrd
     units.Minutes.Insts.CoreCmpPartialOrdMinutes
 }
 
-/-- Trait implementation: [deco_core::units::{impl core::cmp::Eq for deco_core::units::Minutes}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-def units.Minutes.Insts.CoreCmpEq : core.cmp.Eq units.Minutes := {
-  PartialEqInst := units.Minutes.Insts.CoreCmpPartialEqMinutes
-}
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::Ord for deco_core::units::Minutes}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-impl_def units.Minutes.Insts.CoreCmpOrd : core.cmp.Ord units.Minutes := {
-  EqInst := units.Minutes.Insts.CoreCmpEq
-  PartialOrdInst := units.Minutes.Insts.CoreCmpPartialOrdMinutes
-  cmp := units.Minutes.Insts.CoreCmpOrd.cmp
-}
-
 /-- [deco_core::units::{impl core::ops::arith::Add<deco_core::units::Minutes, deco_core::units::Minutes> for deco_core::units::Minutes}::add]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
@@ -2589,1013 +1611,409 @@ def units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add
   let i ← core.num.I64.saturating_add self rhs
   ok i
 
-/-- [deco_core::units::{deco_core::units::Minutes}::non_negative]:
+/-- [deco_core::units::{impl core::ops::arith::AddAssign<deco_core::units::Minutes> for deco_core::units::Minutes}::add_assign]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
-def units.Minutes.non_negative
-  (self : units.Minutes) : RustM units.Minutes := do
-  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
-  ok i
+def units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
+  (self : units.Minutes) (rhs : units.Minutes) : RustM units.Minutes := do
+  units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self rhs
 
-/-- [deco_core::model::leg_time_at]:
-    Source: 'src/model.rs' -/
-def model.leg_time_at
-  («from» : units.Bar) («to» : units.Bar) (duration : units.Minutes)
-  (p : units.Bar) :
-  RustM units.Minutes
+/-- [deco_core::environment::water_pressure]:
+    Source: 'src/environment.rs' -/
+def environment.water_pressure
+  (depth : units.Meters) (meters_per_bar : units.Meters) :
+  RustM units.Bar
   := do
-  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub p «from»
-  let i ← core.num.I64.unsigned_abs b
-  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
-  let i1 ← core.num.I64.unsigned_abs b1
-  let passed ← fixed.share i i1
-  let i2 ← fixed.scale duration passed
-  let b2 ←
-    core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar «to»
-      «from»
-  let i3 ← if b2
-             then ok 1#i64
-             else ok (-1)#i64
-  let b3 ← model.leg_pressure_at «from» «to» duration i2
-  let b4 ←
-    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b3 p
-  let deep_side ←
-    if b4
-    then units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add i2 i3
-    else ok i2
-  let m ← units.Minutes.non_negative deep_side
-  core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd m duration
+  let size ← core.num.I64.unsigned_abs depth
+  let r ←
+    core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from meters_per_bar
+  let per_bar ← core.result.Result.unwrap_or r core.num.U32.MAX
+  let i ← size >>> 23#i32
+  let i1 ← size <<< 41#i32
+  let doubled ← fixed.divide_wide i i1 per_bar
+  let i2 ← doubled >>> 1#i32
+  let i3 ← lift (doubled &&& 1#u64)
+  let i4 ← core.num.U64.saturating_add i2 i3
+  let r1 ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from i4
+  let bits ← core.result.Result.unwrap_or r1 core.num.I64.MAX
+  let b ←
+    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      depth units.Meters.ZERO
+  if b
+  then let bits1 ← core.num.I64.saturating_neg bits
+       ok bits1
+  else ok bits
 
-/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Scalar, deco_core::units::Scalar> for deco_core::units::Scalar}::sub]:
+/-- [deco_core::environment::{deco_core::environment::Environment}::ambient_at]:
+    Source: 'src/environment.rs'
+    Visibility: public -/
+def environment.Environment.ambient_at
+  (self : environment.Environment) (depth : units.Meters) :
+  RustM units.Bar
+  := do
+  let b ← environment.water_pressure depth self.meters_per_bar
+  units.Bar.Insts.CoreOpsArithAddBarBar.add self.surface_pressure b
+
+/-- [deco_core::plan::check_start]:
+    Source: 'src/plan.rs' -/
+def plan.check_start
+  (from_depth : units.Meters) (env : environment.Environment) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let r ← error.nonnegative from_depth error.Field.StartingDepth
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ← environment.Environment.ambient_at env from_depth
+    error.pressure b error.Field.StartingDepth
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Meters, deco_core::units::Meters> for deco_core::units::Meters}::sub]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
-def units.Scalar.Insts.CoreOpsArithSubScalarScalar.sub
-  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
+def units.Meters.Insts.CoreOpsArithSubMetersMeters.sub
+  (self : units.Meters) (rhs : units.Meters) : RustM units.Meters := do
   let i ← core.num.I64.saturating_sub self rhs
   ok i
 
-/-- [deco_core::units::{impl core::ops::arith::SubAssign<deco_core::units::Scalar> for deco_core::units::Scalar}::sub_assign]:
+/-- [deco_core::units::{impl core::ops::arith::Add<deco_core::units::Meters, deco_core::units::Meters> for deco_core::units::Meters}::add]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
-def units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign
-  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
-  units.Scalar.Insts.CoreOpsArithSubScalarScalar.sub self rhs
-
-/-- [deco_core::units::{deco_core::units::Minutes}::as_millis]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.as_millis (self : units.Minutes) : RustM Std.I64 := do
-  ok self
-
-/-- [deco_core::oxygen::CNS_HALF_TIME]
-    Source: 'src/oxygen.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def oxygen.CNS_HALF_TIME : RustM units.Minutes := units.Minutes.new 90#i64
-
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::decay_cns_unchecked::CLOCK]
-    Source: 'src/oxygen.rs' -/
-@[global_simps, irreducible]
-def oxygen.OxygenExposure.decay_cns_unchecked.CLOCK
-  : RustM fixed.HalfTime := do
-  let m ← oxygen.CNS_HALF_TIME
-  let i ← units.Minutes.as_millis m
-  let i1 ← lift (IScalar.hcast .U32 i)
-  fixed.HalfTime.from_millis i1
-
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::decay_cns_unchecked]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.OxygenExposure.decay_cns_unchecked
-  (self : oxygen.OxygenExposure) (elapsed : units.Minutes) :
-  RustM oxygen.OxygenExposure
-  := do
-  let i ← units.Minutes.elapsed elapsed
-  let ht ← oxygen.OxygenExposure.decay_cns_unchecked.CLOCK
-  let recovered ← fixed.HalfTime.uptake ht i
-  let i1 := self.cns_fraction
-  let i2 ← fixed.scale i1 recovered
-  let s ←
-    units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign self.cns_fraction
-      i2
-  ok { self with cns_fraction := s }
-
-/-- [deco_core::oxygen::CNS_FLOOR]
-    Source: 'src/oxygen.rs' -/
-@[global_simps, irreducible]
-def oxygen.CNS_FLOOR : RustM units.Bar := units.Bar.from_millibar 500#i64
-
-/-- [deco_core::units::{impl core::cmp::Ord for deco_core::units::Scalar}::cmp]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Scalar.Insts.CoreCmpOrd.cmp
-  (self : units.Scalar) (other : units.Scalar) : RustM core.cmp.Ordering := do
-  core.I64.Insts.CoreCmpOrd.cmp self other
-
-/-- [deco_core::units::{impl core::cmp::PartialOrd<deco_core::units::Scalar> for deco_core::units::Scalar}::partial_cmp]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Scalar.Insts.CoreCmpPartialOrdScalar.partial_cmp
-  (self : units.Scalar) (other : units.Scalar) :
-  RustM (core.option.Option core.cmp.Ordering)
-  := do
-  let o ← units.Scalar.Insts.CoreCmpOrd.cmp self other
-  ok (core.option.Option.Some o)
-
-/-- [deco_core::units::{impl core::cmp::PartialEq<deco_core::units::Scalar> for deco_core::units::Scalar}::eq]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Scalar.Insts.CoreCmpPartialEqScalar.eq
-  (self : units.Scalar) (other : units.Scalar) : RustM Bool := do
-  ok (self = other)
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::PartialEq<deco_core::units::Scalar> for deco_core::units::Scalar}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-impl_def units.Scalar.Insts.CoreCmpPartialEqScalar : core.cmp.PartialEq
-  units.Scalar units.Scalar := {
-  eq := units.Scalar.Insts.CoreCmpPartialEqScalar.eq
-  ne := core.cmp.PartialEq.ne.default units.Scalar.Insts.CoreCmpPartialEqScalar
-}
-
-/-- Trait implementation: [deco_core::units::{impl core::cmp::PartialOrd<deco_core::units::Scalar> for deco_core::units::Scalar}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-impl_def units.Scalar.Insts.CoreCmpPartialOrdScalar : core.cmp.PartialOrd
-  units.Scalar units.Scalar := {
-  PartialEqInst := units.Scalar.Insts.CoreCmpPartialEqScalar
-  partial_cmp := units.Scalar.Insts.CoreCmpPartialOrdScalar.partial_cmp
-  lt := core.cmp.PartialOrd.lt.default
-    units.Scalar.Insts.CoreCmpPartialOrdScalar
-  le := core.cmp.PartialOrd.le.default
-    units.Scalar.Insts.CoreCmpPartialOrdScalar
-  gt := core.cmp.PartialOrd.gt.default
-    units.Scalar.Insts.CoreCmpPartialOrdScalar
-  ge := core.cmp.PartialOrd.ge.default
-    units.Scalar.Insts.CoreCmpPartialOrdScalar
-}
-
-/-- [deco_core::units::{impl core::ops::arith::Add<deco_core::units::Scalar, deco_core::units::Scalar> for deco_core::units::Scalar}::add]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Scalar.Insts.CoreOpsArithAddScalarScalar.add
-  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
+def units.Meters.Insts.CoreOpsArithAddMetersMeters.add
+  (self : units.Meters) (rhs : units.Meters) : RustM units.Meters := do
   let i ← core.num.I64.saturating_add self rhs
   ok i
 
-/-- [deco_core::units::{impl core::ops::arith::AddAssign<deco_core::units::Scalar> for deco_core::units::Scalar}::add_assign]:
+/-- [deco_core::units::{deco_core::units::Meters}::non_negative]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
-def units.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
-  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
-  units.Scalar.Insts.CoreOpsArithAddScalarScalar.add self rhs
-
-/-- [deco_core::units::{deco_core::units::Scalar}::ZERO]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def units.Scalar.ZERO : units.Scalar := 0#i64
-
-/-- [deco_core::oxygen::otu_dose]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.otu_dose
-  (excess : units.Bar) (duration : units.Minutes) : RustM units.Scalar := do
-  let i ← core.I64.Insts.CoreCmpOrd.max excess 0#i64
-  let i1 ← core.num.I64.unsigned_abs i
-  let o ← fixed.log2 i1
-  match o with
-  | core.option.Option.None => ok units.Scalar.ZERO
-  | core.option.Option.Some log =>
-    let i2 ← 7#i64 <<< 56#i32
-    let i3 ← core.num.I64.saturating_sub log i2
-    let i4 ← fixed.scale i3 fixed_tables.OTU_EXPONENT
-    let rate ← fixed.exp2 i4
-    let i5 ← 1#u64 <<< 56#i32
-    massert (rate < i5)
-    let i6 ← units.Minutes.elapsed duration
-    let i7 ← 1#u64 <<< 8#i32
-    let i8 ← core.num.U64.saturating_mul rate i7
-    let (high, low) ← fixed.mul_wide i6 i8
-    let dose ← fixed.divide_wide high low 60000#u32
-    let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from dose
-    let i9 ← core.result.Result.unwrap_or r core.num.I64.MAX
-    ok i9
-
-/-- [deco_core::units::{deco_core::units::Minutes}::ZERO]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def units.Minutes.ZERO : units.Minutes := 0#i64
-
-/-- [deco_core::oxygen::node]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.node
-  (millibar : Std.I64) (minutes : Std.I64) :
-  RustM (units.Bar × units.Minutes)
-  := do
-  let b ← units.Bar.from_millibar millibar
-  let m ← units.Minutes.new minutes
-  ok (b, m)
-
-/-- [deco_core::oxygen::CNS_LIMITS]
-    Source: 'src/oxygen.rs' -/
-@[global_simps, irreducible]
-def oxygen.CNS_LIMITS
-  : RustM (Array (units.Bar × units.Minutes) 11#usize) := do
-  let p ← oxygen.node 600#i64 720#i64
-  let p1 ← oxygen.node 700#i64 570#i64
-  let p2 ← oxygen.node 800#i64 450#i64
-  let p3 ← oxygen.node 900#i64 360#i64
-  let p4 ← oxygen.node 1000#i64 300#i64
-  let p5 ← oxygen.node 1100#i64 240#i64
-  let p6 ← oxygen.node 1200#i64 210#i64
-  let p7 ← oxygen.node 1300#i64 180#i64
-  let p8 ← oxygen.node 1400#i64 150#i64
-  let p9 ← oxygen.node 1500#i64 120#i64
-  let p10 ← oxygen.node 1600#i64 45#i64
-  ok (Array.make 11#usize [ p, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10 ])
-
-/-- [deco_core::units::{deco_core::units::Minutes}::from_secs]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.from_secs (secs : Std.I64) : RustM units.Minutes := do
-  let i ← core.num.I64.saturating_mul secs 1000#i64
+def units.Meters.non_negative (self : units.Meters) : RustM units.Meters := do
+  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
   ok i
 
-/-- [deco_core::oxygen::CNS_SHORTEST_LIMIT]
-    Source: 'src/oxygen.rs' -/
-@[global_simps, irreducible]
-def oxygen.CNS_SHORTEST_LIMIT : RustM units.Minutes :=
-  units.Minutes.from_secs 1#i64
+/-- [deco_core::plan::stop_depth_above]:
+    Source: 'src/plan.rs' -/
+def plan.stop_depth_above
+  (depth : units.Meters) (interval : units.Meters) : RustM units.Meters := do
+  let o ← core.num.I64.checked_div depth interval
+  let stops ← core.option.Option.unwrap_or o 0#i64
+  let i ← core.num.I64.saturating_mul stops interval
+  ok i
 
-/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Minutes, deco_core::units::Minutes> for deco_core::units::Minutes}::sub]:
+/-- [deco_core::plan::next_stop_depth]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.next_stop_depth
+  (ceiling1 : units.Meters) (interval : units.Meters) :
+  RustM units.Meters
+  := do
+  let ceiling2 ← units.Meters.non_negative ceiling1
+  let b ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      interval units.Meters.ZERO
+  if b
+  then ok ceiling2
+  else
+    let above ← plan.stop_depth_above ceiling2 interval
+    let b1 ←
+      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        above ceiling2
+    let depth ←
+      if b1
+      then units.Meters.Insts.CoreOpsArithAddMetersMeters.add above interval
+      else ok above
+    let b2 ←
+      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        depth ceiling2
+    massert b2
+    ok depth
+
+/-- [deco_core::plan::stop_at_or_below]:
+    Source: 'src/plan.rs' -/
+def plan.stop_at_or_below
+  (ceiling1 : units.Meters) (config : plan.AscentConfig) :
+  RustM units.Meters
+  := do
+  let stop ← plan.next_stop_depth ceiling1 config.stop_interval
+  let b ←
+    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      stop units.Meters.ZERO
+  let stop1 ←
+    if b
+    then
+      do
+      let b1 ←
+        core.cmp.PartialOrd.lt.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters stop config.last_stop
+      if b1
+      then ok config.last_stop
+      else ok stop
+    else ok stop
+  let b1 ←
+    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      stop1 units.Meters.ZERO
+  massert b1
+  ok stop1
+
+/-- [deco_core::gas::{impl core::cmp::PartialEq<deco_core::gas::Gas> for deco_core::gas::Gas}::eq]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.Insts.CoreCmpPartialEqGas.eq
+  (self : gas.Gas) (other : gas.Gas) : RustM Bool := do
+  let b ← units.Fraction.Insts.CoreCmpPartialEqFraction.eq self.o2 other.o2
+  if b
+  then units.Fraction.Insts.CoreCmpPartialEqFraction.eq self.he other.he
+  else ok false
+
+/-- Trait implementation: [deco_core::gas::{impl core::cmp::PartialEq<deco_core::gas::Gas> for deco_core::gas::Gas}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+impl_def gas.Gas.Insts.CoreCmpPartialEqGas : core.cmp.PartialEq gas.Gas gas.Gas
+  := {
+  eq := gas.Gas.Insts.CoreCmpPartialEqGas.eq
+  ne := core.cmp.PartialEq.ne.default gas.Gas.Insts.CoreCmpPartialEqGas
+}
+
+/-- [deco_core::plan::usable_gas::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), bool> for deco_core::plan::usable_gas::{closure}<'_0, '_1, '_2, '_3>}::call_once]:
+    Source: 'src/plan.rs' -/
+def plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool.call_once
+  (c : plan.usable_gas.closure) (tupled_args : gas.Gas) : RustM Bool := do
+  core.slice.Slice.contains gas.Gas.Insts.CoreCmpPartialEqGas c tupled_args
+
+/-- Trait implementation: [deco_core::plan::usable_gas::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), bool> for deco_core::plan::usable_gas::{closure}<'_0, '_1, '_2, '_3>}]
+    Source: 'src/plan.rs' -/
+@[reducible]
+def plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool :
+  core.ops.function.FnOnce plan.usable_gas.closure gas.Gas Bool := {
+  call_once :=
+    plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool.call_once
+}
+
+/-- [deco_core::units::{deco_core::units::Bar}::from_bits]:
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
-def units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub
-  (self : units.Minutes) (rhs : units.Minutes) : RustM units.Minutes := do
+def units.Bar.from_bits (bits : Std.I64) : RustM units.Bar := do
+  ok bits
+
+/-- [deco_core::plan::PRESSURE_SLACK]
+    Source: 'src/plan.rs' -/
+@[global_simps, irreducible]
+def plan.PRESSURE_SLACK : RustM units.Bar := do
+  let i ← 1#i64 <<< 12#i32
+  units.Bar.from_bits i
+
+/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Bar, deco_core::units::Bar> for deco_core::units::Bar}::sub]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Bar.Insts.CoreOpsArithSubBarBar.sub
+  (self : units.Bar) (rhs : units.Bar) : RustM units.Bar := do
   let i ← core.num.I64.saturating_sub self rhs
   ok i
 
-/-- [deco_core::oxygen::between_entries]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.between_entries
-  (previous : (units.Bar × units.Minutes))
-  (next : (units.Bar × units.Minutes)) (ppo2 : units.Bar) :
-  RustM units.Minutes
-  := do
-  let (b, m) := previous
-  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ppo2 b
-  let into ← core.num.I64.unsigned_abs b1
-  let (b2, m1) := next
-  let b3 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub b2 b
-  let i ← core.num.I64.unsigned_abs b3
-  let along ← fixed.share into i
-  let m2 ← units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub m1 m
-  let i1 ← fixed.scale m2 along
-  let between ← units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add m i1
-  let b4 ←
-    core.cmp.PartialOrd.le.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
-      between m
-  massert b4
-  let b5 ←
-    core.cmp.PartialOrd.ge.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
-      between m1
-  massert b5
-  ok between
+/-- [deco_core::gas::FLAT_SURFACE]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible]
+def gas.FLAT_SURFACE : RustM units.Bar := units.Bar.from_millibar 1000#i64
 
-/-- [deco_core::oxygen::first_at_or_above::{impl core::ops::function::FnOnce<(&'_1 (deco_core::units::Bar, deco_core::units::Minutes),), bool> for deco_core::oxygen::first_at_or_above::{closure}<'_0, '_1, '_2>}::call_once]:
-    Source: 'src/oxygen.rs' -/
-def
-  oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool.call_once
-  (c : oxygen.first_at_or_above.closure)
-  (tupled_args : (units.Bar × units.Minutes)) :
-  RustM Bool
-  := do
-  let (b, _) := tupled_args
-  core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar c b
-
-/-- Trait implementation: [deco_core::oxygen::first_at_or_above::{impl core::ops::function::FnOnce<(&'_1 (deco_core::units::Bar, deco_core::units::Minutes),), bool> for deco_core::oxygen::first_at_or_above::{closure}<'_0, '_1, '_2>}]
-    Source: 'src/oxygen.rs' -/
-@[reducible]
-def
-  oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool
-  : core.ops.function.FnOnce oxygen.first_at_or_above.closure (units.Bar ×
-  units.Minutes) Bool := {
-  call_once :=
-    oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool.call_once
-}
-
-/-- [deco_core::oxygen::first_at_or_above]: loop body 0:
-    Source: 'src/oxygen.rs' -/
-@[rust_loop_body]
-def oxygen.first_at_or_above_loop.body
-  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar)
-  (index : Std.Usize) (iter : core.ops.range.Range Std.Usize) :
-  RustM (ControlFlow (core.ops.range.Range Std.Usize) Std.Usize)
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.Usize.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None => ok (done index)
-  | core.option.Option.Some i =>
-    let o1 ←
-      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-        (units.Bar × units.Minutes)) table i
-    let b ←
-      core.option.Option.is_some_and
-        oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool
-        o1 ppo2
-    if b
-    then ok (done i)
-    else ok (cont iter1)
-
-/-- [deco_core::oxygen::first_at_or_above]: loop 0:
-    Source: 'src/oxygen.rs' -/
-@[rust_loop]
-def oxygen.first_at_or_above_loop
-  (iter : core.ops.range.Range Std.Usize)
-  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar)
-  (index : Std.Usize) :
-  RustM Std.Usize
-  := do
-  loop
-    (fun iter1 => oxygen.first_at_or_above_loop.body table ppo2 index iter1)
-    iter
-
-/-- [deco_core::oxygen::first_at_or_above]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.first_at_or_above
-  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar) :
-  RustM Std.Usize
-  := do
-  let index ← core.slice.Slice.len table
-  oxygen.first_at_or_above_loop { start := 0#usize, «end» := index } table
-    ppo2 index
-
-/-- [deco_core::oxygen::interpolate]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.interpolate
-  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar) :
-  RustM (core.option.Option units.Minutes)
-  := do
-  let b ← oxygen.CNS_FLOOR
+/-- [deco_core::fixed::mul_shift]:
+    Source: 'src/fixed.rs' -/
+def fixed.mul_shift
+  (a : Std.U64) (b : Std.U64) (shift : Std.U32) : RustM Std.U64 := do
   let b1 ←
-    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar ppo2 b
-  if b1
+    core.ops.range.Range.contains core.U32.Insts.CoreCmpPartialOrdU32
+      core.U32.Insts.CoreCmpPartialOrdU32 core.U32.Insts.CoreCmpPartialOrdU32
+      { start := 1#u32, «end» := core.num.U64.BITS } shift
+  massert b1
+  let (high, low) ← fixed.mul_wide a b
+  let i ← high >>> shift
+  if i != 0#u64
+  then ok core.num.U64.MAX
+  else
+    let i1 ← core.num.U32.wrapping_sub shift 1#u32
+    let i2 ← low >>> i1
+    let half ← lift (i2 &&& 1#u64)
+    let i3 ← core.num.U32.wrapping_sub core.num.U64.BITS shift
+    let i4 ← high <<< i3
+    let i5 ← low >>> shift
+    let joined ← lift (i4 ||| i5)
+    core.num.U64.saturating_add joined half
+
+/-- [deco_core::environment::water_depth]:
+    Source: 'src/environment.rs' -/
+def environment.water_depth
+  (water : units.Bar) (meters_per_bar : units.Meters) (up : Bool) :
+  RustM units.Meters
+  := do
+  let size ← core.num.I64.unsigned_abs water
+  let i ← core.I64.Insts.CoreCmpOrd.max meters_per_bar 0#i64
+  let per_bar ← core.num.I64.unsigned_abs i
+  let i1 ← fixed.mul_shift size per_bar units.BITS
+  let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from i1
+  let nearest ← core.result.Result.unwrap_or r core.num.I64.MAX
+  let b ←
+    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar water
+      units.Bar.ZERO
+  let i2 ← if b
+             then core.num.I64.saturating_neg nearest
+             else ok nearest
+  if up
+  then
+    let b1 ← environment.water_pressure i2 meters_per_bar
+    let b2 ←
+      core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b1
+        water
+    if b2
+    then let i3 ← core.num.I64.saturating_add i2 1#i64
+         ok i3
+    else ok i2
+  else ok i2
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::max_operating_depth]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.max_operating_depth
+  (self : gas.Gas) (max_ppo2 : units.Bar) (meters_per_bar : units.Meters) :
+  RustM (core.option.Option units.Meters)
+  := do
+  let b ←
+    units.Fraction.Insts.CoreCmpPartialEqFraction.eq self.o2
+      units.Fraction.ZERO
+  if b
   then ok core.option.Option.None
   else
-    let o ← core.slice.Slice.first table
-    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let (b2, m) := val
-      let b3 ←
-        core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
-          ppo2 b2
-      if b3
-      then ok (core.option.Option.Some m)
-      else
-        let index ← oxygen.first_at_or_above table ppo2
-        let i ← core.num.Usize.saturating_sub index 1#usize
-        let o1 ←
-          core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-            (units.Bar × units.Minutes)) table i
-        let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let o2 ←
-            core.slice.Slice.get
-              (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT (units.Bar ×
-              units.Minutes)) table index
-          match o2 with
-          | core.option.Option.None =>
-            let (_, m1) := val1
-            ok (core.option.Option.Some m1)
-          | core.option.Option.Some next =>
-            let m1 ← oxygen.between_entries val1 next ppo2
-            ok (core.option.Option.Some m1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-            units.Minutes residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        units.Minutes residual
+    let i ← fixed.divide_by_share max_ppo2 self.o2
+    let b1 ← gas.FLAT_SURFACE
+    let b2 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub i b1
+    let m ← environment.water_depth b2 meters_per_bar false
+    let m1 ← units.Meters.non_negative m
+    ok (core.option.Option.Some m1)
 
-/-- [deco_core::oxygen::cns_limit_minutes]:
-    Source: 'src/oxygen.rs'
+/-- [deco_core::gas::{deco_core::gas::Gas}::is_within_mod]:
+    Source: 'src/gas.rs'
     Visibility: public -/
-def oxygen.cns_limit_minutes
-  (ppo2 : units.Bar) : RustM (core.option.Option units.Minutes) := do
-  let a ← oxygen.CNS_LIMITS
-  let s ← core.array.Array.as_slice a
-  oxygen.interpolate s ppo2
+def gas.Gas.is_within_mod
+  (self : gas.Gas) (depth : units.Meters) (max_ppo2 : units.Bar)
+  (meters_per_bar : units.Meters) (tolerance : units.Meters) :
+  RustM Bool
+  := do
+  let o ← gas.Gas.max_operating_depth self max_ppo2 meters_per_bar
+  match o with
+  | core.option.Option.None => ok true
+  | core.option.Option.Some mod_depth =>
+    let m ←
+      units.Meters.Insts.CoreOpsArithAddMetersMeters.add mod_depth tolerance
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      depth m
 
-/-- [deco_core::oxygen::cns_clock_limit_minutes]:
-    Source: 'src/oxygen.rs'
+/-- [deco_core::environment::{deco_core::environment::Environment}::meters_per_bar]:
+    Source: 'src/environment.rs'
     Visibility: public -/
-def oxygen.cns_clock_limit_minutes
-  (ppo2 : units.Bar) : RustM (core.option.Option units.Minutes) := do
-  let o ← oxygen.cns_limit_minutes ppo2
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let a ← oxygen.CNS_LIMITS
-    let s ← core.array.Array.as_slice a
-    let o1 ← core.slice.Slice.last s
-    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      let (last_pressure, last_limit) := val1
-      let b ←
-        core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
-          ppo2 last_pressure
-      if b
-      then ok (core.option.Option.Some val)
-      else
-        let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ppo2 last_pressure
-        let b2 ← units.Bar.from_millibar 2000#i64
-        let beyond ←
-          core.cmp.Ord.min.default units.Bar.Insts.CoreCmpOrd b1 b2
-        let i ← 1#i64 <<< 16#i32
-        let steps ← core.num.I64.saturating_mul beyond i
-        let i1 ← core.num.I64.saturating_mul steps 14#i64
-        let i2 ← fixed.scale steps fixed_tables.CNS_FALL_FRACTION
-        let halvings ← core.num.I64.saturating_add i1 i2
-        let i3 ← core.num.I64.saturating_neg halvings
-        let left ← fixed.exp2 i3
-        let i4 ← units.Minutes.elapsed last_limit
-        let millis ← fixed.mul_shift i4 left 32#u32
-        let r ←
-          core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from millis
-        let i5 ← core.result.Result.unwrap_or r 0#i64
-        let b3 ←
-          core.cmp.PartialOrd.le.default
-            units.Minutes.Insts.CoreCmpPartialOrdMinutes i5 last_limit
-        massert b3
-        let m ← oxygen.CNS_SHORTEST_LIMIT
-        let m1 ← core.cmp.Ord.max.default units.Minutes.Insts.CoreCmpOrd i5 m
-        ok (core.option.Option.Some m1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-        units.Minutes residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      units.Minutes residual
+def environment.Environment.impl.meters_per_bar
+  (self : environment.Environment) : RustM units.Meters := do
+  ok self.meters_per_bar
 
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::accumulate_unchecked]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.OxygenExposure.accumulate_unchecked
-  (self : oxygen.OxygenExposure) (ppo2 : units.Bar) (duration : units.Minutes)
-  :
-  RustM oxygen.OxygenExposure
-  := do
-  let b ←
-    core.cmp.PartialOrd.le.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
-      duration units.Minutes.ZERO
-  if b
-  then ok self
-  else
-    let b1 ← oxygen.CNS_FLOOR
-    let b2 ←
-      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar ppo2
-        b1
-    if b2
-    then ok self
-    else
-      let o ← oxygen.cns_clock_limit_minutes ppo2
-      let self1 ←
-        match o with
-        | core.option.Option.None => ok self
-        | core.option.Option.Some limit =>
-          do
-          let i ← units.Minutes.elapsed duration
-          let i1 ← units.Minutes.elapsed limit
-          let i2 ← fixed.quotient i i1
-          let s ←
-            units.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
-              self.cns_fraction i2
-          ok { self with cns_fraction := s }
-      let b3 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ppo2 b1
-      let dose ← oxygen.otu_dose b3 duration
-      let b4 ←
-        core.cmp.PartialOrd.ge.default
-          units.Scalar.Insts.CoreCmpPartialOrdScalar dose units.Scalar.ZERO
-      massert b4
-      let s ←
-        units.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign self1.otu
-          dose
-      ok { self1 with otu := s }
-
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::expose_unchecked]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.OxygenExposure.expose_unchecked
-  (self : oxygen.OxygenExposure) (ppo2 : units.Bar) (duration : units.Minutes)
-  :
-  RustM oxygen.OxygenExposure
-  := do
-  let self1 ← oxygen.OxygenExposure.accumulate_unchecked self ppo2 duration
-  let b ← oxygen.CNS_FLOOR
-  let b1 ←
-    core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar ppo2 b
-  if b1
-  then oxygen.OxygenExposure.decay_cns_unchecked self1 duration
-  else ok self1
-
-/-- [deco_core::model::charge_slices::{impl core::ops::function::Fn<(i64,), i64> for deco_core::model::charge_slices::{closure}<'_0, '_1, '_2, T0>}::call]:
-    Source: 'src/model.rs' -/
-def model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
-  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
-  units.Bar units.Bar) (c : model.charge_slices.closure T0)
-  (tupled_args : Std.I64) :
-  RustM Std.I64
-  := do
-  let (i, i1) := c
-  let i2 ← core.num.I64.saturating_mul i tupled_args
-  let o ← core.num.I64.checked_div i2 i1
-  core.option.Option.unwrap_or o 0#i64
-
-/-- [deco_core::model::charge_slices]: loop body 0:
-    Source: 'src/model.rs' -/
+/-- [deco_core::plan::usable_gas]: loop body 0:
+    Source: 'src/plan.rs' -/
 @[rust_loop_body]
-def model.charge_slices_loop.body
-  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
-  units.Bar units.Bar) (i : Std.I64) (ppo2 : T0) («from» : units.Bar)
-  («to» : units.Bar) (slices : Std.I64) (twice : Std.I64)
-  (iter : core.ops.range.Range Std.I64) (oxygen1 : oxygen.OxygenExposure) :
-  RustM (ControlFlow ((core.ops.range.Range Std.I64) × oxygen.OxygenExposure)
-    oxygen.OxygenExposure)
+def plan.usable_gas_loop.body
+  (deep : units.Meters) (shallow : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) (iter : core.slice.iter.Iter gas.Gas)
+  (within_limit : Bool) (best : core.option.Option gas.Gas) :
+  RustM (ControlFlow ((core.slice.iter.Iter gas.Gas) × Bool ×
+    (core.option.Option gas.Gas)) (Bool × (core.option.Option gas.Gas)))
   := do
   let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.I64.Insts.CoreIterRangeStep iter
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
   match o with
-  | core.option.Option.None => ok (done oxygen1)
-  | core.option.Option.Some i1 =>
-    let i2 ← core.num.I64.saturating_mul i1 2#i64
-    let middle ← core.num.I64.saturating_add i2 1#i64
-    let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
-    let i3 ← core.num.I64.saturating_mul b middle
-    let along ← core.num.I64.checked_div i3 twice
-    let i4 ← core.option.Option.unwrap_or along 0#i64
-    let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add «from» i4
-    let i5 ← core.num.I64.saturating_add i1 1#i64
-    let i6 ←
-      model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
-        coreopsfunctionFnT0TupleBarBarInst (i, slices) i5
-    let i7 ←
-      model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
-        coreopsfunctionFnT0TupleBarBarInst (i, slices) i1
-    let slice ← core.num.I64.saturating_sub i6 i7
-    let b1 ← coreopsfunctionFnT0TupleBarBarInst.call ppo2 ambient
-    let oxygen2 ← oxygen.OxygenExposure.expose_unchecked oxygen1 b1 slice
-    ok (cont (iter1, oxygen2))
-
-/-- [deco_core::model::charge_slices]: loop 0:
-    Source: 'src/model.rs' -/
-@[rust_loop]
-def model.charge_slices_loop
-  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
-  units.Bar units.Bar) (iter : core.ops.range.Range Std.I64)
-  (oxygen1 : oxygen.OxygenExposure) (i : Std.I64) (ppo2 : T0)
-  («from» : units.Bar) («to» : units.Bar) (slices : Std.I64)
-  (twice : Std.I64) :
-  RustM oxygen.OxygenExposure
-  := do
-  loop
-    (fun (iter1, oxygen2) => model.charge_slices_loop.body
-      coreopsfunctionFnT0TupleBarBarInst i ppo2 «from» «to» slices twice
-      iter1 oxygen2)
-    (iter, oxygen1)
-
-/-- [deco_core::model::charge_slices]:
-    Source: 'src/model.rs' -/
-def model.charge_slices
-  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
-  units.Bar units.Bar) (oxygen1 : oxygen.OxygenExposure)
-  (p : (units.Bar × units.Bar)) (duration : units.Minutes) (ppo2 : T0) :
-  RustM oxygen.OxygenExposure
-  := do
-  let («from», «to») := p
-  let b ← coreopsfunctionFnT0TupleBarBarInst.call ppo2 «from»
-  let b1 ← coreopsfunctionFnT0TupleBarBarInst.call ppo2 «to»
-  let i ← model.oxygen_slices b b1
-  let slices ← core.I64.Insts.CoreConvertFromU32.from i
-  let twice ← core.num.I64.saturating_mul slices 2#i64
-  let oxygen2 ←
-    model.charge_slices_loop coreopsfunctionFnT0TupleBarBarInst
-      { start := 0#i64, «end» := slices } oxygen1 duration ppo2 «from»
-      «to» slices twice
-  let i1 ←
-    model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
-      coreopsfunctionFnT0TupleBarBarInst (duration, slices) slices
-  if i1 = duration
-  then ok oxygen2
-  else let i2 ← core.num.I64.MAX / 64#i64
-       massert (duration > i2)
-       ok oxygen2
-
-/-- [deco_core::model::sample_time::{impl core::ops::function::Fn<(deco_core::units::Minutes,), i64> for deco_core::model::sample_time::{closure}}::call]:
-    Source: 'src/model.rs' -/
-def model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call
-  (c : model.sample_time.closure) (tupled_args : units.Minutes) :
-  RustM Std.I64
-  := do
-  let i ← units.Minutes.elapsed tupled_args
-  let o ← fixed.log2 i
-  core.option.Option.unwrap_or o 0#i64
-
-/-- [deco_core::model::sample_time]:
-    Source: 'src/model.rs' -/
-def model.sample_time
-  (k : Std.U32) (horizon : units.Minutes) : RustM units.Minutes := do
-  let last ← core.num.U32.saturating_sub model.NDL_SAMPLES 1#u32
-  if k >= last
-  then ok horizon
-  else
-    let m ← units.Minutes.new 1#i64
-    let first ←
-      core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd horizon m
-    let i ←
-      model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call ()
-        horizon
-    let i1 ←
-      model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call ()
-        first
-    let growth ← core.num.I64.saturating_sub i i1
-    let i2 ← core.I64.Insts.CoreConvertFromU32.from last
-    let o ← core.num.I64.checked_div growth i2
-    let step ← core.option.Option.unwrap_or o 0#i64
-    let i3 ← core.I64.Insts.CoreConvertFromU32.from k
-    let i4 ← core.num.I64.saturating_mul step i3
-    let ratio ← fixed.exp2 i4
-    let i5 ← units.Minutes.elapsed first
-    let millis ← fixed.mul_shift i5 ratio 32#u32
+  | core.option.Option.None => ok (done (within_limit, best))
+  | core.option.Option.Some gas1 =>
+    let m ← environment.Environment.impl.meters_per_bar env
     let b ←
-      core.cmp.PartialOrd.gt.default
-        units.Minutes.Insts.CoreCmpPartialOrdMinutes first units.Minutes.ZERO
-    massert b
-    let r ←
-      core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from millis
-    let i6 ← core.result.Result.unwrap_or r core.num.I64.MAX
-    core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd i6 horizon
-
-/-- [deco_core::model::SNAPSHOT_VERSION]
-    Source: 'src/model.rs' -/
-@[global_simps, irreducible] def model.SNAPSHOT_VERSION : Std.U32 := 2#u32
-
-/-- [deco_core::units::{impl core::clone::Clone for deco_core::units::Bar}::clone]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Bar.Insts.CoreCloneClone.clone
-  (self : units.Bar) : RustM units.Bar := do
-  ok self
-
-/-- Trait implementation: [deco_core::units::{impl core::clone::Clone for deco_core::units::Bar}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-impl_def units.Bar.Insts.CoreCloneClone : core.clone.Clone units.Bar := {
-  clone := units.Bar.Insts.CoreCloneClone.clone
-  clone_from := core.clone.Clone.clone_from.default
-    units.Bar.Insts.CoreCloneClone
-}
-
-/-- [deco_core::tissue::inspired]:
-    Source: 'src/tissue.rs' -/
-def tissue.inspired
-  (ambient : units.Bar) (gas1 : gas.Gas) : RustM (units.Bar × units.Bar) := do
-  let b ← units.Bar.WATER_VAPOUR
-  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ambient b
-  let f ← gas.Gas.n2 gas1
-  let i ← fixed.portion b1 f
-  let f1 ← gas.Gas.impl.he gas1
-  let i1 ← fixed.portion b1 f1
-  ok (i, i1)
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::equilibrated_internal]:
-    Source: 'src/tissue.rs' -/
-def tissue.Tissues.equilibrated_internal
-  (surface_pressure : units.Bar) (gas1 : gas.Gas) : RustM tissue.Tissues := do
-  let (n2, he) ← tissue.inspired surface_pressure gas1
-  let a ← core.array.repeat 16#usize units.Bar.Insts.CoreCloneClone n2
-  let a1 ← core.array.repeat 16#usize units.Bar.Insts.CoreCloneClone he
-  ok { n2 := a, he := a1 }
-
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::new]:
-    Source: 'src/oxygen.rs'
-    Visibility: public -/
-def oxygen.OxygenExposure.new : RustM oxygen.OxygenExposure := do
-  ok { cns_fraction := units.Scalar.ZERO, otu := units.Scalar.ZERO }
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::new]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.new
-  (environment1 : environment.Environment) (variant : tables.Variant)
-  (gradient_factors : gradient.GradientFactors) :
-  RustM model.DecoModel
-  := do
-  let b ← environment.Environment.impl.surface_pressure environment1
-  let g ← gas.Gas.AIR
-  let t ← tissue.Tissues.equilibrated_internal b g
-  let oe ← oxygen.OxygenExposure.new
-  ok
-    {
-      tissues := t,
-      oxygen := oe,
-      environment := environment1,
-      variant,
-      gradient_factors,
-      gradient_reference := core.option.Option.None
-    }
-
-/-- [deco_core::tissue::breathable]:
-    Source: 'src/tissue.rs' -/
-def tissue.breathable
-  (ambient : units.Bar) (field : error.Field) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let r ← error.pressure ambient field
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ← units.Bar.WATER_VAPOUR
-    let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ambient b
-    error.positive b1 field
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::validate::{impl core::ops::function::FnOnce<(deco_core::tissue::Tissues,), ()> for deco_core::tissue::{deco_core::tissue::Tissues}::validate::{closure}<'_0>}::call_once]:
-    Source: 'src/tissue.rs' -/
-def
-  tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple.call_once
-  (c : tissue.Tissues.validate.closure) (tupled_args : tissue.Tissues) :
-  RustM Unit
-  := do
-  ok ()
-
-/-- Trait implementation: [deco_core::tissue::{deco_core::tissue::Tissues}::validate::{impl core::ops::function::FnOnce<(deco_core::tissue::Tissues,), ()> for deco_core::tissue::{deco_core::tissue::Tissues}::validate::{closure}<'_0>}]
-    Source: 'src/tissue.rs' -/
-@[reducible]
-def
-  tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple
-  : core.ops.function.FnOnce tissue.Tissues.validate.closure tissue.Tissues
-  Unit := {
-  call_once :=
-    tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple.call_once
-}
-
-/-- Trait implementation: [deco_core::units::{impl core::marker::Copy for deco_core::units::Bar}]
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
-@[reducible]
-def units.Bar.Insts.CoreMarkerCopy : core.marker.Copy units.Bar := {
-  cloneCloneInst := units.Bar.Insts.CoreCloneClone
-}
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_pair]:
-    Source: 'src/tissue.rs' -/
-def tissue.Tissues.check_pair
-  (n : units.Bar) (h : units.Bar) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let r ← error.nonnegative n error.Field.NitrogenTension
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← error.nonnegative h error.Field.HeliumTension
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let b ← units.Bar.Insts.CoreOpsArithAddBarBar.add n h
-      let b1 ← units.Bar.MAX
-      let b2 ←
-        core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b
-          b1
-      if b2
-      then
-        ok (core.result.Result.Err (error.Error.InvalidInput
-          error.Field.TotalTension))
-      else ok (core.result.Result.Ok ())
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::tables::COMPARTMENTS]
-    Source: 'src/tables.rs'
-    Visibility: public -/
-@[global_simps, irreducible] def tables.COMPARTMENTS : Std.Usize := 16#usize
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_tensions]: loop body 0:
-    Source: 'src/tissue.rs' -/
-@[rust_loop_body]
-def tissue.Tissues.check_tensions_loop.body
-  (n2 : Array units.Bar 16#usize) (he : Array units.Bar 16#usize)
-  (iter : core.ops.range.Range Std.Usize)
-  (outcome : core.result.Result Unit error.Error) :
-  RustM (ControlFlow ((core.ops.range.Range Std.Usize) × (core.result.Result
-    Unit error.Error)) (core.result.Result Unit error.Error))
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.Usize.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None => ok (done outcome)
-  | core.option.Option.Some i =>
-    let s ← core.array.Array.as_slice n2
-    let o1 ←
-      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-        units.Bar) s i
-    let o2 ←
-      core.option.OptionShared0T.copied units.Bar.Insts.CoreMarkerCopy o1
-    let n ← core.option.Option.unwrap_or o2 units.Bar.ZERO
-    let s1 ← core.array.Array.as_slice he
-    let o3 ←
-      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-        units.Bar) s1 i
-    let o4 ←
-      core.option.OptionShared0T.copied units.Bar.Insts.CoreMarkerCopy o3
-    let h ← core.option.Option.unwrap_or o4 units.Bar.ZERO
-    let outcome1 ← tissue.Tissues.check_pair n h
-    let b ← core.result.Result.is_err outcome1
-    if b
-    then ok (done outcome1)
-    else ok (cont (iter1, outcome1))
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_tensions]: loop 0:
-    Source: 'src/tissue.rs' -/
-@[rust_loop]
-def tissue.Tissues.check_tensions_loop
-  (iter : core.ops.range.Range Std.Usize) (n2 : Array units.Bar 16#usize)
-  (he : Array units.Bar 16#usize)
-  (outcome : core.result.Result Unit error.Error) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  loop
-    (fun (iter1, outcome1) => tissue.Tissues.check_tensions_loop.body n2 he
-      iter1 outcome1)
-    (iter, outcome)
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_tensions]:
-    Source: 'src/tissue.rs' -/
-@[reducible]
-def tissue.Tissues.check_tensions
-  (n2 : Array units.Bar 16#usize) (he : Array units.Bar 16#usize) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  tissue.Tissues.check_tensions_loop
-    { start := 0#usize, «end» := tables.COMPARTMENTS } n2 he
-    (core.result.Result.Ok ())
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::from_tensions]:
-    Source: 'src/tissue.rs'
-    Visibility: public -/
-def tissue.Tissues.from_tensions
-  (n2 : Array units.Bar 16#usize) (he : Array units.Bar 16#usize) :
-  RustM (core.result.Result tissue.Tissues error.Error)
-  := do
-  let r ← tissue.Tissues.check_tensions n2 he
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    ok (core.result.Result.Ok { n2, he })
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      tissue.Tissues (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::validate]:
-    Source: 'src/tissue.rs' -/
-def tissue.Tissues.validate
-  (self : tissue.Tissues) : RustM (core.result.Result Unit error.Error) := do
-  let r ← tissue.Tissues.from_tensions self.n2 self.he
-  core.result.Result.map
-    tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple
-    r ()
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::equilibrated]:
-    Source: 'src/tissue.rs'
-    Visibility: public -/
-def tissue.Tissues.equilibrated
-  (surface_pressure : units.Bar) (gas1 : gas.Gas) :
-  RustM (core.result.Result tissue.Tissues error.Error)
-  := do
-  let r ← tissue.breathable surface_pressure error.Field.SurfacePressure
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let value ← tissue.Tissues.equilibrated_internal surface_pressure gas1
-    let r1 ← tissue.Tissues.validate value
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok value)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        tissue.Tissues (core.convert.From.Blanket error.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      tissue.Tissues (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::tissue::haldane_tension]:
-    Source: 'src/tissue.rs' -/
-def tissue.haldane_tension
-  (initial : units.Bar) (inspired : units.Bar) (duration : units.Minutes)
-  (half_time : fixed.HalfTime) :
-  RustM units.Bar
-  := do
-  let i ← units.Minutes.elapsed duration
-  let uptake ← fixed.HalfTime.uptake half_time i
-  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub inspired initial
-  let i1 ← fixed.scale b uptake
-  units.Bar.Insts.CoreOpsArithAddBarBar.add initial i1
-
-/-- [deco_core::tissue::schreiner_tension]:
-    Source: 'src/tissue.rs' -/
-def tissue.schreiner_tension
-  (initial : units.Bar) (start : units.Bar) («end» : units.Bar)
-  (duration : units.Minutes) (half_time : fixed.HalfTime) :
-  RustM units.Bar
-  := do
-  let i ← units.Minutes.elapsed duration
-  let ramp ← fixed.HalfTime.ramp_uptake half_time i
-  let b ← tissue.haldane_tension initial start duration half_time
-  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «end» start
-  let i1 ← fixed.scale b1 ramp
-  units.Bar.Insts.CoreOpsArithAddBarBar.add b i1
-
-/-- [deco_core::tissue::load_all]: loop body 0:
-    Source: 'src/tissue.rs' -/
-@[rust_loop_body]
-def tissue.load_all_loop.body
-  (a : Array fixed.HalfTime 16#usize) (start : units.Bar) («end» : units.Bar)
-  (duration : units.Minutes) (iter : core.ops.range.Range Std.Usize)
-  (tensions : Array units.Bar 16#usize) :
-  RustM (ControlFlow ((core.ops.range.Range Std.Usize) × (Array units.Bar
-    16#usize)) (Array units.Bar 16#usize))
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.Usize.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None => ok (done tensions)
-  | core.option.Option.Some i =>
-    let tension ← Array.index_usize tensions i
-    let half_time ← Array.index_usize a i
-    let b ← units.Bar.Insts.CoreCmpPartialEqBar.eq tension start
+      gas.Gas.is_within_mod gas1 deep config.max_ppo2 m
+        config.gas_switch_tolerance
     if b
     then
-      let b1 ← units.Bar.Insts.CoreCmpPartialEqBar.eq start «end»
-      if b1
-      then ok (cont (iter1, tensions))
+      let b1 ← environment.Environment.ambient_at env shallow
+      let b2 ← gas.Gas.ppo2 gas1 b1
+      let b3 ← plan.PRESSURE_SLACK
+      let b4 ← units.Bar.Insts.CoreOpsArithAddBarBar.add b2 b3
+      let b5 ←
+        core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b4
+          config.min_ppo2
+      if b5
+      then ok (cont (iter1, true, best))
       else
-        let b2 ←
-          if b1
-          then tissue.haldane_tension tension start duration half_time
-          else
-            tissue.schreiner_tension tension start «end» duration half_time
-        let a1 ← Array.update tensions i b2
-        ok (cont (iter1, a1))
-    else
-      let b1 ← units.Bar.Insts.CoreCmpPartialEqBar.eq start «end»
-      let b2 ←
-        if b1
-        then tissue.haldane_tension tension start duration half_time
-        else tissue.schreiner_tension tension start «end» duration half_time
-      let a1 ← Array.update tensions i b2
-      ok (cont (iter1, a1))
+        match best with
+        | core.option.Option.None => ok (cont (iter1, true, o))
+        | core.option.Option.Some current =>
+          let f ← gas.Gas.impl.o2 current
+          let f1 ← gas.Gas.impl.o2 gas1
+          let b6 ←
+            core.cmp.PartialOrd.ge.default
+              units.Fraction.Insts.CoreCmpPartialOrdFraction f f1
+          if b6
+          then ok (cont (iter1, true, best))
+          else ok (cont (iter1, true, o))
+    else ok (cont (iter1, within_limit, best))
 
-/-- [deco_core::tissue::load_all]: loop 0:
-    Source: 'src/tissue.rs' -/
+/-- [deco_core::plan::usable_gas]: loop 0:
+    Source: 'src/plan.rs' -/
 @[rust_loop]
-def tissue.load_all_loop
-  (iter : core.ops.range.Range Std.Usize) (tensions : Array units.Bar 16#usize)
-  (a : Array fixed.HalfTime 16#usize) (start : units.Bar) («end» : units.Bar)
-  (duration : units.Minutes) :
-  RustM (Array units.Bar 16#usize)
+def plan.usable_gas_loop
+  (iter : core.slice.iter.Iter gas.Gas) (deep : units.Meters)
+  (shallow : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) (within_limit : Bool)
+  (best : core.option.Option gas.Gas) :
+  RustM (Bool × (core.option.Option gas.Gas))
   := do
   loop
-    (fun (iter1, tensions1) => tissue.load_all_loop.body a start «end»
-      duration iter1 tensions1)
-    (iter, tensions)
+    (fun (iter1, within_limit1, best1) => plan.usable_gas_loop.body deep
+      shallow config env iter1 within_limit1 best1)
+    (iter, within_limit, best)
 
-/-- [deco_core::tissue::load_all]:
-    Source: 'src/tissue.rs' -/
-def tissue.load_all
-  (tensions : Array units.Bar 16#usize) (table : tables.GasTable)
-  (start : units.Bar) («end» : units.Bar) (duration : units.Minutes) :
-  RustM (Array units.Bar 16#usize)
+/-- [deco_core::plan::usable_gas]:
+    Source: 'src/plan.rs' -/
+def plan.usable_gas
+  (gases : Slice gas.Gas) (deep : units.Meters) (shallow : units.Meters)
+  (config : plan.AscentConfig) (env : environment.Environment) :
+  RustM (core.result.Result gas.Gas error.PlanError)
   := do
+  let iter ←
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      gases
+  let (within_limit, best) ←
+    plan.usable_gas_loop iter deep shallow config env false
+      core.option.Option.None
   let b ←
-    core.cmp.PartialOrd.le.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
-      duration units.Minutes.ZERO
+    core.option.Option.is_none_or
+      plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool best
+      gases
+  massert b
+  let pe ←
+    if within_limit
+    then ok error.PlanError.NoBreathableGas
+    else ok error.PlanError.NoGasWithinMod
+  core.option.Option.ok_or best pe
+
+/-- [deco_core::plan::time_for]:
+    Source: 'src/plan.rs' -/
+def plan.time_for
+  (distance : units.Meters) (rate : units.Meters) : RustM units.Minutes := do
+  let b ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      distance units.Meters.ZERO
   if b
-  then ok tensions
+  then ok units.Minutes.ZERO
   else
-    let s ← core.array.Array.as_slice table.kinetics
-    let i ← core.slice.Slice.len s
-    massert (tables.COMPARTMENTS = i)
-    tissue.load_all_loop { start := 0#usize, «end» := tables.COMPARTMENTS }
-      tensions table.kinetics start «end» duration
+    let i ← core.num.I64.saturating_mul distance 60000#i64
+    let i1 ← rate / 2#i64
+    let i2 ← core.num.I64.saturating_add i i1
+    let o ← core.num.I64.checked_div i2 rate
+    let millis ← core.option.Option.unwrap_or o core.num.I64.MAX
+    let i3 ← core.I64.Insts.CoreCmpOrd.max millis 1#i64
+    ok i3
 
 /-- [deco_core::units::{impl core::clone::Clone for deco_core::units::Fraction}::clone]:
     Source: 'src/units.rs'
@@ -3613,6 +2031,114 @@ impl_def units.Fraction.Insts.CoreCloneClone : core.clone.Clone units.Fraction
   clone_from := core.clone.Clone.clone_from.default
     units.Fraction.Insts.CoreCloneClone
 }
+
+/-- Trait implementation: [deco_core::units::{impl core::marker::Copy for deco_core::units::Fraction}]
+    Source: 'src/units.rs' -/
+@[reducible]
+def units.Fraction.Insts.CoreMarkerCopy : core.marker.Copy units.Fraction := {
+  cloneCloneInst := units.Fraction.Insts.CoreCloneClone
+}
+
+/-- [deco_core::tables::COMPARTMENTS]
+    Source: 'src/tables.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def tables.COMPARTMENTS : Std.Usize := 16#usize
+
+/-- [deco_core::tissue::entry]:
+    Source: 'src/tissue.rs' -/
+def tissue.entry
+  {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
+  (values : Array T 16#usize) (i : Std.Usize) (strictest : T) :
+  RustM T
+  := do
+  massert (i < tables.COMPARTMENTS)
+  let s ← core.array.Array.as_slice values
+  let o ←
+    core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) s
+      i
+  let o1 ← core.option.OptionShared0T.copied coremarkerCopyInst o
+  core.option.Option.unwrap_or o1 strictest
+
+/-- [deco_core::units::{impl core::clone::Clone for deco_core::units::Bar}::clone]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Bar.Insts.CoreCloneClone.clone
+  (self : units.Bar) : RustM units.Bar := do
+  ok self
+
+/-- Trait implementation: [deco_core::units::{impl core::clone::Clone for deco_core::units::Bar}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+impl_def units.Bar.Insts.CoreCloneClone : core.clone.Clone units.Bar := {
+  clone := units.Bar.Insts.CoreCloneClone.clone
+  clone_from := core.clone.Clone.clone_from.default
+    units.Bar.Insts.CoreCloneClone
+}
+
+/-- Trait implementation: [deco_core::units::{impl core::marker::Copy for deco_core::units::Bar}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+def units.Bar.Insts.CoreMarkerCopy : core.marker.Copy units.Bar := {
+  cloneCloneInst := units.Bar.Insts.CoreCloneClone
+}
+
+/-- [deco_core::tissue::blend]:
+    Source: 'src/tissue.rs' -/
+def tissue.blend
+  (n2 : units.Bar) (he : units.Bar) (for_n2 : Std.I64) (for_he : Std.I64) :
+  RustM Std.I64
+  := do
+  let b ←
+    core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar he
+      units.Bar.ZERO
+  if b
+  then ok for_n2
+  else
+    let b1 ←
+      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar n2
+        units.Bar.ZERO
+    if b1
+    then ok for_he
+    else
+      let i ← core.num.I64.unsigned_abs he
+      let b2 ← units.Bar.Insts.CoreOpsArithAddBarBar.add n2 he
+      let i1 ← core.num.I64.unsigned_abs b2
+      let weight ← fixed.share i i1
+      let i2 ← core.num.I64.saturating_sub for_he for_n2
+      let i3 ← fixed.scale i2 weight
+      let mixed ← core.num.I64.saturating_add for_n2 i3
+      let i4 ← core.I64.Insts.CoreCmpOrd.min for_n2 for_he
+      massert (mixed >= i4)
+      let i5 ← core.I64.Insts.CoreCmpOrd.max for_n2 for_he
+      massert (mixed <= i5)
+      ok mixed
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::blend]:
+    Source: 'src/tissue.rs' -/
+def tissue.Tissues.blend
+  (self : tissue.Tissues) (i : Std.Usize) (for_n2 : Std.I64) (for_he : Std.I64)
+  :
+  RustM Std.I64
+  := do
+  let n2 ←
+    tissue.entry units.Bar.Insts.CoreMarkerCopy self.n2 i units.Bar.ZERO
+  let he ←
+    tissue.entry units.Bar.Insts.CoreMarkerCopy self.he i units.Bar.ZERO
+  tissue.blend n2 he for_n2 for_he
+
+/-- [deco_core::units::{deco_core::units::Fraction}::from_ppm]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Fraction.from_ppm (ppm : Std.U32) : RustM units.Fraction := do
+  if ppm >= 1000000#u32
+  then units.Fraction.ONE
+  else
+    let i ← lift (UScalar.cast .U64 ppm)
+    let i1 ← i <<< 31#i32
+    let i2 ← core.num.U64.wrapping_add i1 500000#u64
+    let i3 ← i2 / 1000000#u64
+    let i4 ← lift (UScalar.cast .U32 i3)
+    ok i4
 
 /-- [deco_core::units::{deco_core::units::Minutes}::from_millis]:
     Source: 'src/units.rs'
@@ -3635,6 +2161,33 @@ impl_def units.Minutes.Insts.CoreCloneClone : core.clone.Clone units.Minutes
   clone := units.Minutes.Insts.CoreCloneClone.clone
   clone_from := core.clone.Clone.clone_from.default
     units.Minutes.Insts.CoreCloneClone
+}
+
+/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::from_millis]:
+    Source: 'src/fixed.rs' -/
+def fixed.HalfTime.from_millis (millis : Std.U32) : RustM fixed.HalfTime := do
+  let i ← lift (UScalar.cast .U64 millis)
+  let o ← core.num.U64.checked_div core.num.U64.MAX i
+  match o with
+  | core.option.Option.None =>
+    ok { millis := 1#u32, reciprocal := core.num.U64.MAX }
+  | core.option.Option.Some reciprocal => ok { millis, reciprocal }
+
+/-- [deco_core::fixed::{impl core::clone::Clone for deco_core::fixed::HalfTime}::clone]:
+    Source: 'src/fixed.rs'
+    Visibility: public -/
+def fixed.HalfTime.Insts.CoreCloneClone.clone
+  (self : fixed.HalfTime) : RustM fixed.HalfTime := do
+  ok self
+
+/-- Trait implementation: [deco_core::fixed::{impl core::clone::Clone for deco_core::fixed::HalfTime}]
+    Source: 'src/fixed.rs' -/
+@[reducible]
+impl_def fixed.HalfTime.Insts.CoreCloneClone : core.clone.Clone fixed.HalfTime
+  := {
+  clone := fixed.HalfTime.Insts.CoreCloneClone.clone
+  clone_from := core.clone.Clone.clone_from.default
+    fixed.HalfTime.Insts.CoreCloneClone
 }
 
 /-- [deco_core::tables::{deco_core::tables::GasTable}::published]: loop body 0:
@@ -3840,86 +2393,6 @@ def tables.Variant.nitrogen
   | tables.Variant.B => tables.ZH_L16B_N2
   | tables.Variant.C => tables.ZH_L16C_N2
 
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::constant_depth_unchecked]:
-    Source: 'src/tissue.rs' -/
-def tissue.Tissues.constant_depth_unchecked
-  (self : tissue.Tissues) (ambient : units.Bar) (gas1 : gas.Gas)
-  (duration : units.Minutes) (variant : tables.Variant) :
-  RustM tissue.Tissues
-  := do
-  let (n2, he) ← tissue.inspired ambient gas1
-  let gt ← tables.Variant.nitrogen variant
-  let a ← tissue.load_all self.n2 gt n2 n2 duration
-  let gt1 ← tables.Variant.helium variant
-  let a1 ← tissue.load_all self.he gt1 he he duration
-  ok { n2 := a, he := a1 }
-
-/-- Trait implementation: [deco_core::units::{impl core::marker::Copy for deco_core::units::Fraction}]
-    Source: 'src/units.rs' -/
-@[reducible]
-def units.Fraction.Insts.CoreMarkerCopy : core.marker.Copy units.Fraction := {
-  cloneCloneInst := units.Fraction.Insts.CoreCloneClone
-}
-
-/-- [deco_core::tissue::entry]:
-    Source: 'src/tissue.rs' -/
-def tissue.entry
-  {T : Type _} (coremarkerCopyInst : core.marker.Copy T)
-  (values : Array T 16#usize) (i : Std.Usize) (strictest : T) :
-  RustM T
-  := do
-  massert (i < tables.COMPARTMENTS)
-  let s ← core.array.Array.as_slice values
-  let o ←
-    core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT T) s
-      i
-  let o1 ← core.option.OptionShared0T.copied coremarkerCopyInst o
-  core.option.Option.unwrap_or o1 strictest
-
-/-- [deco_core::tissue::blend]:
-    Source: 'src/tissue.rs' -/
-def tissue.blend
-  (n2 : units.Bar) (he : units.Bar) (for_n2 : Std.I64) (for_he : Std.I64) :
-  RustM Std.I64
-  := do
-  let b ←
-    core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar he
-      units.Bar.ZERO
-  if b
-  then ok for_n2
-  else
-    let b1 ←
-      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar n2
-        units.Bar.ZERO
-    if b1
-    then ok for_he
-    else
-      let i ← core.num.I64.unsigned_abs he
-      let b2 ← units.Bar.Insts.CoreOpsArithAddBarBar.add n2 he
-      let i1 ← core.num.I64.unsigned_abs b2
-      let weight ← fixed.share i i1
-      let i2 ← core.num.I64.saturating_sub for_he for_n2
-      let i3 ← fixed.scale i2 weight
-      let mixed ← core.num.I64.saturating_add for_n2 i3
-      let i4 ← core.I64.Insts.CoreCmpOrd.min for_n2 for_he
-      massert (mixed >= i4)
-      let i5 ← core.I64.Insts.CoreCmpOrd.max for_n2 for_he
-      massert (mixed <= i5)
-      ok mixed
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::blend]:
-    Source: 'src/tissue.rs' -/
-def tissue.Tissues.blend
-  (self : tissue.Tissues) (i : Std.Usize) (for_n2 : Std.I64) (for_he : Std.I64)
-  :
-  RustM Std.I64
-  := do
-  let n2 ←
-    tissue.entry units.Bar.Insts.CoreMarkerCopy self.n2 i units.Bar.ZERO
-  let he ←
-    tissue.entry units.Bar.Insts.CoreMarkerCopy self.he i units.Bar.ZERO
-  tissue.blend n2 he for_n2 for_he
-
 /-- [deco_core::tissue::{deco_core::tissue::Tissues}::blended_b_internal]:
     Source: 'src/tissue.rs' -/
 def tissue.Tissues.blended_b_internal
@@ -3963,6 +2436,508 @@ def tissue.Tissues.tension_internal
   let b1 ← tissue.entry units.Bar.Insts.CoreMarkerCopy self.n2 i b
   let b2 ← tissue.entry units.Bar.Insts.CoreMarkerCopy self.he i b
   units.Bar.Insts.CoreOpsArithAddBarBar.add b1 b2
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::surface_pressure]:
+    Source: 'src/environment.rs'
+    Visibility: public -/
+def environment.Environment.impl.surface_pressure
+  (self : environment.Environment) : RustM units.Bar := do
+  ok self.surface_pressure
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::effective_reference]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.effective_reference
+  (self : model.DecoModel) : RustM units.Bar := do
+  let b ← environment.Environment.impl.surface_pressure self.environment
+  core.option.Option.unwrap_or self.gradient_reference b
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_pressure]: loop body 0:
+    Source: 'src/model.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def model.DecoModel.ceiling_pressure_loop.body
+  (t : tissue.Tissues) (v : tables.Variant) (line : ceiling.FactorLine)
+  (iter : core.ops.range.Range Std.Usize) (worst : units.Bar) :
+  RustM (ControlFlow ((core.ops.range.Range Std.Usize) × units.Bar) units.Bar)
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.Usize.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None => ok (done worst)
+  | core.option.Option.Some i =>
+    let b ← tissue.Tissues.tension_internal t i
+    let b1 ← tissue.Tissues.blended_a_internal t i v
+    let f ← tissue.Tissues.blended_b_internal t i v
+    let b2 ← ceiling.compartment_ceiling line b b1 f
+    let worst1 ← core.cmp.Ord.max.default units.Bar.Insts.CoreCmpOrd worst b2
+    ok (cont (iter1, worst1))
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_pressure]: loop 0:
+    Source: 'src/model.rs'
+    Visibility: public -/
+@[rust_loop]
+def model.DecoModel.ceiling_pressure_loop
+  (iter : core.ops.range.Range Std.Usize) (t : tissue.Tissues)
+  (v : tables.Variant) (line : ceiling.FactorLine) (worst : units.Bar) :
+  RustM units.Bar
+  := do
+  loop
+    (fun (iter1, worst1) => model.DecoModel.ceiling_pressure_loop.body t v line
+      iter1 worst1)
+    (iter, worst)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_pressure]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.ceiling_pressure
+  (self : model.DecoModel) : RustM units.Bar := do
+  let surface ←
+    environment.Environment.impl.surface_pressure self.environment
+  let reference ← model.DecoModel.effective_reference self
+  let line ← ceiling.FactorLine.new self.gradient_factors reference surface
+  model.DecoModel.ceiling_pressure_loop
+    { start := 0#usize, «end» := tables.COMPARTMENTS } self.tissues
+    self.variant line units.Bar.ZERO
+
+/-- [deco_core::units::{deco_core::units::Bar}::non_negative]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Bar.non_negative (self : units.Bar) : RustM units.Bar := do
+  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
+  ok i
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::ceiling_at]:
+    Source: 'src/environment.rs' -/
+def environment.Environment.ceiling_at
+  (self : environment.Environment) (pressure : units.Bar) :
+  RustM units.Meters
+  := do
+  let b ←
+    units.Bar.Insts.CoreOpsArithSubBarBar.sub pressure self.surface_pressure
+  let water ← units.Bar.non_negative b
+  environment.water_depth water self.meters_per_bar true
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.ceiling (self : model.DecoModel) : RustM units.Meters := do
+  let b ← model.DecoModel.ceiling_pressure self
+  environment.Environment.ceiling_at self.environment b
+
+/-- [deco_core::units::{deco_core::units::Minutes}::elapsed]:
+    Source: 'src/units.rs' -/
+def units.Minutes.elapsed (self : units.Minutes) : RustM Std.U64 := do
+  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
+  core.num.I64.unsigned_abs i
+
+/-- [deco_core::fixed_tables::LN_2]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.LN_2 : Std.U64 := 12786308645202655660#u64
+
+/-- [deco_core::fixed_tables::INV_FACTORIAL]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.INV_FACTORIAL : Array Std.U64 11#usize :=
+  Array.make 11#usize [
+    9223372036854775808#u64, 3074457345618258603#u64, 768614336404564651#u64,
+    153722867280912930#u64, 25620477880152155#u64, 3660068268593165#u64,
+    457508533574146#u64, 50834281508238#u64, 5083428150824#u64,
+    462129831893#u64, 38510819324#u64
+    ]
+
+/-- [deco_core::fixed::mul_fraction]:
+    Source: 'src/fixed.rs' -/
+def fixed.mul_fraction (a : Std.U64) (b : Std.U64) : RustM Std.U64 := do
+  let (i, _) ← fixed.mul_wide a b
+  ok i
+
+/-- [deco_core::fixed::decay_series]: loop body 0:
+    Source: 'src/fixed.rs' -/
+@[rust_loop_body]
+def fixed.decay_series_loop.body
+  (y : Std.U64)
+  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.Usize))
+  (tail : Std.U64) :
+  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.ops.range.Range
+    Std.Usize)) × Std.U64) Std.U64)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
+      core.Usize.Insts.CoreIterRangeStep) iter
+  match o with
+  | core.option.Option.None => ok (done tail)
+  | core.option.Option.Some i =>
+    let s ← core.array.Array.as_slice fixed_tables.INV_FACTORIAL
+    let o1 ←
+      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        Std.U64) s i
+    let o2 ←
+      core.option.OptionShared0T.copied core.U64.Insts.CoreMarkerCopy o1
+    let inverse ← core.option.Option.unwrap_or o2 0#u64
+    let i1 ← core.num.U64.wrapping_sub inverse tail
+    let tail1 ← fixed.mul_fraction y i1
+    ok (cont (iter1, tail1))
+
+/-- [deco_core::fixed::decay_series]: loop 0:
+    Source: 'src/fixed.rs' -/
+@[rust_loop]
+def fixed.decay_series_loop
+  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.Usize))
+  (y : Std.U64) (tail : Std.U64) :
+  RustM Std.U64
+  := do
+  loop
+    (fun (iter1, tail1) => fixed.decay_series_loop.body y iter1 tail1)
+    (iter, tail)
+
+/-- [deco_core::fixed::decay_series]:
+    Source: 'src/fixed.rs' -/
+def fixed.decay_series (y : Std.U64) : RustM Std.U64 := do
+  let iter ←
+    core.iter.traits.iterator.Iterator.rev.default
+      (core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator
+      core.Usize.Insts.CoreIterRangeStep)
+      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
+      core.Usize.Insts.CoreIterRangeStep)
+      { start := 0#usize, «end» := 7#usize }
+  let tail ← fixed.decay_series_loop iter y 0#u64
+  let i ← fixed.mul_fraction y tail
+  core.num.U64.wrapping_sub y i
+
+/-- [deco_core::fixed_tables::NODE_UPTAKE]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.NODE_UPTAKE : Array Std.U64 32#usize :=
+  Array.make 32#usize [
+    0#u64, 395275686695533766#u64, 782081430518313940#u64,
+    1160598724878338613#u64, 1531005174156084945#u64, 1893474577036392280#u64,
+    2248177008056671983#u64, 2595278897407707307#u64, 2934943109024486668#u64,
+    3267329017003711398#u64, 3592592580383833884#u64, 3910886416322713693#u64,
+    4222359871707227427#u64, 4527159093228432298#u64, 4825427095955163457#u64,
+    5117303830438240535#u64, 5402926248376769404#u64, 5682428366877350512#u64,
+    5955941331336344890#u64, 6223593476974702856#u64, 6485510389054228246#u64,
+    6741814961803532263#u64, 6992627456081325650#u64, 7238065555804105415#u64,
+    7478244423164712593#u64, 7713276752667670175#u64, 7943272824006655178#u64,
+    8168340553808915520#u64, 8388585546270910745#u64, 8604111142708935385#u64,
+    8815018470047974635#u64, 9021406488271543849#u64
+    ]
+
+/-- [deco_core::fixed::uptake::{impl core::ops::function::FnOnce<(usize,), core::option::Option<&'_0 u64>> for deco_core::fixed::uptake::{closure}<'_0>}::call_once]:
+    Source: 'src/fixed.rs' -/
+def
+  fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64.call_once
+  (c : fixed.uptake.closure) (tupled_args : Std.Usize) :
+  RustM (core.option.Option Std.U64)
+  := do
+  let s ← core.array.Array.as_slice fixed_tables.NODE_UPTAKE
+  core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+    Std.U64) s tupled_args
+
+/-- Trait implementation: [deco_core::fixed::uptake::{impl core::ops::function::FnOnce<(usize,), core::option::Option<&'_0 u64>> for deco_core::fixed::uptake::{closure}<'_0>}]
+    Source: 'src/fixed.rs' -/
+@[reducible]
+def fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64
+  : core.ops.function.FnOnce fixed.uptake.closure Std.Usize (core.option.Option
+  Std.U64) := {
+  call_once :=
+    fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64.call_once
+}
+
+/-- [deco_core::fixed::NODE_BITS]
+    Source: 'src/fixed.rs' -/
+@[global_simps, irreducible] def fixed.NODE_BITS : Std.U32 := 5#u32
+
+/-- [deco_core::fixed::uptake]:
+    Source: 'src/fixed.rs' -/
+def fixed.uptake (whole : Std.U64) (part : Std.U64) : RustM Std.U64 := do
+  let i ← core.num.U64.BITS - fixed.NODE_BITS
+  let index ← part >>> i
+  let i1 ← core.num.U64.MAX >>> fixed.NODE_BITS
+  let rest ← lift (part &&& i1)
+  let r ←
+    core.Usize.Insts.CoreConvertTryFromU64TryFromIntError.try_from index
+  let o ← core.result.Result.ok r
+  let o1 ←
+    core.option.Option.and_then
+      fixed.uptake.closure.Insts.CoreOpsFunctionFnOnceTupleUsizeOptionShared0U64
+      o ()
+  let o2 ← core.option.OptionShared0T.copied core.U64.Insts.CoreMarkerCopy o1
+  let node ← core.option.Option.unwrap_or o2 0#u64
+  let i2 ← fixed.mul_fraction rest fixed_tables.LN_2
+  let step ← fixed.decay_series i2
+  let i3 ← core.num.U64.wrapping_neg node
+  let i4 ← fixed.mul_fraction i3 step
+  let within ← core.num.U64.wrapping_add node i4
+  let within1 ← if node = 0#u64
+                  then ok step
+                  else ok within
+  massert (within1 >= node)
+  let r1 ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from whole
+  match r1 with
+  | core.result.Result.Ok n =>
+    match n with
+    | 0#uscalar => ok within1
+    | _ =>
+      if n < core.num.U64.BITS
+      then
+        let i5 ← core.num.U64.wrapping_sub core.num.U64.MAX within1
+        let i6 ← i5 >>> n
+        core.num.U64.wrapping_sub core.num.U64.MAX i6
+      else ok core.num.U64.MAX
+  | core.result.Result.Err _ => ok core.num.U64.MAX
+
+/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::count]:
+    Source: 'src/fixed.rs' -/
+def fixed.HalfTime.count
+  (self : fixed.HalfTime) (duration_ms : Std.U64) :
+  RustM (Std.U64 × Std.U64)
+  := do
+  fixed.mul_wide duration_ms self.reciprocal
+
+/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::uptake]:
+    Source: 'src/fixed.rs' -/
+def fixed.HalfTime.uptake
+  (self : fixed.HalfTime) (duration_ms : Std.U64) : RustM Std.U64 := do
+  let (whole, part) ← fixed.HalfTime.count self duration_ms
+  fixed.uptake whole part
+
+/-- [deco_core::tissue::haldane_tension]:
+    Source: 'src/tissue.rs' -/
+def tissue.haldane_tension
+  (initial : units.Bar) (inspired : units.Bar) (duration : units.Minutes)
+  (half_time : fixed.HalfTime) :
+  RustM units.Bar
+  := do
+  let i ← units.Minutes.elapsed duration
+  let uptake ← fixed.HalfTime.uptake half_time i
+  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub inspired initial
+  let i1 ← fixed.scale b uptake
+  units.Bar.Insts.CoreOpsArithAddBarBar.add initial i1
+
+/-- [deco_core::fixed_tables::INV_LN_2_FRACTION]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.INV_LN_2_FRACTION : Std.U64 := 8166282121979093367#u64
+
+/-- [deco_core::fixed::ramp_series]: loop body 0:
+    Source: 'src/fixed.rs' -/
+@[rust_loop_body]
+def fixed.ramp_series_loop.body
+  (y : Std.U64)
+  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
+  (tail : Std.U64) :
+  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.slice.iter.Iter
+    Std.U64)) × Std.U64) Std.U64)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
+      Std.U64) iter
+  match o with
+  | core.option.Option.None => ok (done tail)
+  | core.option.Option.Some inverse =>
+    let i ← core.num.U64.wrapping_sub inverse tail
+    let tail1 ← fixed.mul_fraction y i
+    ok (cont (iter1, tail1))
+
+/-- [deco_core::fixed::ramp_series]: loop 0:
+    Source: 'src/fixed.rs' -/
+@[rust_loop]
+def fixed.ramp_series_loop
+  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
+  (y : Std.U64) (tail : Std.U64) :
+  RustM Std.U64
+  := do
+  loop
+    (fun (iter1, tail1) => fixed.ramp_series_loop.body y iter1 tail1)
+    (iter, tail)
+
+/-- [deco_core::fixed::ramp_series]:
+    Source: 'src/fixed.rs' -/
+def fixed.ramp_series (y : Std.U64) : RustM Std.U64 := do
+  let s ← core.array.Array.as_slice fixed_tables.INV_FACTORIAL
+  let i ← core.slice.Slice.iter s
+  let iter ←
+    core.iter.traits.iterator.Iterator.rev.default
+      (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+      Std.U64)
+      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
+      Std.U64) i
+  fixed.ramp_series_loop iter y 0#u64
+
+/-- [deco_core::fixed::{deco_core::fixed::HalfTime}::ramp_uptake]:
+    Source: 'src/fixed.rs' -/
+def fixed.HalfTime.ramp_uptake
+  (self : fixed.HalfTime) (duration_ms : Std.U64) : RustM Std.U64 := do
+  let (whole, part) ← fixed.HalfTime.count self duration_ms
+  if whole = 0#u64
+  then
+    let i ← 1#u64 <<< 62#i32
+    if part < i
+    then
+      let i1 ← fixed.mul_fraction part fixed_tables.LN_2
+      fixed.ramp_series i1
+    else
+      let i1 ← fixed.uptake whole part
+      let i2 ← core.U64.Insts.CoreConvertFromU32.from self.millis
+      let (ms, fraction) ← fixed.mul_wide i1 i2
+      let (extra_ms, extra) ←
+        fixed.mul_wide ms fixed_tables.INV_LN_2_FRACTION
+      let i3 ← fixed.mul_fraction fraction fixed_tables.INV_LN_2_FRACTION
+      let (extra1, carry_a) ← core.num.U64.overflowing_add extra i3
+      let (fraction1, carry_b) ← core.num.U64.overflowing_add fraction extra1
+      let i4 ← core.num.U64.wrapping_add ms extra_ms
+      let i5 ← core.U64.Insts.CoreConvertFromBool.from carry_a
+      let i6 ← core.num.U64.wrapping_add i4 i5
+      let i7 ← core.U64.Insts.CoreConvertFromBool.from carry_b
+      let ms1 ← core.num.U64.wrapping_add i6 i7
+      massert (ms1 < duration_ms)
+      let i8 ← fixed.divide_mixed ms1 fraction1 duration_ms
+      core.num.U64.wrapping_sub core.num.U64.MAX i8
+  else
+    let i ← fixed.uptake whole part
+    let i1 ← core.U64.Insts.CoreConvertFromU32.from self.millis
+    let (ms, fraction) ← fixed.mul_wide i i1
+    let (extra_ms, extra) ← fixed.mul_wide ms fixed_tables.INV_LN_2_FRACTION
+    let i2 ← fixed.mul_fraction fraction fixed_tables.INV_LN_2_FRACTION
+    let (extra1, carry_a) ← core.num.U64.overflowing_add extra i2
+    let (fraction1, carry_b) ← core.num.U64.overflowing_add fraction extra1
+    let i3 ← core.num.U64.wrapping_add ms extra_ms
+    let i4 ← core.U64.Insts.CoreConvertFromBool.from carry_a
+    let i5 ← core.num.U64.wrapping_add i3 i4
+    let i6 ← core.U64.Insts.CoreConvertFromBool.from carry_b
+    let ms1 ← core.num.U64.wrapping_add i5 i6
+    massert (ms1 < duration_ms)
+    let i7 ← fixed.divide_mixed ms1 fraction1 duration_ms
+    core.num.U64.wrapping_sub core.num.U64.MAX i7
+
+/-- [deco_core::tissue::schreiner_tension]:
+    Source: 'src/tissue.rs' -/
+def tissue.schreiner_tension
+  (initial : units.Bar) (start : units.Bar) («end» : units.Bar)
+  (duration : units.Minutes) (half_time : fixed.HalfTime) :
+  RustM units.Bar
+  := do
+  let i ← units.Minutes.elapsed duration
+  let ramp ← fixed.HalfTime.ramp_uptake half_time i
+  let b ← tissue.haldane_tension initial start duration half_time
+  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «end» start
+  let i1 ← fixed.scale b1 ramp
+  units.Bar.Insts.CoreOpsArithAddBarBar.add b i1
+
+/-- [deco_core::tissue::load_all]: loop body 0:
+    Source: 'src/tissue.rs' -/
+@[rust_loop_body]
+def tissue.load_all_loop.body
+  (a : Array fixed.HalfTime 16#usize) (start : units.Bar) («end» : units.Bar)
+  (duration : units.Minutes) (iter : core.ops.range.Range Std.Usize)
+  (tensions : Array units.Bar 16#usize) :
+  RustM (ControlFlow ((core.ops.range.Range Std.Usize) × (Array units.Bar
+    16#usize)) (Array units.Bar 16#usize))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.Usize.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None => ok (done tensions)
+  | core.option.Option.Some i =>
+    let tension ← Array.index_usize tensions i
+    let half_time ← Array.index_usize a i
+    let b ← units.Bar.Insts.CoreCmpPartialEqBar.eq tension start
+    if b
+    then
+      let b1 ← units.Bar.Insts.CoreCmpPartialEqBar.eq start «end»
+      if b1
+      then ok (cont (iter1, tensions))
+      else
+        let b2 ←
+          if b1
+          then tissue.haldane_tension tension start duration half_time
+          else
+            tissue.schreiner_tension tension start «end» duration half_time
+        let a1 ← Array.update tensions i b2
+        ok (cont (iter1, a1))
+    else
+      let b1 ← units.Bar.Insts.CoreCmpPartialEqBar.eq start «end»
+      let b2 ←
+        if b1
+        then tissue.haldane_tension tension start duration half_time
+        else tissue.schreiner_tension tension start «end» duration half_time
+      let a1 ← Array.update tensions i b2
+      ok (cont (iter1, a1))
+
+/-- [deco_core::tissue::load_all]: loop 0:
+    Source: 'src/tissue.rs' -/
+@[rust_loop]
+def tissue.load_all_loop
+  (iter : core.ops.range.Range Std.Usize) (tensions : Array units.Bar 16#usize)
+  (a : Array fixed.HalfTime 16#usize) (start : units.Bar) («end» : units.Bar)
+  (duration : units.Minutes) :
+  RustM (Array units.Bar 16#usize)
+  := do
+  loop
+    (fun (iter1, tensions1) => tissue.load_all_loop.body a start «end»
+      duration iter1 tensions1)
+    (iter, tensions)
+
+/-- [deco_core::tissue::load_all]:
+    Source: 'src/tissue.rs' -/
+def tissue.load_all
+  (tensions : Array units.Bar 16#usize) (table : tables.GasTable)
+  (start : units.Bar) («end» : units.Bar) (duration : units.Minutes) :
+  RustM (Array units.Bar 16#usize)
+  := do
+  let b ←
+    core.cmp.PartialOrd.le.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
+      duration units.Minutes.ZERO
+  if b
+  then ok tensions
+  else
+    let s ← core.array.Array.as_slice table.kinetics
+    let i ← core.slice.Slice.len s
+    massert (tables.COMPARTMENTS = i)
+    tissue.load_all_loop { start := 0#usize, «end» := tables.COMPARTMENTS }
+      tensions table.kinetics start «end» duration
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::n2]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.n2 (self : gas.Gas) : RustM units.Fraction := do
+  let f ← gas.Gas.inert self
+  let inert ← units.Fraction.to_bits f
+  let i ← units.Fraction.to_bits self.he
+  let i1 ← core.num.U32.saturating_sub inert i
+  units.Fraction.from_bits i1
+
+/-- [deco_core::tissue::inspired]:
+    Source: 'src/tissue.rs' -/
+def tissue.inspired
+  (ambient : units.Bar) (gas1 : gas.Gas) : RustM (units.Bar × units.Bar) := do
+  let b ← units.Bar.WATER_VAPOUR
+  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ambient b
+  let f ← gas.Gas.n2 gas1
+  let i ← fixed.portion b1 f
+  let f1 ← gas.Gas.impl.he gas1
+  let i1 ← fixed.portion b1 f1
+  ok (i, i1)
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::transit_unchecked]:
+    Source: 'src/tissue.rs' -/
+def tissue.Tissues.transit_unchecked
+  (self : tissue.Tissues) («from» : units.Bar) («to» : units.Bar)
+  (gas1 : gas.Gas) (duration : units.Minutes) (variant : tables.Variant) :
+  RustM tissue.Tissues
+  := do
+  let (n2_start, he_start) ← tissue.inspired «from» gas1
+  let (n2_end, he_end) ← tissue.inspired «to» gas1
+  let gt ← tables.Variant.nitrogen variant
+  let a ← tissue.load_all self.n2 gt n2_start n2_end duration
+  let gt1 ← tables.Variant.helium variant
+  let a1 ← tissue.load_all self.he gt1 he_start he_end duration
+  ok { n2 := a, he := a1 }
 
 /-- [deco_core::model::{deco_core::model::DecoModel}::refresh_gradient_reference::{closure}::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::refresh_gradient_reference::{closure}::{closure}<'_0, '_1, '_2>}::call_once]:
     Source: 'src/model.rs' -/
@@ -4162,516 +3137,6 @@ def model.DecoModel.refresh_gradient_reference
   massert b2
   ok { self with gradient_reference := o1 }
 
-/-- [deco_core::model::{deco_core::model::DecoModel}::hold_unchecked]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.hold_unchecked
-  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
-  (gas1 : gas.Gas) :
-  RustM model.DecoModel
-  := do
-  let t ←
-    tissue.Tissues.constant_depth_unchecked self.tissues ambient gas1 duration
-      self.variant
-  let b ← gas.Gas.ppo2 gas1 ambient
-  let oe ← oxygen.OxygenExposure.expose_unchecked self.oxygen b duration
-  model.DecoModel.refresh_gradient_reference
-    { self with tissues := t, oxygen := oe }
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_unchecked]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.record_unchecked
-  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
-  (gas1 : gas.Gas) :
-  RustM model.DecoModel
-  := do
-  let b ← environment.Environment.ambient_at self.environment depth
-  model.DecoModel.hold_unchecked self b duration gas1
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::reset_gradient_reference]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.reset_gradient_reference
-  (self : model.DecoModel) : RustM model.DecoModel := do
-  ok { self with gradient_reference := core.option.Option.None }
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval_unchecked]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.surface_interval_unchecked
-  (self : model.DecoModel) (duration : units.Minutes) :
-  RustM model.DecoModel
-  := do
-  let g ← gas.Gas.AIR
-  let self1 ←
-    model.DecoModel.record_unchecked self units.Meters.ZERO duration g
-  model.DecoModel.reset_gradient_reference self1
-
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::validate]:
-    Source: 'src/oxygen.rs' -/
-def oxygen.OxygenExposure.validate
-  (self : oxygen.OxygenExposure) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let i := self.cns_fraction
-  let r ← error.nonnegative i error.Field.CnsExposure
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i1 := self.otu
-    error.nonnegative i1 error.Field.Otu
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::validate]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.validate
-  (self : model.DecoModel) : RustM (core.result.Result Unit error.Error) := do
-  let r ← tissue.Tissues.validate self.tissues
-  let r1 ← error.computed r
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r2 ← oxygen.OxygenExposure.validate self.oxygen
-    let r3 ← error.computed r2
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok ())
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.surface_interval
-  (self : model.DecoModel) (duration : units.Minutes) :
-  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
-  := do
-  let r ← error.nonnegative duration error.Field.Duration
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ←
-      units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
-        units.Minutes.ZERO
-    if b
-    then ok (core.result.Result.Ok (), self)
-    else
-      let self1 ← model.DecoModel.surface_interval_unchecked self duration
-      let r1 ← model.DecoModel.validate self1
-      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok (), self1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            Unit (core.convert.From.Blanket error.Error) residual
-        ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-    ok (r1, self)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::arrived_from]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.arrived_from
-  (environment1 : environment.Environment) (variant : tables.Variant)
-  (gradient_factors : gradient.GradientFactors) («from» : units.Bar)
-  (elapsed : units.Minutes) :
-  RustM (core.result.Result model.DecoModel error.Error)
-  := do
-  let g ← gas.Gas.AIR
-  let r ← tissue.Tissues.equilibrated «from» g
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let oe ← oxygen.OxygenExposure.new
-    let (r1, model1) ←
-      model.DecoModel.surface_interval
-        {
-          tissues := val,
-          oxygen := oe,
-          environment := environment1,
-          variant,
-          gradient_factors,
-          gradient_reference := core.option.Option.None
-        } elapsed
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← model.DecoModel.validate model1
-      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let b ← core.option.Option.is_none model1.gradient_reference
-        massert b
-        ok (core.result.Result.Ok model1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          model.DecoModel (core.convert.From.Blanket error.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        model.DecoModel (core.convert.From.Blanket error.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      model.DecoModel (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}<'_0, '_1>}::call_once]:
-    Source: 'src/model.rs' -/
-def
-  model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
-  (c : model.DecoModel.set_environment.closure) (tupled_args : units.Bar) :
-  RustM Bool
-  := do
-  let b ← environment.Environment.impl.surface_pressure c
-  core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar
-    tupled_args b
-
-/-- Trait implementation: [deco_core::model::{deco_core::model::DecoModel}::set_environment::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}<'_0, '_1>}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def
-  model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
-  : core.ops.function.FnOnce model.DecoModel.set_environment.closure units.Bar
-  Bool := {
-  call_once :=
-    model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
-}
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.set_environment
-  (self : model.DecoModel) (environment1 : environment.Environment) :
-  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
-  := do
-  let next ←
-    model.DecoModel.refresh_gradient_reference
-      {
-        self
-          with
-          environment := environment1,
-          gradient_reference := core.option.Option.None
-      }
-  let r ← model.DecoModel.validate next
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ←
-      core.option.Option.is_none_or
-        model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
-        next.gradient_reference environment1
-    massert b
-    ok (core.result.Result.Ok (), next)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-    ok (r1, self)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::snapshot]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.snapshot
-  (self : model.DecoModel) : RustM model.ModelSnapshot := do
-  ok
-    {
-      version := model.SNAPSHOT_VERSION,
-      tissues := self.tissues,
-      oxygen := self.oxygen,
-      environment := self.environment,
-      variant := self.variant,
-      gradient_factors := self.gradient_factors,
-      gradient_reference := self.gradient_reference
-    }
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::restore::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::restore::{closure}<'_0>}::call_once]:
-    Source: 'src/model.rs' -/
-def
-  model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
-  (c : model.DecoModel.restore.closure) (tupled_args : units.Bar) :
-  RustM Bool
-  := do
-  let b ← environment.Environment.impl.surface_pressure c
-  core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar
-    tupled_args b
-
-/-- Trait implementation: [deco_core::model::{deco_core::model::DecoModel}::restore::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::restore::{closure}<'_0>}]
-    Source: 'src/model.rs' -/
-@[reducible]
-def model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool :
-  core.ops.function.FnOnce model.DecoModel.restore.closure units.Bar Bool := {
-  call_once :=
-    model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
-}
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::restore]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.restore
-  (state : model.ModelSnapshot) :
-  RustM (core.result.Result model.DecoModel error.Error)
-  := do
-  if state.version != model.SNAPSHOT_VERSION
-  then ok (core.result.Result.Err error.Error.UnsupportedVersion)
-  else
-    match state.gradient_reference with
-    | core.option.Option.None =>
-      let b ←
-        core.option.Option.is_none_or
-          model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
-          core.option.Option.None state.environment
-      massert b
-      let r ←
-        model.DecoModel.validate
-          {
-            tissues := state.tissues,
-            oxygen := state.oxygen,
-            environment := state.environment,
-            variant := state.variant,
-            gradient_factors := state.gradient_factors,
-            gradient_reference := core.option.Option.None
-          }
-      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok
-          {
-            tissues := state.tissues,
-            oxygen := state.oxygen,
-            environment := state.environment,
-            variant := state.variant,
-            gradient_factors := state.gradient_factors,
-            gradient_reference := core.option.Option.None
-          })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          model.DecoModel (core.convert.From.Blanket error.Error) residual
-    | core.option.Option.Some p =>
-      let r ← error.pressure p error.Field.GradientReference
-      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let b ←
-          environment.Environment.impl.surface_pressure state.environment
-        let b1 ←
-          core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar p
-            b
-        if b1
-        then
-          ok (core.result.Result.Err (error.Error.InvalidInput
-            error.Field.GradientReference))
-        else
-          let b2 ←
-            core.option.Option.is_none_or
-              model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
-              state.gradient_reference state.environment
-          massert b2
-          let r1 ←
-            model.DecoModel.validate
-              {
-                tissues := state.tissues,
-                oxygen := state.oxygen,
-                environment := state.environment,
-                variant := state.variant,
-                gradient_factors := state.gradient_factors,
-                gradient_reference := state.gradient_reference
-              }
-          let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-          match cf1 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok
-              {
-                tissues := state.tissues,
-                oxygen := state.oxygen,
-                environment := state.environment,
-                variant := state.variant,
-                gradient_factors := state.gradient_factors,
-                gradient_reference := state.gradient_reference
-              })
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              model.DecoModel (core.convert.From.Blanket error.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          model.DecoModel (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::environment]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.impl.environment
-  (self : model.DecoModel) : RustM environment.Environment := do
-  ok self.environment
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::set_gradient_factors]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.set_gradient_factors
-  (self : model.DecoModel) (gf : gradient.GradientFactors) :
-  RustM model.DecoModel
-  := do
-  ok { self with gradient_factors := gf }
-
-/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::reset_otu]:
-    Source: 'src/oxygen.rs'
-    Visibility: public -/
-def oxygen.OxygenExposure.reset_otu
-  (self : oxygen.OxygenExposure) : RustM oxygen.OxygenExposure := do
-  ok { self with otu := units.Scalar.ZERO }
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::reset_otu]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.reset_otu
-  (self : model.DecoModel) : RustM model.DecoModel := do
-  let oe ← oxygen.OxygenExposure.reset_otu self.oxygen
-  ok { self with oxygen := oe }
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.record
-  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
-  (gas1 : gas.Gas) :
-  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
-  := do
-  let r ← error.nonnegative depth error.Field.Depth
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← error.nonnegative duration error.Field.Duration
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let b ←
-        units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
-          units.Minutes.ZERO
-      if b
-      then ok (core.result.Result.Ok (), self)
-      else
-        let b1 ← environment.Environment.ambient_at self.environment depth
-        let r2 ← error.pressure b1 error.Field.Depth
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let b2 ←
-            core.cmp.PartialOrd.gt.default
-              units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
-              units.Minutes.ZERO
-          massert b2
-          let next ←
-            model.DecoModel.record_unchecked self depth duration gas1
-          let r3 ← model.DecoModel.validate next
-          let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok (), next)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                Unit (core.convert.From.Blanket error.Error) residual
-            ok (r4, self)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              Unit (core.convert.From.Blanket error.Error) residual
-          ok (r3, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          Unit (core.convert.From.Blanket error.Error) residual
-      ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-    ok (r1, self)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::effective_reference]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.effective_reference
-  (self : model.DecoModel) : RustM units.Bar := do
-  let b ← environment.Environment.impl.surface_pressure self.environment
-  core.option.Option.unwrap_or self.gradient_reference b
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_pressure]: loop body 0:
-    Source: 'src/model.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def model.DecoModel.ceiling_pressure_loop.body
-  (t : tissue.Tissues) (v : tables.Variant) (line : ceiling.FactorLine)
-  (iter : core.ops.range.Range Std.Usize) (worst : units.Bar) :
-  RustM (ControlFlow ((core.ops.range.Range Std.Usize) × units.Bar) units.Bar)
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.Usize.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None => ok (done worst)
-  | core.option.Option.Some i =>
-    let b ← tissue.Tissues.tension_internal t i
-    let b1 ← tissue.Tissues.blended_a_internal t i v
-    let f ← tissue.Tissues.blended_b_internal t i v
-    let b2 ← ceiling.compartment_ceiling line b b1 f
-    let worst1 ← core.cmp.Ord.max.default units.Bar.Insts.CoreCmpOrd worst b2
-    ok (cont (iter1, worst1))
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_pressure]: loop 0:
-    Source: 'src/model.rs'
-    Visibility: public -/
-@[rust_loop]
-def model.DecoModel.ceiling_pressure_loop
-  (iter : core.ops.range.Range Std.Usize) (t : tissue.Tissues)
-  (v : tables.Variant) (line : ceiling.FactorLine) (worst : units.Bar) :
-  RustM units.Bar
-  := do
-  loop
-    (fun (iter1, worst1) => model.DecoModel.ceiling_pressure_loop.body t v line
-      iter1 worst1)
-    (iter, worst)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_pressure]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.ceiling_pressure
-  (self : model.DecoModel) : RustM units.Bar := do
-  let surface ←
-    environment.Environment.impl.surface_pressure self.environment
-  let reference ← model.DecoModel.effective_reference self
-  let line ← ceiling.FactorLine.new self.gradient_factors reference surface
-  model.DecoModel.ceiling_pressure_loop
-    { start := 0#usize, «end» := tables.COMPARTMENTS } self.tissues
-    self.variant line units.Bar.ZERO
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.ceiling (self : model.DecoModel) : RustM units.Meters := do
-  let b ← model.DecoModel.ceiling_pressure self
-  environment.Environment.ceiling_at self.environment b
-
-/-- [deco_core::tissue::{deco_core::tissue::Tissues}::transit_unchecked]:
-    Source: 'src/tissue.rs' -/
-def tissue.Tissues.transit_unchecked
-  (self : tissue.Tissues) («from» : units.Bar) («to» : units.Bar)
-  (gas1 : gas.Gas) (duration : units.Minutes) (variant : tables.Variant) :
-  RustM tissue.Tissues
-  := do
-  let (n2_start, he_start) ← tissue.inspired «from» gas1
-  let (n2_end, he_end) ← tissue.inspired «to» gas1
-  let gt ← tables.Variant.nitrogen variant
-  let a ← tissue.load_all self.n2 gt n2_start n2_end duration
-  let gt1 ← tables.Variant.helium variant
-  let a1 ← tissue.load_all self.he gt1 he_start he_end duration
-  ok { n2 := a, he := a1 }
-
 /-- [deco_core::model::{deco_core::model::DecoModel}::ramp_unchecked::{impl core::ops::function::Fn<(deco_core::units::Bar,), deco_core::units::Bar> for deco_core::model::{deco_core::model::DecoModel}::ramp_unchecked::{closure}<'_0, '_1>}::call]:
     Source: 'src/model.rs' -/
 def
@@ -4741,6 +3206,843 @@ def model.DecoModel.ramp_unchecked.closure.Insts.CoreOpsFunctionFnTupleBarBar :
     model.DecoModel.ramp_unchecked.closure.Insts.CoreOpsFunctionFnTupleBarBar.call
 }
 
+/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Scalar, deco_core::units::Scalar> for deco_core::units::Scalar}::sub]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreOpsArithSubScalarScalar.sub
+  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
+  let i ← core.num.I64.saturating_sub self rhs
+  ok i
+
+/-- [deco_core::units::{impl core::ops::arith::SubAssign<deco_core::units::Scalar> for deco_core::units::Scalar}::sub_assign]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign
+  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
+  units.Scalar.Insts.CoreOpsArithSubScalarScalar.sub self rhs
+
+/-- [deco_core::units::{deco_core::units::Minutes}::as_millis]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.as_millis (self : units.Minutes) : RustM Std.I64 := do
+  ok self
+
+/-- [deco_core::units::{deco_core::units::Minutes}::new]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.new (minutes : Std.I64) : RustM units.Minutes := do
+  let i ← core.num.I64.saturating_mul minutes 60000#i64
+  ok i
+
+/-- [deco_core::oxygen::CNS_HALF_TIME]
+    Source: 'src/oxygen.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def oxygen.CNS_HALF_TIME : RustM units.Minutes := units.Minutes.new 90#i64
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::decay_cns_unchecked::CLOCK]
+    Source: 'src/oxygen.rs' -/
+@[global_simps, irreducible]
+def oxygen.OxygenExposure.decay_cns_unchecked.CLOCK
+  : RustM fixed.HalfTime := do
+  let m ← oxygen.CNS_HALF_TIME
+  let i ← units.Minutes.as_millis m
+  let i1 ← lift (IScalar.hcast .U32 i)
+  fixed.HalfTime.from_millis i1
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::decay_cns_unchecked]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.OxygenExposure.decay_cns_unchecked
+  (self : oxygen.OxygenExposure) (elapsed : units.Minutes) :
+  RustM oxygen.OxygenExposure
+  := do
+  let i ← units.Minutes.elapsed elapsed
+  let ht ← oxygen.OxygenExposure.decay_cns_unchecked.CLOCK
+  let recovered ← fixed.HalfTime.uptake ht i
+  let i1 := self.cns_fraction
+  let i2 ← fixed.scale i1 recovered
+  let s ←
+    units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign self.cns_fraction
+      i2
+  ok { self with cns_fraction := s }
+
+/-- [deco_core::oxygen::CNS_FLOOR]
+    Source: 'src/oxygen.rs' -/
+@[global_simps, irreducible]
+def oxygen.CNS_FLOOR : RustM units.Bar := units.Bar.from_millibar 500#i64
+
+/-- [deco_core::units::{impl core::cmp::Ord for deco_core::units::Scalar}::cmp]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreCmpOrd.cmp
+  (self : units.Scalar) (other : units.Scalar) : RustM core.cmp.Ordering := do
+  core.I64.Insts.CoreCmpOrd.cmp self other
+
+/-- [deco_core::units::{impl core::cmp::PartialOrd<deco_core::units::Scalar> for deco_core::units::Scalar}::partial_cmp]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreCmpPartialOrdScalar.partial_cmp
+  (self : units.Scalar) (other : units.Scalar) :
+  RustM (core.option.Option core.cmp.Ordering)
+  := do
+  let o ← units.Scalar.Insts.CoreCmpOrd.cmp self other
+  ok (core.option.Option.Some o)
+
+/-- [deco_core::units::{impl core::cmp::PartialEq<deco_core::units::Scalar> for deco_core::units::Scalar}::eq]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreCmpPartialEqScalar.eq
+  (self : units.Scalar) (other : units.Scalar) : RustM Bool := do
+  ok (self = other)
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::PartialEq<deco_core::units::Scalar> for deco_core::units::Scalar}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+impl_def units.Scalar.Insts.CoreCmpPartialEqScalar : core.cmp.PartialEq
+  units.Scalar units.Scalar := {
+  eq := units.Scalar.Insts.CoreCmpPartialEqScalar.eq
+  ne := core.cmp.PartialEq.ne.default units.Scalar.Insts.CoreCmpPartialEqScalar
+}
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::PartialOrd<deco_core::units::Scalar> for deco_core::units::Scalar}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+impl_def units.Scalar.Insts.CoreCmpPartialOrdScalar : core.cmp.PartialOrd
+  units.Scalar units.Scalar := {
+  PartialEqInst := units.Scalar.Insts.CoreCmpPartialEqScalar
+  partial_cmp := units.Scalar.Insts.CoreCmpPartialOrdScalar.partial_cmp
+  lt := core.cmp.PartialOrd.lt.default
+    units.Scalar.Insts.CoreCmpPartialOrdScalar
+  le := core.cmp.PartialOrd.le.default
+    units.Scalar.Insts.CoreCmpPartialOrdScalar
+  gt := core.cmp.PartialOrd.gt.default
+    units.Scalar.Insts.CoreCmpPartialOrdScalar
+  ge := core.cmp.PartialOrd.ge.default
+    units.Scalar.Insts.CoreCmpPartialOrdScalar
+}
+
+/-- [deco_core::units::{impl core::ops::arith::Add<deco_core::units::Scalar, deco_core::units::Scalar> for deco_core::units::Scalar}::add]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreOpsArithAddScalarScalar.add
+  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
+  let i ← core.num.I64.saturating_add self rhs
+  ok i
+
+/-- [deco_core::units::{impl core::ops::arith::AddAssign<deco_core::units::Scalar> for deco_core::units::Scalar}::add_assign]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+  (self : units.Scalar) (rhs : units.Scalar) : RustM units.Scalar := do
+  units.Scalar.Insts.CoreOpsArithAddScalarScalar.add self rhs
+
+/-- [deco_core::units::{deco_core::units::Scalar}::ZERO]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+@[global_simps, irreducible] def units.Scalar.ZERO : units.Scalar := 0#i64
+
+/-- [deco_core::fixed_tables::OTU_EXPONENT]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.OTU_EXPONENT : Std.U64 := 15310797581178927841#u64
+
+/-- [deco_core::fixed::LOG_BITS]
+    Source: 'src/fixed.rs' -/
+@[global_simps, irreducible] def fixed.LOG_BITS : Std.U32 := 56#u32
+
+/-- [deco_core::fixed::exp2]:
+    Source: 'src/fixed.rs' -/
+def fixed.exp2 (power : Std.I64) : RustM Std.U64 := do
+  let floor ← power >>> fixed.LOG_BITS
+  let i ← floor <<< fixed.LOG_BITS
+  let i1 ← core.num.I64.wrapping_sub power i
+  let i2 ← lift (IScalar.hcast .U64 i1)
+  let i3 ← core.num.U64.BITS - fixed.LOG_BITS
+  let part ← i2 <<< i3
+  let (above, below) ←
+    if part = 0#u64
+    then ok (floor, 0#u64)
+    else
+      do
+      let i4 ← core.num.I64.wrapping_add floor 1#i64
+      let i5 ← core.num.U64.wrapping_neg part
+      ok (i4, i5)
+  let i4 ← 1#u64 <<< 63#i32
+  let i5 ← fixed.uptake 0#u64 below
+  let i6 ← i5 >>> 1#i32
+  let scaled ← core.num.U64.wrapping_sub i4 i6
+  let i7 ← core.num.I64.wrapping_sub 31#i64 above
+  let r ← core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from i7
+  match r with
+  | core.result.Result.Ok shift =>
+    massert ((shift = 0#u32) || (scaled <= i4))
+    if shift = 0#u32
+    then ok scaled
+    else
+      let i8 ← core.num.U32.wrapping_sub shift 1#u32
+      let o ← core.num.U64.checked_shr scaled i8
+      let half ← core.option.Option.unwrap_or o 0#u64
+      let i9 ← core.num.U64.wrapping_add half 1#u64
+      i9 >>> 1#i32
+  | core.result.Result.Err _ =>
+    if above = 32#i64
+    then if below != 0#u64
+         then scaled <<< 1#i32
+         else ok core.num.U64.MAX
+    else ok core.num.U64.MAX
+
+/-- [deco_core::fixed_tables::INV_INTEGER]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.INV_INTEGER : Array Std.U64 10#usize :=
+  Array.make 10#usize [
+    9223372036854775808#u64, 6148914691236517205#u64, 4611686018427387904#u64,
+    3689348814741910323#u64, 3074457345618258603#u64, 2635249153387078802#u64,
+    2305843009213693952#u64, 2049638230412172402#u64, 1844674407370955162#u64,
+    1676976733973595601#u64
+    ]
+
+/-- [deco_core::fixed::log2]: loop body 0:
+    Source: 'src/fixed.rs' -/
+@[rust_loop_body]
+def fixed.log2_loop0.body
+  (mantissa : Std.U64)
+  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.U32))
+  (node : Std.Usize) (reduced : Std.U64) :
+  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.ops.range.Range
+    Std.U32)) × Std.Usize × Std.U64) (Std.Usize × Std.U64))
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
+      core.U32.Insts.CoreIterRangeStep) iter
+  match o with
+  | core.option.Option.None => ok (done (node, reduced))
+  | core.option.Option.Some bit =>
+    let i ← 1#usize <<< bit
+    let candidate ← lift (node ||| i)
+    let s ← core.array.Array.as_slice fixed_tables.NODE_UPTAKE
+    let o1 ←
+      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        Std.U64) s candidate
+    let o2 ←
+      core.option.OptionShared0T.copied core.U64.Insts.CoreMarkerCopy o1
+    let up ← core.option.Option.unwrap_or o2 0#u64
+    let i1 ← core.num.U64.wrapping_neg up
+    let divided ← fixed.mul_fraction mantissa i1
+    let i2 ← 1#u64 <<< 63#i32
+    if divided >= i2
+    then ok (cont (iter1, candidate, divided))
+    else ok (cont (iter1, node, reduced))
+
+/-- [deco_core::fixed::log2]: loop 0:
+    Source: 'src/fixed.rs' -/
+@[rust_loop]
+def fixed.log2_loop0
+  (iter : core.iter.adapters.rev.Rev (core.ops.range.Range Std.U32))
+  (mantissa : Std.U64) (node : Std.Usize) (reduced : Std.U64) :
+  RustM (Std.Usize × Std.U64)
+  := do
+  loop
+    (fun (iter1, node1, reduced1) => fixed.log2_loop0.body mantissa iter1 node1
+      reduced1)
+    (iter, node, reduced)
+
+/-- [deco_core::fixed::log2]: loop body 1:
+    Source: 'src/fixed.rs' -/
+@[rust_loop_body]
+def fixed.log2_loop1.body
+  (z : Std.U64)
+  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
+  (tail : Std.U64) :
+  RustM (ControlFlow ((core.iter.adapters.rev.Rev (core.slice.iter.Iter
+    Std.U64)) × Std.U64) Std.U64)
+  := do
+  let (o, iter1) ←
+    core.iter.adapters.rev.Rev.Insts.CoreIterTraitsIteratorIterator.next
+      (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
+      Std.U64) iter
+  match o with
+  | core.option.Option.None => ok (done tail)
+  | core.option.Option.Some inverse =>
+    let i ← core.num.U64.wrapping_sub inverse tail
+    let tail1 ← fixed.mul_fraction z i
+    ok (cont (iter1, tail1))
+
+/-- [deco_core::fixed::log2]: loop 1:
+    Source: 'src/fixed.rs' -/
+@[rust_loop]
+def fixed.log2_loop1
+  (iter : core.iter.adapters.rev.Rev (core.slice.iter.Iter Std.U64))
+  (z : Std.U64) (tail : Std.U64) :
+  RustM Std.U64
+  := do
+  loop
+    (fun (iter1, tail1) => fixed.log2_loop1.body z iter1 tail1)
+    (iter, tail)
+
+/-- [deco_core::fixed::log2]:
+    Source: 'src/fixed.rs' -/
+def fixed.log2 (value : Std.U64) : RustM (core.option.Option Std.I64) := do
+  let zeros ← core.num.U64.leading_zeros value
+  let i ← core.I64.Insts.CoreConvertFromU32.from zeros
+  let exponent ← core.num.I64.wrapping_sub 31#i64 i
+  let o ← core.num.U64.checked_shl value zeros
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let iter ←
+      core.iter.traits.iterator.Iterator.rev.default
+        (core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator
+        core.U32.Insts.CoreIterRangeStep)
+        (core.ops.range.Range.Insts.CoreIterTraitsDouble_endedDoubleEndedIterator
+        core.U32.Insts.CoreIterRangeStep)
+        { start := 0#u32, «end» := fixed.NODE_BITS }
+    let (node, reduced) ← fixed.log2_loop0 iter val 0#usize val
+    let z ← reduced <<< 1#i32
+    let i1 ← 1#u64 <<< 59#i32
+    massert (z < i1)
+    let s ← core.array.Array.as_slice fixed_tables.INV_INTEGER
+    let i2 ← core.slice.Slice.iter s
+    let iter1 ←
+      core.iter.traits.iterator.Iterator.rev.default
+        (core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT
+        Std.U64)
+        (core.slice.iter.Iter.Insts.CoreIterTraitsDouble_endedDoubleEndedIteratorSharedT
+        Std.U64) i2
+    let tail ← fixed.log2_loop1 iter1 z 0#u64
+    let i3 ← fixed.mul_fraction z tail
+    let natural ← core.num.U64.wrapping_sub z i3
+    let i4 ← fixed.mul_fraction natural fixed_tables.INV_LN_2_FRACTION
+    let part ← core.num.U64.wrapping_add natural i4
+    let r ←
+      core.I64.Insts.CoreConvertTryFromUsizeTryFromIntError.try_from node
+    let o1 ← core.result.Result.ok r
+    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let i5 ← fixed.LOG_BITS - fixed.NODE_BITS
+      let node_log ← val1 <<< i5
+      let i6 ← core.num.U64.BITS - fixed.LOG_BITS
+      let i7 ← part >>> i6
+      let part_log ← lift (UScalar.hcast .I64 i7)
+      let i8 ← exponent <<< fixed.LOG_BITS
+      let i9 ← core.num.I64.wrapping_add i8 node_log
+      let i10 ← core.num.I64.wrapping_add i9 part_log
+      ok (core.option.Option.Some i10)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        Std.I64 residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      Std.I64 residual
+
+/-- [deco_core::oxygen::otu_dose]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.otu_dose
+  (excess : units.Bar) (duration : units.Minutes) : RustM units.Scalar := do
+  let i ← core.I64.Insts.CoreCmpOrd.max excess 0#i64
+  let i1 ← core.num.I64.unsigned_abs i
+  let o ← fixed.log2 i1
+  match o with
+  | core.option.Option.None => ok units.Scalar.ZERO
+  | core.option.Option.Some log =>
+    let i2 ← 7#i64 <<< 56#i32
+    let i3 ← core.num.I64.saturating_sub log i2
+    let i4 ← fixed.scale i3 fixed_tables.OTU_EXPONENT
+    let rate ← fixed.exp2 i4
+    let i5 ← 1#u64 <<< 56#i32
+    massert (rate < i5)
+    let i6 ← units.Minutes.elapsed duration
+    let i7 ← 1#u64 <<< 8#i32
+    let i8 ← core.num.U64.saturating_mul rate i7
+    let (high, low) ← fixed.mul_wide i6 i8
+    let dose ← fixed.divide_wide high low 60000#u32
+    let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from dose
+    let i9 ← core.result.Result.unwrap_or r core.num.I64.MAX
+    ok i9
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::Eq for deco_core::units::Minutes}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+def units.Minutes.Insts.CoreCmpEq : core.cmp.Eq units.Minutes := {
+  PartialEqInst := units.Minutes.Insts.CoreCmpPartialEqMinutes
+}
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::Ord for deco_core::units::Minutes}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+impl_def units.Minutes.Insts.CoreCmpOrd : core.cmp.Ord units.Minutes := {
+  EqInst := units.Minutes.Insts.CoreCmpEq
+  PartialOrdInst := units.Minutes.Insts.CoreCmpPartialOrdMinutes
+  cmp := units.Minutes.Insts.CoreCmpOrd.cmp
+}
+
+/-- [deco_core::oxygen::node]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.node
+  (millibar : Std.I64) (minutes : Std.I64) :
+  RustM (units.Bar × units.Minutes)
+  := do
+  let b ← units.Bar.from_millibar millibar
+  let m ← units.Minutes.new minutes
+  ok (b, m)
+
+/-- [deco_core::oxygen::CNS_LIMITS]
+    Source: 'src/oxygen.rs' -/
+@[global_simps, irreducible]
+def oxygen.CNS_LIMITS
+  : RustM (Array (units.Bar × units.Minutes) 11#usize) := do
+  let p ← oxygen.node 600#i64 720#i64
+  let p1 ← oxygen.node 700#i64 570#i64
+  let p2 ← oxygen.node 800#i64 450#i64
+  let p3 ← oxygen.node 900#i64 360#i64
+  let p4 ← oxygen.node 1000#i64 300#i64
+  let p5 ← oxygen.node 1100#i64 240#i64
+  let p6 ← oxygen.node 1200#i64 210#i64
+  let p7 ← oxygen.node 1300#i64 180#i64
+  let p8 ← oxygen.node 1400#i64 150#i64
+  let p9 ← oxygen.node 1500#i64 120#i64
+  let p10 ← oxygen.node 1600#i64 45#i64
+  ok (Array.make 11#usize [ p, p1, p2, p3, p4, p5, p6, p7, p8, p9, p10 ])
+
+/-- [deco_core::units::{deco_core::units::Minutes}::from_secs]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.from_secs (secs : Std.I64) : RustM units.Minutes := do
+  let i ← core.num.I64.saturating_mul secs 1000#i64
+  ok i
+
+/-- [deco_core::oxygen::CNS_SHORTEST_LIMIT]
+    Source: 'src/oxygen.rs' -/
+@[global_simps, irreducible]
+def oxygen.CNS_SHORTEST_LIMIT : RustM units.Minutes :=
+  units.Minutes.from_secs 1#i64
+
+/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Minutes, deco_core::units::Minutes> for deco_core::units::Minutes}::sub]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub
+  (self : units.Minutes) (rhs : units.Minutes) : RustM units.Minutes := do
+  let i ← core.num.I64.saturating_sub self rhs
+  ok i
+
+/-- [deco_core::oxygen::between_entries]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.between_entries
+  (previous : (units.Bar × units.Minutes))
+  (next : (units.Bar × units.Minutes)) (ppo2 : units.Bar) :
+  RustM units.Minutes
+  := do
+  let (b, m) := previous
+  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ppo2 b
+  let into ← core.num.I64.unsigned_abs b1
+  let (b2, m1) := next
+  let b3 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub b2 b
+  let i ← core.num.I64.unsigned_abs b3
+  let along ← fixed.share into i
+  let m2 ← units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub m1 m
+  let i1 ← fixed.scale m2 along
+  let between ← units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add m i1
+  let b4 ←
+    core.cmp.PartialOrd.le.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
+      between m
+  massert b4
+  let b5 ←
+    core.cmp.PartialOrd.ge.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
+      between m1
+  massert b5
+  ok between
+
+/-- [deco_core::oxygen::first_at_or_above::{impl core::ops::function::FnOnce<(&'_1 (deco_core::units::Bar, deco_core::units::Minutes),), bool> for deco_core::oxygen::first_at_or_above::{closure}<'_0, '_1, '_2>}::call_once]:
+    Source: 'src/oxygen.rs' -/
+def
+  oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool.call_once
+  (c : oxygen.first_at_or_above.closure)
+  (tupled_args : (units.Bar × units.Minutes)) :
+  RustM Bool
+  := do
+  let (b, _) := tupled_args
+  core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar c b
+
+/-- Trait implementation: [deco_core::oxygen::first_at_or_above::{impl core::ops::function::FnOnce<(&'_1 (deco_core::units::Bar, deco_core::units::Minutes),), bool> for deco_core::oxygen::first_at_or_above::{closure}<'_0, '_1, '_2>}]
+    Source: 'src/oxygen.rs' -/
+@[reducible]
+def
+  oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool
+  : core.ops.function.FnOnce oxygen.first_at_or_above.closure (units.Bar ×
+  units.Minutes) Bool := {
+  call_once :=
+    oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool.call_once
+}
+
+/-- [deco_core::oxygen::first_at_or_above]: loop body 0:
+    Source: 'src/oxygen.rs' -/
+@[rust_loop_body]
+def oxygen.first_at_or_above_loop.body
+  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar)
+  (index : Std.Usize) (iter : core.ops.range.Range Std.Usize) :
+  RustM (ControlFlow (core.ops.range.Range Std.Usize) Std.Usize)
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.Usize.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None => ok (done index)
+  | core.option.Option.Some i =>
+    let o1 ←
+      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        (units.Bar × units.Minutes)) table i
+    let b ←
+      core.option.Option.is_some_and
+        oxygen.first_at_or_above.closure.Insts.CoreOpsFunctionFnOnceTupleShared1PairBarMinutesBool
+        o1 ppo2
+    if b
+    then ok (done i)
+    else ok (cont iter1)
+
+/-- [deco_core::oxygen::first_at_or_above]: loop 0:
+    Source: 'src/oxygen.rs' -/
+@[rust_loop]
+def oxygen.first_at_or_above_loop
+  (iter : core.ops.range.Range Std.Usize)
+  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar)
+  (index : Std.Usize) :
+  RustM Std.Usize
+  := do
+  loop
+    (fun iter1 => oxygen.first_at_or_above_loop.body table ppo2 index iter1)
+    iter
+
+/-- [deco_core::oxygen::first_at_or_above]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.first_at_or_above
+  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar) :
+  RustM Std.Usize
+  := do
+  let index ← core.slice.Slice.len table
+  oxygen.first_at_or_above_loop { start := 0#usize, «end» := index } table
+    ppo2 index
+
+/-- [deco_core::oxygen::interpolate]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.interpolate
+  (table : Slice (units.Bar × units.Minutes)) (ppo2 : units.Bar) :
+  RustM (core.option.Option units.Minutes)
+  := do
+  let b ← oxygen.CNS_FLOOR
+  let b1 ←
+    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar ppo2 b
+  if b1
+  then ok core.option.Option.None
+  else
+    let o ← core.slice.Slice.first table
+    let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let (b2, m) := val
+      let b3 ←
+        core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
+          ppo2 b2
+      if b3
+      then ok (core.option.Option.Some m)
+      else
+        let index ← oxygen.first_at_or_above table ppo2
+        let i ← core.num.Usize.saturating_sub index 1#usize
+        let o1 ←
+          core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+            (units.Bar × units.Minutes)) table i
+        let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+        match cf1 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let o2 ←
+            core.slice.Slice.get
+              (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT (units.Bar ×
+              units.Minutes)) table index
+          match o2 with
+          | core.option.Option.None =>
+            let (_, m1) := val1
+            ok (core.option.Option.Some m1)
+          | core.option.Option.Some next =>
+            let m1 ← oxygen.between_entries val1 next ppo2
+            ok (core.option.Option.Some m1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+            units.Minutes residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        units.Minutes residual
+
+/-- [deco_core::oxygen::cns_limit_minutes]:
+    Source: 'src/oxygen.rs'
+    Visibility: public -/
+def oxygen.cns_limit_minutes
+  (ppo2 : units.Bar) : RustM (core.option.Option units.Minutes) := do
+  let a ← oxygen.CNS_LIMITS
+  let s ← core.array.Array.as_slice a
+  oxygen.interpolate s ppo2
+
+/-- [deco_core::fixed_tables::CNS_FALL_FRACTION]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.CNS_FALL_FRACTION : Std.U64 := 2773929007054238660#u64
+
+/-- [deco_core::oxygen::cns_clock_limit_minutes]:
+    Source: 'src/oxygen.rs'
+    Visibility: public -/
+def oxygen.cns_clock_limit_minutes
+  (ppo2 : units.Bar) : RustM (core.option.Option units.Minutes) := do
+  let o ← oxygen.cns_limit_minutes ppo2
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let a ← oxygen.CNS_LIMITS
+    let s ← core.array.Array.as_slice a
+    let o1 ← core.slice.Slice.last s
+    let cf1 ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      let (last_pressure, last_limit) := val1
+      let b ←
+        core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
+          ppo2 last_pressure
+      if b
+      then ok (core.option.Option.Some val)
+      else
+        let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ppo2 last_pressure
+        let b2 ← units.Bar.from_millibar 2000#i64
+        let beyond ←
+          core.cmp.Ord.min.default units.Bar.Insts.CoreCmpOrd b1 b2
+        let i ← 1#i64 <<< 16#i32
+        let steps ← core.num.I64.saturating_mul beyond i
+        let i1 ← core.num.I64.saturating_mul steps 14#i64
+        let i2 ← fixed.scale steps fixed_tables.CNS_FALL_FRACTION
+        let halvings ← core.num.I64.saturating_add i1 i2
+        let i3 ← core.num.I64.saturating_neg halvings
+        let left ← fixed.exp2 i3
+        let i4 ← units.Minutes.elapsed last_limit
+        let millis ← fixed.mul_shift i4 left 32#u32
+        let r ←
+          core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from millis
+        let i5 ← core.result.Result.unwrap_or r 0#i64
+        let b3 ←
+          core.cmp.PartialOrd.le.default
+            units.Minutes.Insts.CoreCmpPartialOrdMinutes i5 last_limit
+        massert b3
+        let m ← oxygen.CNS_SHORTEST_LIMIT
+        let m1 ← core.cmp.Ord.max.default units.Minutes.Insts.CoreCmpOrd i5 m
+        ok (core.option.Option.Some m1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+        units.Minutes residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      units.Minutes residual
+
+/-- [deco_core::fixed::quotient]:
+    Source: 'src/fixed.rs' -/
+def fixed.quotient (value : Std.U64) (divisor : Std.U64) : RustM Std.I64 := do
+  let o ← core.num.U64.checked_div value divisor
+  let o1 ← core.num.U64.checked_rem value divisor
+  match o with
+  | core.option.Option.None => ok core.num.I64.MAX
+  | core.option.Option.Some whole =>
+    match o1 with
+    | core.option.Option.None => ok core.num.I64.MAX
+    | core.option.Option.Some rest =>
+      let r ←
+        core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from whole
+      let whole1 ← core.result.Result.unwrap_or r core.num.I64.MAX
+      let i ← fixed.share rest divisor
+      let i1 ← i >>> 24#i32
+      let part ← lift (UScalar.hcast .I64 i1)
+      let i2 ← 1#i64 <<< 40#i32
+      let i3 ← core.num.I64.saturating_mul whole1 i2
+      core.num.I64.saturating_add i3 part
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::accumulate_unchecked]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.OxygenExposure.accumulate_unchecked
+  (self : oxygen.OxygenExposure) (ppo2 : units.Bar) (duration : units.Minutes)
+  :
+  RustM oxygen.OxygenExposure
+  := do
+  let b ←
+    core.cmp.PartialOrd.le.default units.Minutes.Insts.CoreCmpPartialOrdMinutes
+      duration units.Minutes.ZERO
+  if b
+  then ok self
+  else
+    let b1 ← oxygen.CNS_FLOOR
+    let b2 ←
+      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar ppo2
+        b1
+    if b2
+    then ok self
+    else
+      let o ← oxygen.cns_clock_limit_minutes ppo2
+      let self1 ←
+        match o with
+        | core.option.Option.None => ok self
+        | core.option.Option.Some limit =>
+          do
+          let i ← units.Minutes.elapsed duration
+          let i1 ← units.Minutes.elapsed limit
+          let i2 ← fixed.quotient i i1
+          let s ←
+            units.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign
+              self.cns_fraction i2
+          ok { self with cns_fraction := s }
+      let b3 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ppo2 b1
+      let dose ← oxygen.otu_dose b3 duration
+      let b4 ←
+        core.cmp.PartialOrd.ge.default
+          units.Scalar.Insts.CoreCmpPartialOrdScalar dose units.Scalar.ZERO
+      massert b4
+      let s ←
+        units.Scalar.Insts.CoreOpsArithAddAssignScalar.add_assign self1.otu
+          dose
+      ok { self1 with otu := s }
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::expose_unchecked]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.OxygenExposure.expose_unchecked
+  (self : oxygen.OxygenExposure) (ppo2 : units.Bar) (duration : units.Minutes)
+  :
+  RustM oxygen.OxygenExposure
+  := do
+  let self1 ← oxygen.OxygenExposure.accumulate_unchecked self ppo2 duration
+  let b ← oxygen.CNS_FLOOR
+  let b1 ←
+    core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar ppo2 b
+  if b1
+  then oxygen.OxygenExposure.decay_cns_unchecked self1 duration
+  else ok self1
+
+/-- [deco_core::model::charge_slices::{impl core::ops::function::Fn<(i64,), i64> for deco_core::model::charge_slices::{closure}<'_0, '_1, '_2, T0>}::call]:
+    Source: 'src/model.rs' -/
+def model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
+  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
+  units.Bar units.Bar) (c : model.charge_slices.closure T0)
+  (tupled_args : Std.I64) :
+  RustM Std.I64
+  := do
+  let (i, i1) := c
+  let i2 ← core.num.I64.saturating_mul i tupled_args
+  let o ← core.num.I64.checked_div i2 i1
+  core.option.Option.unwrap_or o 0#i64
+
+/-- [deco_core::model::MAX_OXYGEN_SLICES]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible] def model.MAX_OXYGEN_SLICES : Std.U32 := 64#u32
+
+/-- [deco_core::model::OXYGEN_SLICE]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible]
+def model.OXYGEN_SLICE : RustM units.Bar := units.Bar.from_millibar 50#i64
+
+/-- [deco_core::model::oxygen_slices]:
+    Source: 'src/model.rs' -/
+def model.oxygen_slices
+  («from» : units.Bar) («to» : units.Bar) : RustM Std.U32 := do
+  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
+  let range ← core.num.I64.saturating_abs b
+  let b1 ← model.OXYGEN_SLICE
+  let i ← core.num.I64.saturating_sub b1 1#i64
+  let i1 ← core.num.I64.saturating_add range i
+  let whole ← i1 / b1
+  let r ← core.U32.Insts.CoreConvertTryFromI64TryFromIntError.try_from whole
+  let i2 ← core.result.Result.unwrap_or r model.MAX_OXYGEN_SLICES
+  let slices ←
+    core.U32.Insts.CoreCmpOrd.clamp i2 1#u32 model.MAX_OXYGEN_SLICES
+  let ri ← core.ops.range.RangeInclusive.new 1#u32 model.MAX_OXYGEN_SLICES
+  let b2 ←
+    core.ops.range.RangeInclusive.contains core.U32.Insts.CoreCmpPartialOrdU32
+      core.U32.Insts.CoreCmpPartialOrdU32 core.U32.Insts.CoreCmpPartialOrdU32
+      ri slices
+  massert b2
+  ok slices
+
+/-- [deco_core::model::charge_slices]: loop body 0:
+    Source: 'src/model.rs' -/
+@[rust_loop_body]
+def model.charge_slices_loop.body
+  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
+  units.Bar units.Bar) (i : Std.I64) (ppo2 : T0) («from» : units.Bar)
+  («to» : units.Bar) (slices : Std.I64) (twice : Std.I64)
+  (iter : core.ops.range.Range Std.I64) (oxygen1 : oxygen.OxygenExposure) :
+  RustM (ControlFlow ((core.ops.range.Range Std.I64) × oxygen.OxygenExposure)
+    oxygen.OxygenExposure)
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.I64.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None => ok (done oxygen1)
+  | core.option.Option.Some i1 =>
+    let i2 ← core.num.I64.saturating_mul i1 2#i64
+    let middle ← core.num.I64.saturating_add i2 1#i64
+    let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
+    let i3 ← core.num.I64.saturating_mul b middle
+    let along ← core.num.I64.checked_div i3 twice
+    let i4 ← core.option.Option.unwrap_or along 0#i64
+    let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add «from» i4
+    let i5 ← core.num.I64.saturating_add i1 1#i64
+    let i6 ←
+      model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
+        coreopsfunctionFnT0TupleBarBarInst (i, slices) i5
+    let i7 ←
+      model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
+        coreopsfunctionFnT0TupleBarBarInst (i, slices) i1
+    let slice ← core.num.I64.saturating_sub i6 i7
+    let b1 ← coreopsfunctionFnT0TupleBarBarInst.call ppo2 ambient
+    let oxygen2 ← oxygen.OxygenExposure.expose_unchecked oxygen1 b1 slice
+    ok (cont (iter1, oxygen2))
+
+/-- [deco_core::model::charge_slices]: loop 0:
+    Source: 'src/model.rs' -/
+@[rust_loop]
+def model.charge_slices_loop
+  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
+  units.Bar units.Bar) (iter : core.ops.range.Range Std.I64)
+  (oxygen1 : oxygen.OxygenExposure) (i : Std.I64) (ppo2 : T0)
+  («from» : units.Bar) («to» : units.Bar) (slices : Std.I64)
+  (twice : Std.I64) :
+  RustM oxygen.OxygenExposure
+  := do
+  loop
+    (fun (iter1, oxygen2) => model.charge_slices_loop.body
+      coreopsfunctionFnT0TupleBarBarInst i ppo2 «from» «to» slices twice
+      iter1 oxygen2)
+    (iter, oxygen1)
+
+/-- [deco_core::model::charge_slices]:
+    Source: 'src/model.rs' -/
+def model.charge_slices
+  {T0 : Type _} (coreopsfunctionFnT0TupleBarBarInst : core.ops.function.Fn T0
+  units.Bar units.Bar) (oxygen1 : oxygen.OxygenExposure)
+  (p : (units.Bar × units.Bar)) (duration : units.Minutes) (ppo2 : T0) :
+  RustM oxygen.OxygenExposure
+  := do
+  let («from», «to») := p
+  let b ← coreopsfunctionFnT0TupleBarBarInst.call ppo2 «from»
+  let b1 ← coreopsfunctionFnT0TupleBarBarInst.call ppo2 «to»
+  let i ← model.oxygen_slices b b1
+  let slices ← core.I64.Insts.CoreConvertFromU32.from i
+  let twice ← core.num.I64.saturating_mul slices 2#i64
+  let oxygen2 ←
+    model.charge_slices_loop coreopsfunctionFnT0TupleBarBarInst
+      { start := 0#i64, «end» := slices } oxygen1 duration ppo2 «from»
+      «to» slices twice
+  let i1 ←
+    model.charge_slices.closure.Insts.CoreOpsFunctionFnTupleI64I64.call
+      coreopsfunctionFnT0TupleBarBarInst (duration, slices) slices
+  if i1 = duration
+  then ok oxygen2
+  else let i2 ← core.num.I64.MAX / 64#i64
+       massert (duration > i2)
+       ok oxygen2
+
 /-- [deco_core::model::{deco_core::model::DecoModel}::ramp_unchecked]:
     Source: 'src/model.rs' -/
 def model.DecoModel.ramp_unchecked
@@ -4768,6 +4070,182 @@ def model.DecoModel.record_transit_unchecked
   let from_p ← environment.Environment.ambient_at self.environment «from»
   let to_p ← environment.Environment.ambient_at self.environment «to»
   model.DecoModel.ramp_unchecked self from_p to_p duration gas1
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::validate::{impl core::ops::function::FnOnce<(deco_core::tissue::Tissues,), ()> for deco_core::tissue::{deco_core::tissue::Tissues}::validate::{closure}<'_0>}::call_once]:
+    Source: 'src/tissue.rs' -/
+def
+  tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple.call_once
+  (c : tissue.Tissues.validate.closure) (tupled_args : tissue.Tissues) :
+  RustM Unit
+  := do
+  ok ()
+
+/-- Trait implementation: [deco_core::tissue::{deco_core::tissue::Tissues}::validate::{impl core::ops::function::FnOnce<(deco_core::tissue::Tissues,), ()> for deco_core::tissue::{deco_core::tissue::Tissues}::validate::{closure}<'_0>}]
+    Source: 'src/tissue.rs' -/
+@[reducible]
+def
+  tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple
+  : core.ops.function.FnOnce tissue.Tissues.validate.closure tissue.Tissues
+  Unit := {
+  call_once :=
+    tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple.call_once
+}
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_pair]:
+    Source: 'src/tissue.rs' -/
+def tissue.Tissues.check_pair
+  (n : units.Bar) (h : units.Bar) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let r ← error.nonnegative n error.Field.NitrogenTension
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← error.nonnegative h error.Field.HeliumTension
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let b ← units.Bar.Insts.CoreOpsArithAddBarBar.add n h
+      let b1 ← units.Bar.MAX
+      let b2 ←
+        core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b
+          b1
+      if b2
+      then
+        ok (core.result.Result.Err (error.Error.InvalidInput
+          error.Field.TotalTension))
+      else ok (core.result.Result.Ok ())
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_tensions]: loop body 0:
+    Source: 'src/tissue.rs' -/
+@[rust_loop_body]
+def tissue.Tissues.check_tensions_loop.body
+  (n2 : Array units.Bar 16#usize) (he : Array units.Bar 16#usize)
+  (iter : core.ops.range.Range Std.Usize)
+  (outcome : core.result.Result Unit error.Error) :
+  RustM (ControlFlow ((core.ops.range.Range Std.Usize) × (core.result.Result
+    Unit error.Error)) (core.result.Result Unit error.Error))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.Usize.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None => ok (done outcome)
+  | core.option.Option.Some i =>
+    let s ← core.array.Array.as_slice n2
+    let o1 ←
+      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        units.Bar) s i
+    let o2 ←
+      core.option.OptionShared0T.copied units.Bar.Insts.CoreMarkerCopy o1
+    let n ← core.option.Option.unwrap_or o2 units.Bar.ZERO
+    let s1 ← core.array.Array.as_slice he
+    let o3 ←
+      core.slice.Slice.get (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+        units.Bar) s1 i
+    let o4 ←
+      core.option.OptionShared0T.copied units.Bar.Insts.CoreMarkerCopy o3
+    let h ← core.option.Option.unwrap_or o4 units.Bar.ZERO
+    let outcome1 ← tissue.Tissues.check_pair n h
+    let b ← core.result.Result.is_err outcome1
+    if b
+    then ok (done outcome1)
+    else ok (cont (iter1, outcome1))
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_tensions]: loop 0:
+    Source: 'src/tissue.rs' -/
+@[rust_loop]
+def tissue.Tissues.check_tensions_loop
+  (iter : core.ops.range.Range Std.Usize) (n2 : Array units.Bar 16#usize)
+  (he : Array units.Bar 16#usize)
+  (outcome : core.result.Result Unit error.Error) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  loop
+    (fun (iter1, outcome1) => tissue.Tissues.check_tensions_loop.body n2 he
+      iter1 outcome1)
+    (iter, outcome)
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::check_tensions]:
+    Source: 'src/tissue.rs' -/
+@[reducible]
+def tissue.Tissues.check_tensions
+  (n2 : Array units.Bar 16#usize) (he : Array units.Bar 16#usize) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  tissue.Tissues.check_tensions_loop
+    { start := 0#usize, «end» := tables.COMPARTMENTS } n2 he
+    (core.result.Result.Ok ())
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::from_tensions]:
+    Source: 'src/tissue.rs'
+    Visibility: public -/
+def tissue.Tissues.from_tensions
+  (n2 : Array units.Bar 16#usize) (he : Array units.Bar 16#usize) :
+  RustM (core.result.Result tissue.Tissues error.Error)
+  := do
+  let r ← tissue.Tissues.check_tensions n2 he
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    ok (core.result.Result.Ok { n2, he })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      tissue.Tissues (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::validate]:
+    Source: 'src/tissue.rs' -/
+def tissue.Tissues.validate
+  (self : tissue.Tissues) : RustM (core.result.Result Unit error.Error) := do
+  let r ← tissue.Tissues.from_tensions self.n2 self.he
+  core.result.Result.map
+    tissue.Tissues.validate.closure.Insts.CoreOpsFunctionFnOnceTupleTissuesTuple
+    r ()
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::validate]:
+    Source: 'src/oxygen.rs' -/
+def oxygen.OxygenExposure.validate
+  (self : oxygen.OxygenExposure) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let i := self.cns_fraction
+  let r ← error.nonnegative i error.Field.CnsExposure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let i1 := self.otu
+    error.nonnegative i1 error.Field.Otu
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::validate]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.validate
+  (self : model.DecoModel) : RustM (core.result.Result Unit error.Error) := do
+  let r ← tissue.Tissues.validate self.tissues
+  let r1 ← error.computed r
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r2 ← oxygen.OxygenExposure.validate self.oxygen
+    let r3 ← error.computed r2
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok ())
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
 
 /-- [deco_core::model::{deco_core::model::DecoModel}::record_transit]:
     Source: 'src/model.rs'
@@ -4859,33 +4337,401 @@ def model.DecoModel.record_transit
         Unit (core.convert.From.Blanket error.Error) residual
     ok (r1, self)
 
-/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_after_transit]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.ceiling_after_transit
-  (self : model.DecoModel) («from» : units.Meters) («to» : units.Meters)
-  (duration : units.Minutes) (gas1 : gas.Gas) :
-  RustM (core.result.Result units.Meters error.Error)
+/-- [deco_core::error::{impl core::convert::From<deco_core::error::Error> for deco_core::error::PlanError}::from]:
+    Source: 'src/error.rs'
+    Visibility: public -/
+def error.PlanError.Insts.CoreConvertFromError.from
+  (error1 : error.Error) : RustM error.PlanError := do
+  ok (error.PlanError.Calculation error1)
+
+/-- Trait implementation: [deco_core::error::{impl core::convert::From<deco_core::error::Error> for deco_core::error::PlanError}]
+    Source: 'src/error.rs' -/
+@[reducible]
+def error.PlanError.Insts.CoreConvertFromError : core.convert.From
+  error.PlanError error.Error := {
+  «from» := error.PlanError.Insts.CoreConvertFromError.from
+}
+
+/-- [deco_core::plan::return_to_ceiling]:
+    Source: 'src/plan.rs' -/
+def plan.return_to_ceiling
+  (probe : model.DecoModel) («from» : units.Meters) (gases : Slice gas.Gas)
+  (config : plan.AscentConfig) (env : environment.Environment) :
+  RustM ((core.result.Result (units.Meters × units.Minutes) error.PlanError)
+    × model.DecoModel)
   := do
-  let (r, self1) ←
-    model.DecoModel.record_transit self «from» «to» duration gas1
+  let ceiling1 ← model.DecoModel.ceiling probe
+  let b ←
+    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      «from» ceiling1
+  if b
+  then ok (core.result.Result.Ok («from», units.Minutes.ZERO), probe)
+  else
+    let «to» ← plan.stop_at_or_below ceiling1 config
+    let r ← plan.usable_gas gases «to» «from» config env
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let m ←
+        units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «to» «from»
+      let minutes ← plan.time_for m config.ascent_rate
+      let b1 ←
+        core.cmp.PartialOrd.gt.default
+          units.Minutes.Insts.CoreCmpPartialOrdMinutes minutes
+          units.Minutes.ZERO
+      massert b1
+      let (r1, probe1) ←
+        model.DecoModel.record_transit probe «from» «to» minutes val
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok («to», minutes), probe1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            (units.Meters × units.Minutes)
+            error.PlanError.Insts.CoreConvertFromError residual
+        ok (r2, probe1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          (units.Meters × units.Minutes) (core.convert.From.Blanket
+          error.PlanError) residual
+      ok (r1, probe)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::environment]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.impl.environment
+  (self : model.DecoModel) : RustM environment.Environment := do
+  ok self.environment
+
+/-- [deco_core::plan::{deco_core::model::DecoModel}::ascent_planner]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.DecoModel.ascent_planner
+  (self : model.DecoModel) (from_depth : units.Meters) (gases : Slice gas.Gas)
+  (config : plan.AscentConfig) :
+  RustM (core.result.Result plan.AscentPlanner error.PlanError)
+  := do
+  let r ← plan.AscentConfig.validate config
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
-    let m ← model.DecoModel.ceiling self1
-    ok (core.result.Result.Ok m)
+    let e ← model.DecoModel.impl.environment self
+    let r1 ← plan.check_start from_depth e
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let r2 ← model.DecoModel.validate self
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let m ← model.DecoModel.ceiling self
+        let started_above_ceiling ←
+          core.cmp.PartialOrd.lt.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters from_depth m
+        if started_above_ceiling
+        then
+          if config.require_below_ceiling
+          then ok (core.result.Result.Err error.PlanError.AboveCeiling)
+          else
+            let b ← core.slice.Slice.is_empty gases
+            if b
+            then ok (core.result.Result.Err error.PlanError.NoGases)
+            else
+              let b1 ←
+                core.cmp.PartialOrd.ge.default
+                  units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
+                  units.Meters.ZERO
+              massert b1
+              let (r3, self1) ←
+                plan.return_to_ceiling self from_depth gases config e
+              let cf3 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue val =>
+                let (depth, travel_time) := val
+                ok (core.result.Result.Ok
+                  {
+                    probe := self1,
+                    config,
+                    depth,
+                    stop_time := units.Minutes.ZERO,
+                    travel_time,
+                    started_above_ceiling,
+                    ccr := core.option.Option.None,
+                    phase := plan.Phase.Travel
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  plan.AscentPlanner (core.convert.From.Blanket
+                  error.PlanError) residual
+        else
+          let b ← core.slice.Slice.is_empty gases
+          if b
+          then ok (core.result.Result.Err error.PlanError.NoGases)
+          else
+            let b1 ←
+              core.cmp.PartialOrd.ge.default
+                units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
+                units.Meters.ZERO
+            massert b1
+            let (r3, self1) ←
+              plan.return_to_ceiling self from_depth gases config e
+            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val =>
+              let (depth, travel_time) := val
+              ok (core.result.Result.Ok
+                {
+                  probe := self1,
+                  config,
+                  depth,
+                  stop_time := units.Minutes.ZERO,
+                  travel_time,
+                  started_above_ceiling,
+                  ccr := core.option.Option.None,
+                  phase := plan.Phase.Travel
+                })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                plan.AscentPlanner (core.convert.From.Blanket error.PlanError)
+                residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.AscentPlanner error.PlanError.Insts.CoreConvertFromError
+          residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentPlanner error.PlanError.Insts.CoreConvertFromError residual
   | core.ops.control_flow.ControlFlow.Break residual =>
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      units.Meters (core.convert.From.Blanket error.Error) residual
+      plan.AscentPlanner error.PlanError.Insts.CoreConvertFromError residual
 
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_pressure]:
+/-- [deco_core::plan::written_prefix]:
+    Source: 'src/plan.rs' -/
+def plan.written_prefix
+  (out : Slice plan.Stop) (written : Std.Usize) : RustM (Slice plan.Stop) := do
+  let i ← core.slice.Slice.len out
+  massert (written <= i)
+  let o ←
+    core.slice.Slice.get
+      (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
+      plan.Stop) out { «end» := written }
+  core.option.Option.unwrap_or_default
+    (core.Shared0Slice.Insts.CoreDefaultDefault plan.Stop) o
+
+/-- [deco_core::plan::write_stop]:
+    Source: 'src/plan.rs' -/
+def plan.write_stop
+  (out : Slice plan.Stop) (written : Std.Usize) (stop : plan.Stop) :
+  RustM ((core.result.Result Std.Usize error.PlanError) × (Slice plan.Stop))
+  := do
+  let (o, get_mut_back) ←
+    core.slice.Slice.get_mut (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
+      plan.Stop) out written
+  match o with
+  | core.option.Option.None =>
+    let out1 := get_mut_back core.option.Option.None
+    ok (core.result.Result.Err error.PlanError.BufferTooSmall, out1)
+  | core.option.Option.Some _ =>
+    let written1 ← core.num.Usize.saturating_add written 1#usize
+    let out1 := get_mut_back (core.option.Option.Some stop)
+    let i ← core.slice.Slice.len out1
+    massert (written1 <= i)
+    ok (core.result.Result.Ok written1, out1)
+
+/-- [deco_core::plan::spend_iteration]:
+    Source: 'src/plan.rs' -/
+def plan.spend_iteration
+  (budget : Std.U32) :
+  RustM ((core.result.Result Unit error.PlanError) × Std.U32)
+  := do
+  let o ← core.num.U32.checked_sub budget 1#u32
+  let r ← core.option.Option.ok_or o error.PlanError.BudgetExceeded
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    massert (val < budget)
+    ok (core.result.Result.Ok (), val)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.PlanError) residual
+    ok (r1, budget)
+
+/-- [deco_core::plan::{deco_core::plan::AscentSummary<'a>}::of]:
+    Source: 'src/plan.rs' -/
+def plan.AscentSummary.of
+  (stops : Slice plan.Stop) (totals : plan.AscentTotals) :
+  RustM plan.AscentSummary
+  := do
+  ok
+    {
+      stops,
+      time_to_surface := totals.time_to_surface,
+      stop_time := totals.stop_time,
+      started_above_ceiling := totals.started_above_ceiling
+    }
+
+/-- [deco_core::plan::next_trial]:
+    Source: 'src/plan.rs' -/
+def plan.next_trial
+  (minutes : Std.U32) (max_stop : Std.U32) :
+  RustM (core.result.Result Std.U32 error.PlanError)
+  := do
+  if minutes >= max_stop
+  then ok (core.result.Result.Err error.PlanError.StopTooLong)
+  else
+    let i ← core.num.U32.saturating_mul minutes 2#u32
+    let i1 ← core.U32.Insts.CoreCmpOrd.max i 1#u32
+    let next ← core.U32.Insts.CoreCmpOrd.min i1 max_stop
+    massert (next > minutes)
+    massert (next <= max_stop)
+    ok (core.result.Result.Ok next)
+
+/-- [deco_core::plan::{deco_core::plan::HoldSearch}::advance]:
+    Source: 'src/plan.rs' -/
+def plan.HoldSearch.advance
+  (self : plan.HoldSearch) (cleared : Bool) (max_stop : Std.U32) :
+  RustM ((core.result.Result (core.option.Option Std.U32) error.PlanError) ×
+    plan.HoldSearch)
+  := do
+  let (i, o) ←
+    if cleared
+    then ok (self.lo, core.option.Option.Some self.trial)
+    else ok (self.trial, self.hi)
+  match o with
+  | core.option.Option.None =>
+    let r ← plan.next_trial self.trial max_stop
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      ok (core.result.Result.Ok core.option.Option.None,
+        { lo := i, hi := core.option.Option.None, trial := val })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          (core.option.Option Std.U32) (core.convert.From.Blanket
+          error.PlanError) residual
+      ok (r1, { self with lo := i, hi := core.option.Option.None })
+  | core.option.Option.Some hi =>
+    let gap ← core.num.U32.saturating_sub hi i
+    massert (gap >= 1#u32)
+    if gap <= 1#u32
+    then ok (core.result.Result.Ok o, { self with lo := i, hi := o })
+    else
+      let i1 ← gap / 2#u32
+      let i2 ← core.num.U32.saturating_add i i1
+      ok (core.result.Result.Ok core.option.Option.None,
+        { lo := i, hi := o, trial := i2 })
+
+/-- [deco_core::plan::{deco_core::plan::Stop}::held]:
+    Source: 'src/plan.rs' -/
+def plan.Stop.held
+  (depth : units.Meters) (duration : units.Minutes) (gas1 : gas.Gas)
+  (broken : units.Minutes) (breath : model.Breath) :
+  RustM plan.Stop
+  := do
+  match breath with
+  | model.Breath.Open _ =>
+    ok
+      {
+        depth,
+        duration,
+        gas := gas1,
+        break_minutes := broken,
+        break_gas := core.option.Option.None
+      }
+  | model.Breath.Broken _ breaks =>
+    let b ←
+      core.cmp.PartialOrd.gt.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes broken units.Minutes.ZERO
+    if b
+    then
+      ok
+        {
+          depth,
+          duration,
+          gas := gas1,
+          break_minutes := broken,
+          break_gas := (core.option.Option.Some breaks.gas)
+        }
+    else
+      ok
+        {
+          depth,
+          duration,
+          gas := gas1,
+          break_minutes := broken,
+          break_gas := core.option.Option.None
+        }
+  | model.Breath.Loop _ =>
+    ok
+      {
+        depth,
+        duration,
+        gas := gas1,
+        break_minutes := broken,
+        break_gas := core.option.Option.None
+      }
+
+/-- [deco_core::units::{impl core::ops::arith::SubAssign<deco_core::units::Minutes> for deco_core::units::Minutes}::sub_assign]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.Insts.CoreOpsArithSubAssignMinutes.sub_assign
+  (self : units.Minutes) (rhs : units.Minutes) : RustM units.Minutes := do
+  units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub self rhs
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::constant_depth_unchecked]:
+    Source: 'src/tissue.rs' -/
+def tissue.Tissues.constant_depth_unchecked
+  (self : tissue.Tissues) (ambient : units.Bar) (gas1 : gas.Gas)
+  (duration : units.Minutes) (variant : tables.Variant) :
+  RustM tissue.Tissues
+  := do
+  let (n2, he) ← tissue.inspired ambient gas1
+  let gt ← tables.Variant.nitrogen variant
+  let a ← tissue.load_all self.n2 gt n2 n2 duration
+  let gt1 ← tables.Variant.helium variant
+  let a1 ← tissue.load_all self.he gt1 he he duration
+  ok { n2 := a, he := a1 }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::hold_unchecked]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.hold_unchecked
+  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
+  (gas1 : gas.Gas) :
+  RustM model.DecoModel
+  := do
+  let t ←
+    tissue.Tissues.constant_depth_unchecked self.tissues ambient gas1 duration
+      self.variant
+  let b ← gas.Gas.ppo2 gas1 ambient
+  let oe ← oxygen.OxygenExposure.expose_unchecked self.oxygen b duration
+  model.DecoModel.refresh_gradient_reference
+    { self with tissues := t, oxygen := oe }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_unchecked]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.record_unchecked
+  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
+  (gas1 : gas.Gas) :
+  RustM model.DecoModel
+  := do
+  let b ← environment.Environment.ambient_at self.environment depth
+  model.DecoModel.hold_unchecked self b duration gas1
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record]:
     Source: 'src/model.rs'
     Visibility: public -/
-def model.DecoModel.record_pressure
-  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
+def model.DecoModel.record
+  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
   (gas1 : gas.Gas) :
   RustM ((core.result.Result Unit error.Error) × model.DecoModel)
   := do
-  let r ← error.pressure ambient error.Field.AmbientPressure
+  let r ← error.nonnegative depth error.Field.Depth
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue _ =>
@@ -4899,132 +4745,28 @@ def model.DecoModel.record_pressure
       if b
       then ok (core.result.Result.Ok (), self)
       else
-        let b1 ←
-          core.cmp.PartialOrd.gt.default
-            units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
-            units.Minutes.ZERO
-        massert b1
-        let self1 ← model.DecoModel.hold_unchecked self ambient duration gas1
-        let r2 ← model.DecoModel.validate self1
+        let b1 ← environment.Environment.ambient_at self.environment depth
+        let r2 ← error.pressure b1 error.Field.Depth
         let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
         match cf2 with
         | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok (), self1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              Unit (core.convert.From.Blanket error.Error) residual
-          ok (r3, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          Unit (core.convert.From.Blanket error.Error) residual
-      ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-    ok (r1, self)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_transit_pressure]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.record_transit_pressure
-  (self : model.DecoModel) («from» : units.Bar) («to» : units.Bar)
-  (duration : units.Minutes) (gas1 : gas.Gas) :
-  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
-  := do
-  let r ← error.pressure «from» error.Field.StartingPressure
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← error.pressure «to» error.Field.EndingPressure
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← error.nonnegative duration error.Field.Duration
-      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let b ←
-          units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
-            units.Minutes.ZERO
-        if b
-        then
-          let b1 ← units.Bar.Insts.CoreCmpPartialEqBar.eq «from» «to»
-          if b1
-          then ok (core.result.Result.Ok (), self)
-          else
-            ok (core.result.Result.Err (error.Error.InvalidInput
-              error.Field.Duration), self)
-        else
-          let b1 ←
+          let b2 ←
             core.cmp.PartialOrd.gt.default
               units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
               units.Minutes.ZERO
-          massert b1
-          let self1 ←
-            model.DecoModel.ramp_unchecked self «from» «to» duration gas1
-          let r3 ← model.DecoModel.validate self1
+          massert b2
+          let next ←
+            model.DecoModel.record_unchecked self depth duration gas1
+          let r3 ← model.DecoModel.validate next
           let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
           match cf3 with
           | core.ops.control_flow.ControlFlow.Continue _ =>
-            ok (core.result.Result.Ok (), self1)
+            ok (core.result.Result.Ok (), next)
           | core.ops.control_flow.ControlFlow.Break residual =>
             let r4 ←
               core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
                 Unit (core.convert.From.Blanket error.Error) residual
             ok (r4, self)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r3 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            Unit (core.convert.From.Blanket error.Error) residual
-        ok (r3, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          Unit (core.convert.From.Blanket error.Error) residual
-      ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-    ok (r1, self)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval_at]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.surface_interval_at
-  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
-  (gas1 : gas.Gas) :
-  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
-  := do
-  let r ← error.pressure ambient error.Field.AmbientPressure
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let r1 ← error.nonnegative duration error.Field.Duration
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let b ←
-        units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
-          units.Minutes.ZERO
-      if b
-      then ok (core.result.Result.Ok (), self)
-      else
-        let b1 ←
-          core.cmp.PartialOrd.gt.default
-            units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
-            units.Minutes.ZERO
-        massert b1
-        let self1 ← model.DecoModel.hold_unchecked self ambient duration gas1
-        let self2 ← model.DecoModel.reset_gradient_reference self1
-        let r2 ← model.DecoModel.validate self2
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          ok (core.result.Result.Ok (), self2)
         | core.ops.control_flow.ControlFlow.Break residual =>
           let r3 ←
             core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
@@ -5041,15 +4783,109 @@ def model.DecoModel.surface_interval_at
         Unit (core.convert.From.Blanket error.Error) residual
     ok (r1, self)
 
-/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval_on]:
-    Source: 'src/model.rs'
-    Visibility: public -/
-def model.DecoModel.surface_interval_on
-  (self : model.DecoModel) (duration : units.Minutes) (gas1 : gas.Gas) :
-  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+/-- [deco_core::model::MAX_BREAK_PERIODS]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible]
+def model.MAX_BREAK_PERIODS : Std.U32 := plan.MAX_STOP_MINUTES
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_stop]: loop body 0:
+    Source: 'src/model.rs' -/
+@[rust_loop_body]
+def model.DecoModel.record_stop_loop.body
+  (self : model.DecoModel) (depth : units.Meters) (gas1 : gas.Gas)
+  (breaks : model.Breaks) (iter : core.ops.range.Range Std.U32)
+  (next : model.DecoModel) (remaining : units.Minutes) (on_break : Bool)
+  (broken : units.Minutes) :
+  RustM (ControlFlow ((core.ops.range.Range Std.U32) × model.DecoModel ×
+    units.Minutes × Bool × units.Minutes) ((core.result.Result units.Minutes
+    error.Error) × model.DecoModel))
   := do
-  let b ← environment.Environment.impl.surface_pressure self.environment
-  model.DecoModel.surface_interval_at self b duration gas1
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    let b ←
+      core.cmp.PartialOrd.le.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes remaining
+        units.Minutes.ZERO
+    massert b
+    ok (done (core.result.Result.Ok broken, next))
+  | core.option.Option.Some _ =>
+    let b ←
+      core.cmp.PartialOrd.le.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes remaining
+        units.Minutes.ZERO
+    massert ((¬ b) || b)
+    if b
+    then ok (done (core.result.Result.Ok broken, next))
+    else
+      let (period, breathed) ←
+        if on_break
+        then ok (breaks.off, breaks.gas)
+        else ok (breaks.on, gas1)
+      let spent ←
+        core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd period
+          remaining
+      let (r, next1) ← model.DecoModel.record next depth spent breathed
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let broken1 ←
+          if on_break
+          then
+            units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign broken
+              spent
+          else ok broken
+        let remaining1 ←
+          units.Minutes.Insts.CoreOpsArithSubAssignMinutes.sub_assign remaining
+            spent
+        ok (cont (iter1, next1, remaining1, ¬ on_break, broken1))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            units.Minutes (core.convert.From.Blanket error.Error) residual
+        ok (done (r1, self))
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_stop]: loop 0:
+    Source: 'src/model.rs' -/
+@[rust_loop]
+def model.DecoModel.record_stop_loop
+  (iter : core.ops.range.Range Std.U32) (self : model.DecoModel)
+  (depth : units.Meters) (gas1 : gas.Gas) (breaks : model.Breaks)
+  (next : model.DecoModel) (remaining : units.Minutes) (on_break : Bool)
+  (broken : units.Minutes) :
+  RustM ((core.result.Result units.Minutes error.Error) × model.DecoModel)
+  := do
+  loop
+    (fun (iter1, next1, remaining1, on_break1, broken1) =>
+      model.DecoModel.record_stop_loop.body self depth gas1 breaks iter1 next1
+      remaining1 on_break1 broken1)
+    (iter, next, remaining, on_break, broken)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_stop]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.record_stop
+  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
+  (gas1 : gas.Gas) (breaks : core.option.Option model.Breaks) :
+  RustM ((core.result.Result units.Minutes error.Error) × model.DecoModel)
+  := do
+  match breaks with
+  | core.option.Option.None =>
+    let (r, self1) ← model.DecoModel.record self depth duration gas1
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok units.Minutes.ZERO, self1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          units.Minutes (core.convert.From.Blanket error.Error) residual
+      ok (r1, self1)
+  | core.option.Option.Some breaks1 =>
+    let i ← core.num.U32.saturating_add model.MAX_BREAK_PERIODS 1#u32
+    model.DecoModel.record_stop_loop { start := 0#u32, «end» := i } self
+      depth gas1 breaks1 self duration false units.Minutes.ZERO
 
 /-- [deco_core::model::{deco_core::model::DecoModel}::hold_loop_unchecked]:
     Source: 'src/model.rs' -/
@@ -5168,6 +5004,403 @@ def model.DecoModel.record_loop
         Unit (core.convert.From.Blanket error.Error) residual
     ok (r1, self)
 
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_on]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.record_on
+  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
+  (breath : model.Breath) :
+  RustM ((core.result.Result units.Minutes error.Error) × model.DecoModel)
+  := do
+  match breath with
+  | model.Breath.Open gas1 =>
+    model.DecoModel.record_stop self depth duration gas1
+      core.option.Option.None
+  | model.Breath.Broken gas1 breaks =>
+    model.DecoModel.record_stop self depth duration gas1
+      (core.option.Option.Some breaks)
+  | model.Breath.Loop ccr1 =>
+    let (r, self1) ← model.DecoModel.record_loop self depth duration ccr1
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok units.Minutes.ZERO, self1)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          units.Minutes (core.convert.From.Blanket error.Error) residual
+      ok (r1, self1)
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::settle]:
+    Source: 'src/plan.rs' -/
+def plan.AscentPlanner.settle
+  (self : plan.AscentPlanner) (gas1 : model.Breath) (minutes : Std.U32) :
+  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
+    plan.AscentPlanner)
+  := do
+  massert (minutes > 0#u32)
+  let i ← core.I64.Insts.CoreConvertFromU32.from minutes
+  let duration ← units.Minutes.new i
+  let (r, probe) ←
+    model.DecoModel.record_on self.probe self.depth duration gas1
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    match gas1 with
+    | model.Breath.Open gas2 =>
+      let m ←
+        units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
+          self.stop_time duration
+      let stop ← plan.Stop.held self.depth duration gas2 val gas1
+      ok (core.result.Result.Ok (plan.AscentStep.Stop stop),
+        { self with probe, stop_time := m, phase := plan.Phase.Travel })
+    | model.Breath.Broken gas2 _ =>
+      let m ←
+        units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
+          self.stop_time duration
+      let stop ← plan.Stop.held self.depth duration gas2 val gas1
+      ok (core.result.Result.Ok (plan.AscentStep.Stop stop),
+        { self with probe, stop_time := m, phase := plan.Phase.Travel })
+    | model.Breath.Loop ccr1 =>
+      let e ← model.DecoModel.impl.environment probe
+      let b ← environment.Environment.ambient_at e self.depth
+      let r1 ← ccr.Rebreather.loop_gas ccr1 b
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let m ←
+          units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
+            self.stop_time duration
+        let stop ← plan.Stop.held self.depth duration val1 val gas1
+        ok (core.result.Result.Ok (plan.AscentStep.Stop stop),
+          { self with probe, stop_time := m, phase := plan.Phase.Travel })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
+        ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
+    ok (r1, self)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_after_on]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.ceiling_after_on
+  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
+  (breath : model.Breath) :
+  RustM (core.result.Result units.Meters error.Error)
+  := do
+  let (r, self1) ← model.DecoModel.record_on self depth duration breath
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let m ← model.DecoModel.ceiling self1
+    ok (core.result.Result.Ok m)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      units.Meters (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::try_hold]:
+    Source: 'src/plan.rs' -/
+def plan.AscentPlanner.try_hold
+  (self : plan.AscentPlanner) (gas1 : model.Breath) (next_up : units.Meters)
+  (floor : Std.U32) (search : plan.HoldSearch) :
+  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
+    plan.AscentPlanner)
+  := do
+  massert (search.trial > 0#u32)
+  let i ← core.I64.Insts.CoreConvertFromU32.from search.trial
+  let trial ← units.Minutes.new i
+  let r ← model.DecoModel.ceiling_after_on self.probe self.depth trial gas1
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let cleared ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        val next_up
+    let (r1, search1) ←
+      plan.HoldSearch.advance search cleared self.config.max_stop_minutes
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val1 =>
+      match val1 with
+      | core.option.Option.None =>
+        ok (core.result.Result.Ok plan.AscentStep.Working,
+          { self with phase := (plan.Phase.Hold gas1 next_up floor search1) })
+      | core.option.Option.Some minutes =>
+        let i1 ← core.U32.Insts.CoreCmpOrd.max minutes floor
+        plan.AscentPlanner.settle self gas1 i1
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
+    ok (r1, self)
+
+/-- [deco_core::plan::next_up]:
+    Source: 'src/plan.rs' -/
+def plan.next_up
+  (depth : units.Meters) (config : plan.AscentConfig) :
+  RustM (core.result.Result units.Meters error.PlanError)
+  := do
+  let b ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      depth config.last_stop
+  let next_up ←
+    if b
+    then ok units.Meters.ZERO
+    else
+      do
+      let m ←
+        units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth
+          config.stop_interval
+      units.Meters.non_negative m
+  let b1 ←
+    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      next_up depth
+  if b1
+  then ok (core.result.Result.Err error.PlanError.NoProgress)
+  else
+    let b2 ←
+      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        next_up units.Meters.ZERO
+    massert b2
+    ok (core.result.Result.Ok next_up)
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::Eq for deco_core::units::Meters}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+def units.Meters.Insts.CoreCmpEq : core.cmp.Eq units.Meters := {
+  PartialEqInst := units.Meters.Insts.CoreCmpPartialEqMeters
+}
+
+/-- Trait implementation: [deco_core::units::{impl core::cmp::Ord for deco_core::units::Meters}]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs' -/
+@[reducible]
+impl_def units.Meters.Insts.CoreCmpOrd : core.cmp.Ord units.Meters := {
+  EqInst := units.Meters.Insts.CoreCmpEq
+  PartialOrdInst := units.Meters.Insts.CoreCmpPartialOrdMeters
+  cmp := units.Meters.Insts.CoreCmpOrd.cmp
+}
+
+/-- [deco_core::plan::next_target]:
+    Source: 'src/plan.rs' -/
+def plan.next_target
+  (ceiling1 : units.Meters) (depth : units.Meters) (config : plan.AscentConfig)
+  :
+  RustM units.Meters
+  := do
+  let m ← plan.stop_at_or_below ceiling1 config
+  let target ← core.cmp.Ord.min.default units.Meters.Insts.CoreCmpOrd m depth
+  let b ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      target depth
+  massert b
+  let b1 ←
+    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      target units.Meters.ZERO
+  massert b1
+  ok target
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::in_decompression]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.in_decompression
+  (self : model.DecoModel) : RustM Bool := do
+  let b ← model.DecoModel.ceiling_pressure self
+  let b1 ← environment.Environment.impl.surface_pressure self.environment
+  core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b b1
+
+/-- [deco_core::plan::totals]:
+    Source: 'src/plan.rs' -/
+def plan.totals
+  (probe : model.DecoModel) (stop_time : units.Minutes)
+  (travel_time : units.Minutes) (started_above_ceiling : Bool) :
+  RustM (core.result.Result plan.AscentTotals error.PlanError)
+  := do
+  let b ← model.DecoModel.in_decompression probe
+  if b
+  then ok (core.result.Result.Err error.PlanError.NoProgress)
+  else
+    let total ←
+      units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add stop_time
+        travel_time
+    let b1 ←
+      core.cmp.PartialOrd.le.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes stop_time total
+    massert b1
+    ok (core.result.Result.Ok
+      { time_to_surface := total, stop_time, started_above_ceiling })
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::zones]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.zones
+  (self : plan.AscentConfig) : RustM (Slice plan.RateZone) := do
+  let i ← core.Usize.Insts.CoreConvertFromU8.from self.rate_zone_count
+  let count ← core.Usize.Insts.CoreCmpOrd.min i plan.MAX_RATE_ZONES
+  let s ← core.array.Array.as_slice self.rate_zones
+  let o ←
+    core.slice.Slice.get
+      (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
+      plan.RateZone) s { «end» := count }
+  core.option.Option.unwrap_or_default
+    (core.Shared0Slice.Insts.CoreDefaultDefault plan.RateZone) o
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::ascent_rate_at]: loop body 0:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def plan.AscentConfig.ascent_rate_at_loop.body
+  (m : units.Meters) (depth : units.Meters)
+  (iter : core.slice.iter.Iter plan.RateZone) (rate : units.Meters)
+  (shallowest : units.Meters) :
+  RustM (ControlFlow ((core.slice.iter.Iter plan.RateZone) × units.Meters ×
+    units.Meters) units.Meters)
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done rate)
+  | core.option.Option.Some zone =>
+    let «from» ← plan.next_stop_depth zone.depth m
+    let b ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        depth «from»
+    if b
+    then
+      let b1 ←
+        core.cmp.PartialOrd.lt.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters «from» shallowest
+      if b1
+      then ok (cont (iter1, zone.rate, «from»))
+      else ok (cont (iter1, rate, shallowest))
+    else ok (cont (iter1, rate, shallowest))
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::ascent_rate_at]: loop 0:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[rust_loop]
+def plan.AscentConfig.ascent_rate_at_loop
+  (iter : core.slice.iter.Iter plan.RateZone) (m : units.Meters)
+  (depth : units.Meters) (rate : units.Meters) (shallowest : units.Meters) :
+  RustM units.Meters
+  := do
+  loop
+    (fun (iter1, rate1, shallowest1) =>
+      plan.AscentConfig.ascent_rate_at_loop.body m depth iter1 rate1
+      shallowest1)
+    (iter, rate, shallowest)
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::ascent_rate_at]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.AscentConfig.ascent_rate_at
+  (self : plan.AscentConfig) (depth : units.Meters) : RustM units.Meters := do
+  let s ← plan.AscentConfig.zones self
+  let iter ←
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      s
+  let rate ←
+    plan.AscentConfig.ascent_rate_at_loop iter self.stop_interval depth
+      self.ascent_rate core.num.I64.MAX
+  match self.surfacing_rate with
+  | core.option.Option.None => ok rate
+  | core.option.Option.Some surfacing =>
+    let b ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        depth self.last_stop
+    if b
+    then ok surfacing
+    else ok rate
+
+/-- [deco_core::plan::rate_change_at]:
+    Source: 'src/plan.rs' -/
+def plan.rate_change_at
+  (boundary : units.Meters) (depth : units.Meters) («end» : units.Meters)
+  (config : plan.AscentConfig) :
+  RustM units.Meters
+  := do
+  let b ←
+    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      boundary «end»
+  let between ←
+    if b
+    then
+      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        boundary depth
+    else ok false
+  if between
+  then
+    let m ← plan.AscentConfig.ascent_rate_at config boundary
+    let m1 ← plan.AscentConfig.ascent_rate_at config depth
+    let b1 ←
+      core.cmp.PartialEq.ne.default units.Meters.Insts.CoreCmpPartialEqMeters m
+        m1
+    if b1
+    then ok boundary
+    else ok «end»
+  else ok «end»
+
+/-- [deco_core::plan::rate_change_between]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.rate_change_between_loop.body
+  (depth : units.Meters) (config : plan.AscentConfig)
+  (iter : core.slice.iter.Iter plan.RateZone) («end» : units.Meters) :
+  RustM (ControlFlow ((core.slice.iter.Iter plan.RateZone) × units.Meters)
+    (plan.AscentConfig × units.Meters))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done (config, «end»))
+  | core.option.Option.Some zone =>
+    let boundary ← plan.next_stop_depth zone.depth config.stop_interval
+    let end1 ← plan.rate_change_at boundary depth «end» config
+    ok (cont (iter1, end1))
+
+/-- [deco_core::plan::rate_change_between]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.rate_change_between_loop
+  (iter : core.slice.iter.Iter plan.RateZone) (depth : units.Meters)
+  (config : plan.AscentConfig) («end» : units.Meters) :
+  RustM (plan.AscentConfig × units.Meters)
+  := do
+  loop
+    (fun (iter1, end1) => plan.rate_change_between_loop.body depth config iter1
+      end1)
+    (iter, «end»)
+
+/-- [deco_core::plan::rate_change_between]:
+    Source: 'src/plan.rs' -/
+def plan.rate_change_between
+  (depth : units.Meters) («end» : units.Meters) (config : plan.AscentConfig)
+  :
+  RustM units.Meters
+  := do
+  let s ← plan.AscentConfig.zones config
+  let iter ←
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      s
+  let (config1, end1) ←
+    plan.rate_change_between_loop iter depth config «end»
+  let end2 ← plan.rate_change_at config1.last_stop depth end1 config1
+  let b ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      end2 depth
+  massert b
+  ok end2
+
+/-- [deco_core::plan::LEG_REFINEMENTS]
+    Source: 'src/plan.rs' -/
+@[global_simps, irreducible] def plan.LEG_REFINEMENTS : Std.U32 := 64#u32
+
 /-- [deco_core::model::{deco_core::model::DecoModel}::loop_piece_unchecked::{impl core::ops::function::Fn<(deco_core::units::Bar,), deco_core::units::Bar> for deco_core::model::{deco_core::model::DecoModel}::loop_piece_unchecked::{closure}<'_0, '_1, '_2>}::call]:
     Source: 'src/model.rs' -/
 def
@@ -5264,6 +5497,57 @@ def model.DecoModel.loop_piece_unchecked
       model.DecoModel.loop_piece_unchecked.closure.Insts.CoreOpsFunctionFnTupleBarBar
       self.oxygen («from», «to») duration ccr1
   ok { self with tissues := t, oxygen := oe }
+
+/-- [deco_core::units::{deco_core::units::Minutes}::non_negative]:
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.non_negative
+  (self : units.Minutes) : RustM units.Minutes := do
+  let i ← core.I64.Insts.CoreCmpOrd.max self 0#i64
+  ok i
+
+/-- [deco_core::model::leg_pressure_at]:
+    Source: 'src/model.rs' -/
+def model.leg_pressure_at
+  («from» : units.Bar) («to» : units.Bar) (duration : units.Minutes)
+  (t : units.Minutes) :
+  RustM units.Bar
+  := do
+  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
+  let i ← units.Minutes.elapsed t
+  let i1 ← units.Minutes.elapsed duration
+  let i2 ← fixed.share i i1
+  let i3 ← fixed.scale b i2
+  units.Bar.Insts.CoreOpsArithAddBarBar.add «from» i3
+
+/-- [deco_core::model::leg_time_at]:
+    Source: 'src/model.rs' -/
+def model.leg_time_at
+  («from» : units.Bar) («to» : units.Bar) (duration : units.Minutes)
+  (p : units.Bar) :
+  RustM units.Minutes
+  := do
+  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub p «from»
+  let i ← core.num.I64.unsigned_abs b
+  let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub «to» «from»
+  let i1 ← core.num.I64.unsigned_abs b1
+  let passed ← fixed.share i i1
+  let i2 ← fixed.scale duration passed
+  let b2 ←
+    core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar «to»
+      «from»
+  let i3 ← if b2
+             then ok 1#i64
+             else ok (-1)#i64
+  let b3 ← model.leg_pressure_at «from» «to» duration i2
+  let b4 ←
+    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b3 p
+  let deep_side ←
+    if b4
+    then units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add i2 i3
+    else ok i2
+  let m ← units.Minutes.non_negative deep_side
+  core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd m duration
 
 /-- [deco_core::model::{deco_core::model::DecoModel}::ramp_loop_unchecked]: loop body 0:
     Source: 'src/model.rs' -/
@@ -5531,162 +5815,6 @@ def model.DecoModel.record_loop_transit
         Unit (core.convert.From.Blanket error.Error) residual
     ok (r1, self)
 
-/-- [deco_core::units::{impl core::ops::arith::SubAssign<deco_core::units::Minutes> for deco_core::units::Minutes}::sub_assign]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.Insts.CoreOpsArithSubAssignMinutes.sub_assign
-  (self : units.Minutes) (rhs : units.Minutes) : RustM units.Minutes := do
-  units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub self rhs
-
-/-- [deco_core::units::{impl core::ops::arith::AddAssign<deco_core::units::Minutes> for deco_core::units::Minutes}::add_assign]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
-  (self : units.Minutes) (rhs : units.Minutes) : RustM units.Minutes := do
-  units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self rhs
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_stop]: loop body 0:
-    Source: 'src/model.rs' -/
-@[rust_loop_body]
-def model.DecoModel.record_stop_loop.body
-  (self : model.DecoModel) (depth : units.Meters) (gas1 : gas.Gas)
-  (breaks : model.Breaks) (iter : core.ops.range.Range Std.U32)
-  (next : model.DecoModel) (remaining : units.Minutes) (on_break : Bool)
-  (broken : units.Minutes) :
-  RustM (ControlFlow ((core.ops.range.Range Std.U32) × model.DecoModel ×
-    units.Minutes × Bool × units.Minutes) ((core.result.Result units.Minutes
-    error.Error) × model.DecoModel))
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.U32.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None =>
-    let b ←
-      core.cmp.PartialOrd.le.default
-        units.Minutes.Insts.CoreCmpPartialOrdMinutes remaining
-        units.Minutes.ZERO
-    massert b
-    ok (done (core.result.Result.Ok broken, next))
-  | core.option.Option.Some _ =>
-    let b ←
-      core.cmp.PartialOrd.le.default
-        units.Minutes.Insts.CoreCmpPartialOrdMinutes remaining
-        units.Minutes.ZERO
-    massert ((¬ b) || b)
-    if b
-    then ok (done (core.result.Result.Ok broken, next))
-    else
-      let (period, breathed) ←
-        if on_break
-        then ok (breaks.off, breaks.gas)
-        else ok (breaks.on, gas1)
-      let spent ←
-        core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd period
-          remaining
-      let (r, next1) ← model.DecoModel.record next depth spent breathed
-      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let broken1 ←
-          if on_break
-          then
-            units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign broken
-              spent
-          else ok broken
-        let remaining1 ←
-          units.Minutes.Insts.CoreOpsArithSubAssignMinutes.sub_assign remaining
-            spent
-        ok (cont (iter1, next1, remaining1, ¬ on_break, broken1))
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            units.Minutes (core.convert.From.Blanket error.Error) residual
-        ok (done (r1, self))
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_stop]: loop 0:
-    Source: 'src/model.rs' -/
-@[rust_loop]
-def model.DecoModel.record_stop_loop
-  (iter : core.ops.range.Range Std.U32) (self : model.DecoModel)
-  (depth : units.Meters) (gas1 : gas.Gas) (breaks : model.Breaks)
-  (next : model.DecoModel) (remaining : units.Minutes) (on_break : Bool)
-  (broken : units.Minutes) :
-  RustM ((core.result.Result units.Minutes error.Error) × model.DecoModel)
-  := do
-  loop
-    (fun (iter1, next1, remaining1, on_break1, broken1) =>
-      model.DecoModel.record_stop_loop.body self depth gas1 breaks iter1 next1
-      remaining1 on_break1 broken1)
-    (iter, next, remaining, on_break, broken)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_stop]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.record_stop
-  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
-  (gas1 : gas.Gas) (breaks : core.option.Option model.Breaks) :
-  RustM ((core.result.Result units.Minutes error.Error) × model.DecoModel)
-  := do
-  match breaks with
-  | core.option.Option.None =>
-    let (r, self1) ← model.DecoModel.record self depth duration gas1
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok units.Minutes.ZERO, self1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          units.Minutes (core.convert.From.Blanket error.Error) residual
-      ok (r1, self1)
-  | core.option.Option.Some breaks1 =>
-    let i ← core.num.U32.saturating_add model.MAX_BREAK_PERIODS 1#u32
-    model.DecoModel.record_stop_loop { start := 0#u32, «end» := i } self
-      depth gas1 breaks1 self duration false units.Minutes.ZERO
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::record_on]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.record_on
-  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
-  (breath : model.Breath) :
-  RustM ((core.result.Result units.Minutes error.Error) × model.DecoModel)
-  := do
-  match breath with
-  | model.Breath.Open gas1 =>
-    model.DecoModel.record_stop self depth duration gas1
-      core.option.Option.None
-  | model.Breath.Broken gas1 breaks =>
-    model.DecoModel.record_stop self depth duration gas1
-      (core.option.Option.Some breaks)
-  | model.Breath.Loop ccr1 =>
-    let (r, self1) ← model.DecoModel.record_loop self depth duration ccr1
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      ok (core.result.Result.Ok units.Minutes.ZERO, self1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          units.Minutes (core.convert.From.Blanket error.Error) residual
-      ok (r1, self1)
-
-/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_after_on]:
-    Source: 'src/model.rs' -/
-def model.DecoModel.ceiling_after_on
-  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
-  (breath : model.Breath) :
-  RustM (core.result.Result units.Meters error.Error)
-  := do
-  let (r, self1) ← model.DecoModel.record_on self depth duration breath
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let m ← model.DecoModel.ceiling self1
-    ok (core.result.Result.Ok m)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      units.Meters (core.convert.From.Blanket error.Error) residual
-
 /-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_after_loop_transit]:
     Source: 'src/model.rs' -/
 def model.DecoModel.ceiling_after_loop_transit
@@ -5705,14 +5833,3005 @@ def model.DecoModel.ceiling_after_loop_transit
     core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
       units.Meters (core.convert.From.Blanket error.Error) residual
 
-/-- [deco_core::model::{deco_core::model::DecoModel}::in_decompression]:
+/-- [deco_core::plan::settle_loop_leg]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.settle_loop_leg_loop.body
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (ccr1 : ccr.Rebreather) (config : plan.AscentConfig) (rate : units.Meters)
+  (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
+  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
+    (core.result.Result (units.Meters × units.Minutes) error.PlanError))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    ok (done (core.result.Result.Err error.PlanError.NoProgress))
+  | core.option.Option.Some _ =>
+    let m ←
+      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
+    let duration ← plan.time_for m rate
+    let r ←
+      model.DecoModel.ceiling_after_loop_transit probe «from» «to» duration
+        ccr1
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let deeper ← plan.next_target val «from» config
+      let b ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
+      if b
+      then
+        let b1 ←
+          core.cmp.PartialOrd.ge.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «end»
+        massert b1
+        ok (done (core.result.Result.Ok («to», duration)))
+      else ok (cont (iter1, deeper))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          (units.Meters × units.Minutes)
+          error.PlanError.Insts.CoreConvertFromError residual
+      ok (done r1)
+
+/-- [deco_core::plan::settle_loop_leg]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.settle_loop_leg_loop
+  (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
+  («from» : units.Meters) («end» : units.Meters) (ccr1 : ccr.Rebreather)
+  (config : plan.AscentConfig) («to» : units.Meters) (rate : units.Meters) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  loop
+    (fun (iter1, to1) => plan.settle_loop_leg_loop.body probe «from» «end»
+      ccr1 config rate iter1 to1)
+    (iter, «to»)
+
+/-- [deco_core::plan::settle_loop_leg]:
+    Source: 'src/plan.rs' -/
+def plan.settle_loop_leg
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (ccr1 : ccr.Rebreather) (config : plan.AscentConfig) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  let rate ← plan.AscentConfig.ascent_rate_at config «from»
+  plan.settle_loop_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
+    probe «from» «end» ccr1 config «end» rate
+
+/-- [deco_core::plan::{deco_core::plan::HoldSearch}::new]:
+    Source: 'src/plan.rs' -/
+def plan.HoldSearch.new : RustM plan.HoldSearch := do
+  ok { lo := 0#u32, hi := core.option.Option.None, trial := 1#u32 }
+
+/-- [deco_core::plan::check_progress]:
+    Source: 'src/plan.rs' -/
+def plan.check_progress
+  («from» : units.Meters) («to» : units.Meters) :
+  RustM (core.result.Result Unit error.PlanError)
+  := do
+  let b ←
+    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      «to» «from»
+  if b
+  then ok (core.result.Result.Ok ())
+  else ok (core.result.Result.Err error.PlanError.NoProgress)
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::arrive]:
+    Source: 'src/plan.rs' -/
+def plan.AscentPlanner.arrive
+  (self : plan.AscentPlanner) (probe : model.DecoModel) (depth : units.Meters)
+  (travel_time : units.Minutes) (phase : plan.Phase) :
+  RustM plan.AscentPlanner
+  := do
+  ok { self with probe, depth, travel_time, phase }
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoints]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.setpoints
+  (self : plan.AscentConfig) : RustM (Slice plan.SetpointChange) := do
+  let i ← core.Usize.Insts.CoreConvertFromU8.from self.setpoint_change_count
+  let count ← core.Usize.Insts.CoreCmpOrd.min i plan.MAX_SETPOINT_CHANGES
+  let s ← core.array.Array.as_slice self.setpoint_changes
+  let o ←
+    core.slice.Slice.get
+      (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
+      plan.SetpointChange) s { «end» := count }
+  core.option.Option.unwrap_or_default
+    (core.Shared0Slice.Insts.CoreDefaultDefault plan.SetpointChange) o
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_change_depth]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.setpoint_change_depth
+  (self : plan.AscentConfig) (change : plan.SetpointChange) :
+  RustM units.Meters
+  := do
+  plan.stop_depth_above change.depth self.stop_interval
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_at]: loop body 0:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def plan.AscentConfig.setpoint_at_loop.body
+  (self : plan.AscentConfig) (depth : units.Meters)
+  (iter : core.slice.iter.Iter plan.SetpointChange) (setpoint : units.Bar)
+  (shallowest : units.Meters) :
+  RustM (ControlFlow ((core.slice.iter.Iter plan.SetpointChange) × units.Bar
+    × units.Meters) units.Bar)
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done setpoint)
+  | core.option.Option.Some change =>
+    let «from» ← plan.AscentConfig.setpoint_change_depth self change
+    let b ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        depth «from»
+    if b
+    then
+      let b1 ←
+        core.cmp.PartialOrd.lt.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters «from» shallowest
+      if b1
+      then ok (cont (iter1, change.setpoint, «from»))
+      else ok (cont (iter1, setpoint, shallowest))
+    else ok (cont (iter1, setpoint, shallowest))
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_at]: loop 0:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+@[rust_loop]
+def plan.AscentConfig.setpoint_at_loop
+  (iter : core.slice.iter.Iter plan.SetpointChange) (self : plan.AscentConfig)
+  (depth : units.Meters) (setpoint : units.Bar) (shallowest : units.Meters) :
+  RustM units.Bar
+  := do
+  loop
+    (fun (iter1, setpoint1, shallowest1) =>
+      plan.AscentConfig.setpoint_at_loop.body self depth iter1 setpoint1
+      shallowest1)
+    (iter, setpoint, shallowest)
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_at]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.AscentConfig.setpoint_at
+  (self : plan.AscentConfig) (depth : units.Meters) (deep : units.Bar) :
+  RustM units.Bar
+  := do
+  let s ← plan.AscentConfig.setpoints self
+  let iter ←
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      s
+  plan.AscentConfig.setpoint_at_loop iter self depth deep core.num.I64.MAX
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.AscentPlanner.travel_loop_loop.body
+  (deep : ccr.Rebreather) («from» : units.Meters)
+  (config : plan.AscentConfig) (ccr1 : ccr.Rebreather)
+  (iter : core.slice.iter.Iter plan.SetpointChange) («to» : units.Meters) :
+  RustM (ControlFlow ((core.slice.iter.Iter plan.SetpointChange) ×
+    units.Meters) units.Meters)
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done «to»)
+  | core.option.Option.Some change =>
+    let «at» ← plan.AscentConfig.setpoint_change_depth config change
+    let b ← ccr.Rebreather.impl.setpoint deep
+    let b1 ← plan.AscentConfig.setpoint_at config «at» b
+    let b2 ← ccr.Rebreather.impl.setpoint ccr1
+    let differs ←
+      core.cmp.PartialEq.ne.default units.Bar.Insts.CoreCmpPartialEqBar b1 b2
+    let b3 ←
+      core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        «at» «to»
+    if b3
+    then
+      let b4 ←
+        core.cmp.PartialOrd.lt.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters «at» «from»
+      if b4
+      then
+        if differs
+        then ok (cont (iter1, «at»))
+        else ok (cont (iter1, «to»))
+      else ok (cont (iter1, «to»))
+    else ok (cont (iter1, «to»))
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.AscentPlanner.travel_loop_loop
+  (iter : core.slice.iter.Iter plan.SetpointChange) (deep : ccr.Rebreather)
+  («from» : units.Meters) (config : plan.AscentConfig)
+  (ccr1 : ccr.Rebreather) («to» : units.Meters) :
+  RustM units.Meters
+  := do
+  loop
+    (fun (iter1, to1) => plan.AscentPlanner.travel_loop_loop.body deep «from»
+      config ccr1 iter1 to1)
+    (iter, «to»)
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]:
+    Source: 'src/plan.rs' -/
+def plan.AscentPlanner.travel_loop
+  (self : plan.AscentPlanner) (deep : ccr.Rebreather) :
+  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
+    plan.AscentPlanner)
+  := do
+  let b ← ccr.Rebreather.impl.setpoint deep
+  let b1 ← plan.AscentConfig.setpoint_at self.config self.depth b
+  let ccr1 ← ccr.Rebreather.at_setpoint deep b1
+  let m ← model.DecoModel.ceiling self.probe
+  let «to» ← plan.next_target m self.depth self.config
+  let to1 ← plan.rate_change_between self.depth «to» self.config
+  let s ← plan.AscentConfig.setpoints self.config
+  let iter ←
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      s
+  let to2 ←
+    plan.AscentPlanner.travel_loop_loop iter deep self.depth self.config ccr1
+      to1
+  let r ← plan.settle_loop_leg self.probe self.depth to2 ccr1 self.config
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (to3, duration) := val
+    let b2 ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        to3 self.depth
+    massert b2
+    let (r1, probe) ←
+      model.DecoModel.record_loop_transit self.probe self.depth to3 duration
+        ccr1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let travel_time ←
+        units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self.travel_time
+          duration
+      let b3 ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters to3 units.Meters.ZERO
+      if b3
+      then
+        let r2 ←
+          plan.totals probe self.stop_time travel_time
+            self.started_above_ceiling
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let self1 ←
+            plan.AscentPlanner.arrive self probe to3 travel_time
+              (plan.Phase.Surfaced val1)
+          ok (core.result.Result.Ok (plan.AscentStep.Surfaced val1), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentStep (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (r3, self)
+      else
+        let r2 ← plan.next_up to3 self.config
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let b4 ← ccr.Rebreather.impl.setpoint deep
+          let b5 ← plan.AscentConfig.setpoint_at self.config to3 b4
+          let held ← ccr.Rebreather.at_setpoint deep b5
+          let m1 ← model.DecoModel.ceiling probe
+          let b6 ←
+            core.cmp.PartialOrd.gt.default
+              units.Meters.Insts.CoreCmpPartialOrdMeters m1 val1
+          if b6
+          then
+            let hs ← plan.HoldSearch.new
+            let self1 ←
+              plan.AscentPlanner.arrive self probe to3 travel_time
+                (plan.Phase.Hold (model.Breath.Loop held) val1 0#u32 hs)
+            ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+          else
+            let r3 ← plan.check_progress self.depth to3
+            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let self1 ←
+                plan.AscentPlanner.arrive self probe to3 travel_time
+                  plan.Phase.Travel
+              ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              let r4 ←
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  plan.AscentStep (core.convert.From.Blanket error.PlanError)
+                  residual
+              ok (r4, self)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentStep (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
+    ok (r1, self)
+
+/-- [deco_core::plan::breaks_at::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), deco_core::model::Breaks> for deco_core::plan::breaks_at::{closure}<'_0, '_1, '_2, '_3, '_4>}::call_once]:
+    Source: 'src/plan.rs' -/
+def plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks.call_once
+  (c : plan.breaks_at.closure) (tupled_args : gas.Gas) :
+  RustM model.Breaks
+  := do
+  let (i, i1) := c
+  let i2 ← core.I64.Insts.CoreConvertFromU32.from i
+  let m ← units.Minutes.new i2
+  let i3 ← core.I64.Insts.CoreConvertFromU32.from i1
+  let m1 ← units.Minutes.new i3
+  ok { on := m, off := m1, gas := tupled_args }
+
+/-- Trait implementation: [deco_core::plan::breaks_at::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), deco_core::model::Breaks> for deco_core::plan::breaks_at::{closure}<'_0, '_1, '_2, '_3, '_4>}]
+    Source: 'src/plan.rs' -/
+@[reducible]
+def plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks :
+  core.ops.function.FnOnce plan.breaks_at.closure gas.Gas model.Breaks := {
+  call_once :=
+    plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks.call_once
+}
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::oxygen_breaks]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.AscentConfig.oxygen_breaks
+  (self : plan.AscentConfig) :
+  RustM (core.option.Option (Std.U32 × Std.U32))
+  := do
+  if self.break_on_minutes = 0#u32
+  then ok core.option.Option.None
+  else
+    ok (core.option.Option.Some (self.break_on_minutes,
+      self.break_off_minutes))
+
+/-- [deco_core::plan::breaks_at]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.breaks_at_loop.body
+  (depth : units.Meters) (stop_gas : gas.Gas) (i : Std.U32) (i1 : Std.U32)
+  (m : units.Meters) (m1 : units.Meters) (b : units.Bar) (m2 : units.Meters)
+  (m3 : units.Meters) (o : core.option.Option units.Meters)
+  (a : Array plan.RateZone 3#usize) (i2 : Std.U8) (b1 : units.Bar)
+  (i3 : Std.U32) (b2 : Bool) (a1 : Array plan.SetpointChange 3#usize)
+  (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U32) (b3 : units.Bar)
+  (env : environment.Environment) (iter : core.slice.iter.Iter gas.Gas)
+  (leanest : core.option.Option gas.Gas) :
+  RustM (ControlFlow ((core.slice.iter.Iter gas.Gas) × (core.option.Option
+    gas.Gas)) (core.option.Option gas.Gas))
+  := do
+  let (o1, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o1 with
+  | core.option.Option.None => ok (done leanest)
+  | core.option.Option.Some gas1 =>
+    let f ← gas.Gas.impl.o2 gas1
+    let f1 ← gas.Gas.impl.o2 stop_gas
+    let leaner ←
+      core.cmp.PartialOrd.lt.default
+        units.Fraction.Insts.CoreCmpPartialOrdFraction f f1
+    if leaner
+    then
+      let s ← core.array.Array.as_slice (Array.make 1#usize [ gas1 ])
+      let r ←
+        plan.usable_gas s depth depth
+          {
+            max_iterations := i,
+            max_stop_minutes := i1,
+            stop_interval := m,
+            ascent_rate := m1,
+            max_ppo2 := b,
+            last_stop := m2,
+            gas_switch_tolerance := m3,
+            surfacing_rate := o,
+            rate_zones := a,
+            rate_zone_count := i2,
+            min_ppo2 := b1,
+            gas_switch_minutes := i3,
+            require_below_ceiling := b2,
+            setpoint_changes := a1,
+            setpoint_change_count := i4,
+            break_on_minutes := i5,
+            break_off_minutes := i6,
+            break_above_ppo2 := b3
+          } env
+      let b4 ← core.result.Result.is_ok r
+      if b4
+      then
+        match leanest with
+        | core.option.Option.None => ok (cont (iter1, o1))
+        | core.option.Option.Some current =>
+          let f2 ← gas.Gas.impl.o2 current
+          let b5 ←
+            core.cmp.PartialOrd.le.default
+              units.Fraction.Insts.CoreCmpPartialOrdFraction f2 f
+          if b5
+          then ok (cont (iter1, leanest))
+          else ok (cont (iter1, o1))
+      else ok (cont (iter1, leanest))
+    else ok (cont (iter1, leanest))
+
+/-- [deco_core::plan::breaks_at]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.breaks_at_loop
+  (iter : core.slice.iter.Iter gas.Gas) (depth : units.Meters)
+  (stop_gas : gas.Gas) (i : Std.U32) (i1 : Std.U32) (m : units.Meters)
+  (m1 : units.Meters) (b : units.Bar) (m2 : units.Meters) (m3 : units.Meters)
+  (o : core.option.Option units.Meters) (a : Array plan.RateZone 3#usize)
+  (i2 : Std.U8) (b1 : units.Bar) (i3 : Std.U32) (b2 : Bool)
+  (a1 : Array plan.SetpointChange 3#usize) (i4 : Std.U8) (i5 : Std.U32)
+  (i6 : Std.U32) (b3 : units.Bar) (env : environment.Environment)
+  (leanest : core.option.Option gas.Gas) :
+  RustM (core.option.Option gas.Gas)
+  := do
+  loop
+    (fun (iter1, leanest1) => plan.breaks_at_loop.body depth stop_gas i i1 m m1
+      b m2 m3 o a i2 b1 i3 b2 a1 i4 i5 i6 b3 env iter1 leanest1)
+    (iter, leanest)
+
+/-- [deco_core::plan::breaks_at]:
+    Source: 'src/plan.rs' -/
+def plan.breaks_at
+  (gases : Slice gas.Gas) (depth : units.Meters) (stop_gas : gas.Gas)
+  (config : plan.AscentConfig) (env : environment.Environment) :
+  RustM (core.option.Option model.Breaks)
+  := do
+  let o ← plan.AscentConfig.oxygen_breaks config
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (on, off) := val
+    let ambient ← environment.Environment.ambient_at env depth
+    let b ← gas.Gas.ppo2 stop_gas ambient
+    let b1 ←
+      core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b
+        config.break_above_ppo2
+    if b1
+    then ok core.option.Option.None
+    else
+      let iter ←
+        core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+          gases
+      let leanest ←
+        plan.breaks_at_loop iter depth stop_gas config.max_iterations
+          config.max_stop_minutes config.stop_interval config.ascent_rate
+          config.max_ppo2 config.last_stop config.gas_switch_tolerance
+          config.surfacing_rate config.rate_zones config.rate_zone_count
+          config.min_ppo2 config.gas_switch_minutes
+          config.require_below_ceiling config.setpoint_changes
+          config.setpoint_change_count config.break_on_minutes
+          config.break_off_minutes config.break_above_ppo2 env
+          core.option.Option.None
+      massert (on > 0#u32)
+      massert (off > 0#u32)
+      core.option.Option.map
+        plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks
+        leanest (on, off)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      model.Breaks residual
+
+/-- [deco_core::plan::travel_gas]:
+    Source: 'src/plan.rs' -/
+def plan.travel_gas
+  (gases : Slice gas.Gas) (depth : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) :
+  RustM (core.result.Result gas.Gas error.PlanError)
+  := do
+  let r ← plan.next_up depth config
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    plan.usable_gas gases depth val config env
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      gas.Gas (core.convert.From.Blanket error.PlanError) residual
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::depth_at]:
+    Source: 'src/environment.rs'
+    Visibility: public -/
+def environment.Environment.depth_at
+  (self : environment.Environment) (pressure : units.Bar) :
+  RustM units.Meters
+  := do
+  let b ←
+    units.Bar.Insts.CoreOpsArithSubBarBar.sub pressure self.surface_pressure
+  environment.water_depth b self.meters_per_bar false
+
+/-- [deco_core::plan::hypoxic_depth]:
+    Source: 'src/plan.rs' -/
+def plan.hypoxic_depth
+  (gas1 : gas.Gas) (config : plan.AscentConfig) (env : environment.Environment)
+  :
+  RustM (core.option.Option units.Meters)
+  := do
+  let f ← gas.Gas.impl.o2 gas1
+  let b ←
+    units.Fraction.Insts.CoreCmpPartialEqFraction.eq f units.Fraction.ZERO
+  if b
+  then ok core.option.Option.None
+  else
+    let i := config.min_ppo2
+    let i1 ← fixed.divide_by_share i f
+    let m ← environment.Environment.depth_at env i1
+    let m1 ← plan.next_stop_depth m config.stop_interval
+    ok (core.option.Option.Some m1)
+
+/-- [deco_core::plan::switch_depth]:
+    Source: 'src/plan.rs' -/
+def plan.switch_depth
+  (gas1 : gas.Gas) (config : plan.AscentConfig) (env : environment.Environment)
+  :
+  RustM (core.option.Option units.Meters)
+  := do
+  let m ← environment.Environment.impl.meters_per_bar env
+  let o ← gas.Gas.max_operating_depth gas1 config.max_ppo2 m
+  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let reach ←
+      units.Meters.Insts.CoreOpsArithAddMetersMeters.add val
+        config.gas_switch_tolerance
+    let m1 ← plan.stop_depth_above reach config.stop_interval
+    ok (core.option.Option.Some m1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
+      units.Meters residual
+
+/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::GasError> for deco_core::error::GasError}::eq]:
+    Source: 'src/error.rs'
+    Visibility: public -/
+def error.GasError.Insts.CoreCmpPartialEqGasError.eq
+  (self : error.GasError) (other : error.GasError) : RustM Bool := do
+  ok true
+
+/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::GasError> for deco_core::error::GasError}]
+    Source: 'src/error.rs' -/
+@[reducible]
+impl_def error.GasError.Insts.CoreCmpPartialEqGasError : core.cmp.PartialEq
+  error.GasError error.GasError := {
+  eq := error.GasError.Insts.CoreCmpPartialEqGasError.eq
+  ne := core.cmp.PartialEq.ne.default
+    error.GasError.Insts.CoreCmpPartialEqGasError
+}
+
+/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Field> for deco_core::error::Field}::eq]:
+    Source: 'src/error.rs'
+    Visibility: public -/
+def error.Field.Insts.CoreCmpPartialEqField.eq
+  (self : error.Field) (other : error.Field) : RustM Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  ok (self1 = other1)
+
+/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Field> for deco_core::error::Field}]
+    Source: 'src/error.rs' -/
+@[reducible]
+impl_def error.Field.Insts.CoreCmpPartialEqField : core.cmp.PartialEq
+  error.Field error.Field := {
+  eq := error.Field.Insts.CoreCmpPartialEqField.eq
+  ne := core.cmp.PartialEq.ne.default error.Field.Insts.CoreCmpPartialEqField
+}
+
+/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Error> for deco_core::error::Error}::eq]:
+    Source: 'src/error.rs'
+    Visibility: public -/
+def error.Error.Insts.CoreCmpPartialEqError.eq
+  (self : error.Error) (other : error.Error) : RustM Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | error.Error.InvalidInput __self_0 =>
+      match other with
+      | error.Error.InvalidInput __arg1_0 =>
+        error.Field.Insts.CoreCmpPartialEqField.eq __self_0 __arg1_0
+      | error.Error.Gas _ => ok true
+      | error.Error.NumericalFailure => ok true
+      | error.Error.UnsupportedVersion => ok true
+    | error.Error.Gas __self_0 =>
+      match other with
+      | error.Error.InvalidInput _ => ok true
+      | error.Error.Gas __arg1_0 =>
+        error.GasError.Insts.CoreCmpPartialEqGasError.eq __self_0 __arg1_0
+      | error.Error.NumericalFailure => ok true
+      | error.Error.UnsupportedVersion => ok true
+    | error.Error.NumericalFailure => ok true
+    | error.Error.UnsupportedVersion => ok true
+  else ok false
+
+/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::Error> for deco_core::error::Error}]
+    Source: 'src/error.rs' -/
+@[reducible]
+impl_def error.Error.Insts.CoreCmpPartialEqError : core.cmp.PartialEq
+  error.Error error.Error := {
+  eq := error.Error.Insts.CoreCmpPartialEqError.eq
+  ne := core.cmp.PartialEq.ne.default error.Error.Insts.CoreCmpPartialEqError
+}
+
+/-- [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::PlanError> for deco_core::error::PlanError}::eq]:
+    Source: 'src/error.rs'
+    Visibility: public -/
+def error.PlanError.Insts.CoreCmpPartialEqPlanError.eq
+  (self : error.PlanError) (other : error.PlanError) : RustM Bool := do
+  let self1 := read_discriminant self
+  let other1 := read_discriminant other
+  if self1 = other1
+  then
+    match self with
+    | error.PlanError.Calculation __self_0 =>
+      match other with
+      | error.PlanError.Calculation __arg1_0 =>
+        error.Error.Insts.CoreCmpPartialEqError.eq __self_0 __arg1_0
+      | error.PlanError.AboveCeiling => ok true
+      | error.PlanError.BudgetExceeded => ok true
+      | error.PlanError.NoProgress => ok true
+      | error.PlanError.BufferTooSmall => ok true
+      | error.PlanError.NoGasWithinMod => ok true
+      | error.PlanError.NoBreathableGas => ok true
+      | error.PlanError.StopTooLong => ok true
+      | error.PlanError.NoGases => ok true
+      | error.PlanError.NoLevels => ok true
+    | error.PlanError.AboveCeiling => ok true
+    | error.PlanError.BudgetExceeded => ok true
+    | error.PlanError.NoProgress => ok true
+    | error.PlanError.BufferTooSmall => ok true
+    | error.PlanError.NoGasWithinMod => ok true
+    | error.PlanError.NoBreathableGas => ok true
+    | error.PlanError.StopTooLong => ok true
+    | error.PlanError.NoGases => ok true
+    | error.PlanError.NoLevels => ok true
+  else ok false
+
+/-- Trait implementation: [deco_core::error::{impl core::cmp::PartialEq<deco_core::error::PlanError> for deco_core::error::PlanError}]
+    Source: 'src/error.rs' -/
+@[reducible]
+impl_def error.PlanError.Insts.CoreCmpPartialEqPlanError : core.cmp.PartialEq
+  error.PlanError error.PlanError := {
+  eq := error.PlanError.Insts.CoreCmpPartialEqPlanError.eq
+  ne := core.cmp.PartialEq.ne.default
+    error.PlanError.Insts.CoreCmpPartialEqPlanError
+}
+
+/-- [deco_core::plan::gas_change_at]:
+    Source: 'src/plan.rs' -/
+def plan.gas_change_at
+  (gases : Slice gas.Gas) (gas1 : gas.Gas) (change : units.Meters)
+  (depth : units.Meters) («end» : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) :
+  RustM units.Meters
+  := do
+  let b ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      «end» depth
+  massert b
+  let b1 ←
+    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      change «end»
+  let between ←
+    if b1
+    then
+      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        change depth
+    else ok false
+  if between
+  then
+    let r ← plan.travel_gas gases change config env
+    let b2 ←
+      core.cmp.PartialEq.ne.default
+        (core.result.Result.Insts.CoreCmpPartialEqResult
+        gas.Gas.Insts.CoreCmpPartialEqGas
+        error.PlanError.Insts.CoreCmpPartialEqPlanError) r
+        (core.result.Result.Ok gas1)
+    if b2
+    then ok change
+    else ok «end»
+  else ok «end»
+
+/-- [deco_core::plan::leg_end]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.leg_end_loop.body
+  (gases : Slice gas.Gas) (gas1 : gas.Gas) (depth : units.Meters)
+  (config : plan.AscentConfig) (env : environment.Environment)
+  (iter : core.slice.iter.Iter gas.Gas) («end» : units.Meters) :
+  RustM (ControlFlow ((core.slice.iter.Iter gas.Gas) × units.Meters)
+    units.Meters)
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None => ok (done «end»)
+  | core.option.Option.Some candidate =>
+    let o1 ← plan.switch_depth candidate config env
+    let reach ← core.option.Option.unwrap_or o1 «end»
+    let end1 ← plan.gas_change_at gases gas1 reach depth «end» config env
+    let o2 ← plan.hypoxic_depth candidate config env
+    let limit ← core.option.Option.unwrap_or o2 end1
+    let end2 ← plan.gas_change_at gases gas1 limit depth end1 config env
+    ok (cont (iter1, end2))
+
+/-- [deco_core::plan::leg_end]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.leg_end_loop
+  (iter : core.slice.iter.Iter gas.Gas) (gases : Slice gas.Gas)
+  (gas1 : gas.Gas) (depth : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) («end» : units.Meters) :
+  RustM units.Meters
+  := do
+  loop
+    (fun (iter1, end1) => plan.leg_end_loop.body gases gas1 depth config env
+      iter1 end1)
+    (iter, «end»)
+
+/-- [deco_core::plan::leg_end]:
+    Source: 'src/plan.rs' -/
+def plan.leg_end
+  (gases : Slice gas.Gas) (gas1 : gas.Gas) (depth : units.Meters)
+  (target : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) :
+  RustM units.Meters
+  := do
+  let iter ←
+    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+      gases
+  let «end» ← plan.leg_end_loop iter gases gas1 depth config env target
+  let end1 ←
+    plan.gas_change_at gases gas1 config.last_stop depth «end» config env
+  let end2 ← plan.rate_change_between depth end1 config
+  let b ←
+    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      end2 target
+  massert b
+  let b1 ←
+    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      end2 depth
+  massert b1
+  ok end2
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::ceiling_after_transit]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.ceiling_after_transit
+  (self : model.DecoModel) («from» : units.Meters) («to» : units.Meters)
+  (duration : units.Minutes) (gas1 : gas.Gas) :
+  RustM (core.result.Result units.Meters error.Error)
+  := do
+  let (r, self1) ←
+    model.DecoModel.record_transit self «from» «to» duration gas1
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let m ← model.DecoModel.ceiling self1
+    ok (core.result.Result.Ok m)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      units.Meters (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::plan::settle_leg]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.settle_leg_loop.body
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (gas1 : gas.Gas) (config : plan.AscentConfig) (rate : units.Meters)
+  (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
+  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
+    (core.result.Result (units.Meters × units.Minutes) error.PlanError))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    ok (done (core.result.Result.Err error.PlanError.NoProgress))
+  | core.option.Option.Some _ =>
+    let m ←
+      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
+    let duration ← plan.time_for m rate
+    let r ←
+      model.DecoModel.ceiling_after_transit probe «from» «to» duration gas1
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let deeper ← plan.next_target val «from» config
+      let b ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
+      if b
+      then
+        let b1 ←
+          core.cmp.PartialOrd.ge.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «end»
+        massert b1
+        ok (done (core.result.Result.Ok («to», duration)))
+      else ok (cont (iter1, deeper))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          (units.Meters × units.Minutes)
+          error.PlanError.Insts.CoreConvertFromError residual
+      ok (done r1)
+
+/-- [deco_core::plan::settle_leg]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.settle_leg_loop
+  (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
+  («from» : units.Meters) («end» : units.Meters) (gas1 : gas.Gas)
+  (config : plan.AscentConfig) («to» : units.Meters) (rate : units.Meters) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  loop
+    (fun (iter1, to1) => plan.settle_leg_loop.body probe «from» «end» gas1
+      config rate iter1 to1)
+    (iter, «to»)
+
+/-- [deco_core::plan::settle_leg]:
+    Source: 'src/plan.rs' -/
+def plan.settle_leg
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (gas1 : gas.Gas) (config : plan.AscentConfig) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  let rate ← plan.AscentConfig.ascent_rate_at config «from»
+  plan.settle_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
+    probe «from» «end» gas1 config «end» rate
+
+/-- [deco_core::plan::plan_leg]:
+    Source: 'src/plan.rs' -/
+def plan.plan_leg
+  (probe : model.DecoModel) (gases : Slice gas.Gas) (depth : units.Meters)
+  (config : plan.AscentConfig) (env : environment.Environment) :
+  RustM (core.result.Result plan.Leg error.PlanError)
+  := do
+  let m ← model.DecoModel.ceiling probe
+  let target ← plan.next_target m depth config
+  let b ←
+    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+      target depth
+  if b
+  then
+    let r ← plan.usable_gas gases depth depth config env
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      ok (core.result.Result.Ok
+        { gas := val, «to» := depth, duration := units.Minutes.ZERO })
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.Leg (core.convert.From.Blanket error.PlanError) residual
+  else
+    let r ← plan.travel_gas gases depth config env
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let «end» ← plan.leg_end gases val depth target config env
+      let r1 ← plan.settle_leg probe depth «end» val config
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let («to», duration) := val1
+        let b1 ←
+          core.cmp.PartialOrd.ge.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» target
+        massert b1
+        let b2 ←
+          core.cmp.PartialOrd.le.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» depth
+        massert b2
+        ok (core.result.Result.Ok { gas := val, «to», duration })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.Leg (core.convert.From.Blanket error.PlanError) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.Leg (core.convert.From.Blanket error.PlanError) residual
+
+/-- [deco_core::plan::{deco_core::plan::AscentConfig}::switch_hold]:
+    Source: 'src/plan.rs' -/
+def plan.AscentConfig.switch_hold
+  (self : plan.AscentConfig) (arrived : gas.Gas) (stop_gas : gas.Gas) :
+  RustM Std.U32
+  := do
+  let b ← gas.Gas.Insts.CoreCmpPartialEqGas.eq arrived stop_gas
+  if b
+  then ok 0#u32
+  else ok self.gas_switch_minutes
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel]:
+    Source: 'src/plan.rs' -/
+def plan.AscentPlanner.travel
+  (self : plan.AscentPlanner) (gases : Slice gas.Gas) :
+  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
+    plan.AscentPlanner)
+  := do
+  let env ← model.DecoModel.impl.environment self.probe
+  let r ← plan.plan_leg self.probe gases self.depth self.config env
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (r1, probe) ←
+      model.DecoModel.record_transit self.probe self.depth val.to val.duration
+        val.gas
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let travel_time ←
+        units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self.travel_time
+          val.duration
+      let b ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters val.to units.Meters.ZERO
+      if b
+      then
+        let r2 ←
+          plan.totals probe self.stop_time travel_time
+            self.started_above_ceiling
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let self1 ←
+            plan.AscentPlanner.arrive self probe val.to travel_time
+              (plan.Phase.Surfaced val1)
+          ok (core.result.Result.Ok (plan.AscentStep.Surfaced val1), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentStep (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (r3, self)
+      else
+        let r2 ← plan.usable_gas gases val.to val.to self.config env
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let r3 ← plan.next_up val.to self.config
+          let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue val2 =>
+            let floor ←
+              plan.AscentConfig.switch_hold self.config val.gas val1
+            let b1 ←
+              core.cmp.PartialOrd.le.default
+                units.Meters.Insts.CoreCmpPartialOrdMeters val.to self.depth
+            massert b1
+            let o ← plan.breaks_at gases val.to val1 self.config env
+            let breath ←
+              match o with
+              | core.option.Option.None => ok (model.Breath.Open val1)
+              | core.option.Option.Some breaks =>
+                ok (model.Breath.Broken val1 breaks)
+            let m ← model.DecoModel.ceiling probe
+            let b2 ←
+              core.cmp.PartialOrd.gt.default
+                units.Meters.Insts.CoreCmpPartialOrdMeters m val2
+            if b2
+            then
+              let search ← plan.HoldSearch.new
+              let self1 ←
+                plan.AscentPlanner.arrive self probe val.to travel_time
+                  (plan.Phase.Hold breath val2 floor search)
+              ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+            else
+              let r4 ← plan.check_progress self.depth val.to
+              let cf4 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let self1 ←
+                  plan.AscentPlanner.arrive self probe val.to travel_time
+                    plan.Phase.Travel
+                if floor = 0#u32
+                then ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+                else plan.AscentPlanner.settle self1 breath floor
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r5 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                    plan.AscentStep (core.convert.From.Blanket error.PlanError)
+                    residual
+                ok (r5, self)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                plan.AscentStep (core.convert.From.Blanket error.PlanError)
+                residual
+            ok (r4, self)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentStep (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
+    ok (r1, self)
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::step]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.AscentPlanner.step
+  (self : plan.AscentPlanner) (gases : Slice gas.Gas) :
+  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
+    plan.AscentPlanner)
+  := do
+  match self.phase with
+  | plan.Phase.Travel =>
+    match self.ccr with
+    | core.option.Option.None => plan.AscentPlanner.travel self gases
+    | core.option.Option.Some ccr1 => plan.AscentPlanner.travel_loop self ccr1
+  | plan.Phase.Hold gas1 next_up floor search =>
+    plan.AscentPlanner.try_hold self gas1 next_up floor search
+  | plan.Phase.Surfaced totals =>
+    ok (core.result.Result.Ok (plan.AscentStep.Surfaced totals), self)
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::run]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.AscentPlanner.run_loop.body
+  (gases : Slice gas.Gas) (self : plan.AscentPlanner) (out : Slice plan.Stop)
+  (budget : Std.U32) (written : Std.Usize) :
+  RustM (ControlFlow (plan.AscentPlanner × (Slice plan.Stop) × Std.U32 ×
+    Std.Usize) ((core.result.Result plan.AscentSummary error.PlanError) ×
+    (Slice plan.Stop) × plan.AscentPlanner))
+  := do
+  let (r, budget1) ← plan.spend_iteration budget
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let (r1, self1) ← plan.AscentPlanner.step self gases
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      match val with
+      | plan.AscentStep.Working => ok (cont (self1, out, budget1, written))
+      | plan.AscentStep.Stop stop =>
+        let (r2, out1) ← plan.write_stop out written stop
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          ok (cont (self1, out1, budget1, val1))
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentSummary (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (done (r3, out1, self1))
+      | plan.AscentStep.Surfaced totals =>
+        let i ← core.slice.Slice.len out
+        massert (written <= i)
+        let s ← plan.written_prefix out written
+        let «as» ← plan.AscentSummary.of s totals
+        ok (done (core.result.Result.Ok «as», out, self1))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.AscentSummary (core.convert.From.Blanket error.PlanError)
+          residual
+      ok (done (r2, out, self1))
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentSummary (core.convert.From.Blanket error.PlanError) residual
+    ok (done (r1, out, self))
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::run]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.AscentPlanner.run_loop
+  (self : plan.AscentPlanner) (gases : Slice gas.Gas) (out : Slice plan.Stop)
+  (budget : Std.U32) (written : Std.Usize) :
+  RustM ((core.result.Result plan.AscentSummary error.PlanError) × (Slice
+    plan.Stop) × plan.AscentPlanner)
+  := do
+  loop
+    (fun (self1, out1, budget1, written1) => plan.AscentPlanner.run_loop.body
+      gases self1 out1 budget1 written1)
+    (self, out, budget, written)
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::run]:
+    Source: 'src/plan.rs' -/
+@[reducible]
+def plan.AscentPlanner.run
+  (self : plan.AscentPlanner) (gases : Slice gas.Gas) (out : Slice plan.Stop) :
+  RustM ((core.result.Result plan.AscentSummary error.PlanError) × (Slice
+    plan.Stop) × plan.AscentPlanner)
+  := do
+  plan.AscentPlanner.run_loop self gases out self.config.max_iterations 0#usize
+
+/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::model]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.AscentPlanner.model
+  (self : plan.AscentPlanner) : RustM model.DecoModel := do
+  ok self.probe
+
+/-- [deco_core::dive::{deco_core::dive::DiveSummary<'a>}::of]:
+    Source: 'src/dive.rs' -/
+def dive.DiveSummary.of
+  (bottom_time : units.Minutes) (ascent : plan.AscentSummary)
+  (after : model.DecoModel) :
+  RustM dive.DiveSummary
+  := do
+  let m ←
+    units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add bottom_time
+      ascent.time_to_surface
+  ok { run_time := m, bottom_time, ascent, after }
+
+/-- [deco_core::plan::check_loop_oxygen::{impl core::ops::function::Fn<(deco_core::units::Meters,), core::result::Result<(), deco_core::error::PlanError>> for deco_core::plan::check_loop_oxygen::{closure}<'_0, '_1, '_2, '_3, '_4, '_5>}::call]:
+    Source: 'src/plan.rs' -/
+def
+  plan.check_loop_oxygen.closure.Insts.CoreOpsFunctionFnTupleMetersResultTuplePlanError.call
+  (c : plan.check_loop_oxygen.closure) (tupled_args : units.Meters) :
+  RustM (core.result.Result Unit error.PlanError)
+  := do
+  let (r, ac, e) := c
+  let b ← ccr.Rebreather.impl.setpoint r
+  let b1 ← plan.AscentConfig.setpoint_at ac tupled_args b
+  let ccr1 ← ccr.Rebreather.at_setpoint r b1
+  let b2 ← ccr.Rebreather.impl.setpoint ccr1
+  let b3 ←
+    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b2
+      ac.min_ppo2
+  if b3
+  then ok (core.result.Result.Err error.PlanError.NoBreathableGas)
+  else
+    let b4 ← environment.Environment.ambient_at e tupled_args
+    let b5 ← ccr.Rebreather.loop_ppo2 ccr1 b4
+    let b6 ← plan.PRESSURE_SLACK
+    let b7 ← units.Bar.Insts.CoreOpsArithAddBarBar.add ac.max_ppo2 b6
+    let b8 ←
+      core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b5 b7
+    if b8
+    then ok (core.result.Result.Err error.PlanError.NoGasWithinMod)
+    else ok (core.result.Result.Ok ())
+
+/-- [deco_core::plan::check_loop_oxygen]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.check_loop_oxygen_loop.body
+  (start : units.Meters) (config : plan.AscentConfig) (deep : ccr.Rebreather)
+  (config1 : plan.AscentConfig) (env : environment.Environment)
+  (iter : core.slice.iter.Iter plan.SetpointChange) :
+  RustM (ControlFlow (core.slice.iter.Iter plan.SetpointChange)
+    (core.result.Result Unit error.PlanError))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None =>
+    let b ←
+      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        start units.Meters.ZERO
+    massert b
+    ok (done (core.result.Result.Ok ()))
+  | core.option.Option.Some change =>
+    let «at» ← plan.AscentConfig.setpoint_change_depth config change
+    let b ←
+      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        «at» start
+    if b
+    then
+      let r ←
+        plan.check_loop_oxygen.closure.Insts.CoreOpsFunctionFnTupleMetersResultTuplePlanError.call
+          (deep, config1, env) «at»
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ => ok (cont iter1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.PlanError) residual
+        ok (done r1)
+    else ok (cont iter1)
+
+/-- [deco_core::plan::check_loop_oxygen]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.check_loop_oxygen_loop
+  (iter : core.slice.iter.Iter plan.SetpointChange) (start : units.Meters)
+  (config : plan.AscentConfig) (deep : ccr.Rebreather)
+  (config1 : plan.AscentConfig) (env : environment.Environment) :
+  RustM (core.result.Result Unit error.PlanError)
+  := do
+  loop
+    (fun iter1 => plan.check_loop_oxygen_loop.body start config deep config1
+      env iter1)
+    iter
+
+/-- [deco_core::plan::check_loop_oxygen]:
+    Source: 'src/plan.rs' -/
+def plan.check_loop_oxygen
+  (deep : ccr.Rebreather) (start : units.Meters) (config : plan.AscentConfig)
+  (env : environment.Environment) :
+  RustM (core.result.Result Unit error.PlanError)
+  := do
+  let r ←
+    plan.check_loop_oxygen.closure.Insts.CoreOpsFunctionFnTupleMetersResultTuplePlanError.call
+      (deep, config, env) start
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let s ← plan.AscentConfig.setpoints config
+    let iter ←
+      core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+        s
+    plan.check_loop_oxygen_loop iter start config deep config env
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.PlanError) residual
+
+/-- [deco_core::dive::check_supply::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), ()> for deco_core::dive::check_supply::{closure}<'_0, '_1>}::call_once]:
+    Source: 'src/dive.rs' -/
+def
+  dive.check_supply.closure.Insts.CoreOpsFunctionFnOnceTupleGasTuple.call_once
+  (c : dive.check_supply.closure) (tupled_args : gas.Gas) : RustM Unit := do
+  ok ()
+
+/-- Trait implementation: [deco_core::dive::check_supply::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), ()> for deco_core::dive::check_supply::{closure}<'_0, '_1>}]
+    Source: 'src/dive.rs' -/
+@[reducible]
+def dive.check_supply.closure.Insts.CoreOpsFunctionFnOnceTupleGasTuple :
+  core.ops.function.FnOnce dive.check_supply.closure gas.Gas Unit := {
+  call_once :=
+    dive.check_supply.closure.Insts.CoreOpsFunctionFnOnceTupleGasTuple.call_once
+}
+
+/-- [deco_core::dive::check_supply]:
+    Source: 'src/dive.rs' -/
+def dive.check_supply
+  (supply : model.Supply) (deep : units.Meters) (shallow : units.Meters)
+  (limits : plan.AscentConfig) (env : environment.Environment) :
+  RustM (core.result.Result Unit error.PlanError)
+  := do
+  match supply with
+  | model.Supply.Open gas1 =>
+    let s ← core.array.Array.as_slice (Array.make 1#usize [ gas1 ])
+    let r ← plan.usable_gas s deep shallow limits env
+    core.result.Result.map
+      dive.check_supply.closure.Insts.CoreOpsFunctionFnOnceTupleGasTuple r ()
+  | model.Supply.Loop ccr1 => plan.check_loop_oxygen ccr1 deep limits env
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::record_stay]:
+    Source: 'src/dive.rs' -/
+def dive.DecoModel.record_stay
+  (self : model.DecoModel) (depth : units.Meters) (duration : units.Minutes)
+  (supply : model.Supply) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  match supply with
+  | model.Supply.Open gas1 => model.DecoModel.record self depth duration gas1
+  | model.Supply.Loop ccr1 =>
+    model.DecoModel.record_loop self depth duration ccr1
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::record_travel]:
+    Source: 'src/dive.rs' -/
+def dive.DecoModel.record_travel
+  (self : model.DecoModel) («from» : units.Meters) («to» : units.Meters)
+  (duration : units.Minutes) (supply : model.Supply) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  match supply with
+  | model.Supply.Open gas1 =>
+    model.DecoModel.record_transit self «from» «to» duration gas1
+  | model.Supply.Loop ccr1 =>
+    model.DecoModel.record_loop_transit self «from» «to» duration ccr1
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::go_to]:
+    Source: 'src/dive.rs' -/
+def dive.DecoModel.go_to
+  (self : model.DecoModel) («from» : dive.Stay) («to» : dive.Stay)
+  (config : dive.DiveConfig) :
+  RustM ((core.result.Result dive.Stay error.PlanError) × model.DecoModel)
+  := do
+  let i := «to».depth
+  let r ← error.nonnegative i error.Field.Depth
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let i1 := «to».duration
+    let r1 ← error.positive i1 error.Field.Duration
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let env ← model.DecoModel.impl.environment self
+      let b ← environment.Environment.ambient_at env «to».depth
+      let r2 ← error.pressure b error.Field.Depth
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let down ←
+          core.cmp.PartialOrd.gt.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to».depth
+            «from».depth
+        let on_the_way ←
+          if down
+          then ok «to».supply
+          else ok «from».supply
+        let (ac, travel) ←
+          if down
+          then
+            do
+            let m ←
+              units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «to».depth
+                «from».depth
+            let travel1 ← plan.time_for m config.descent_rate
+            ok (config.ascent, travel1)
+          else
+            do
+            let m ←
+              units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from».depth
+                «to».depth
+            let travel1 ← plan.time_for m config.ascent.ascent_rate
+            ok (config.ascent, travel1)
+        let limits ← plan.AscentConfig.at_levels ac config.max_ppo2
+        let deep ←
+          core.cmp.Ord.max.default units.Meters.Insts.CoreCmpOrd «from».depth
+            «to».depth
+        let shallow ←
+          core.cmp.Ord.min.default units.Meters.Insts.CoreCmpOrd «from».depth
+            «to».depth
+        let r3 ← dive.check_supply on_the_way deep shallow limits env
+        let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+        match cf3 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          let r4 ←
+            dive.check_supply «to».supply «to».depth «to».depth limits
+              env
+          let cf4 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+          match cf4 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            let b1 ←
+              core.cmp.PartialOrd.gt.default
+                units.Minutes.Insts.CoreCmpPartialOrdMinutes travel
+                «to».duration
+            if b1
+            then
+              let pe ←
+                core.convert.Into.Blanket.into
+                  error.PlanError.Insts.CoreConvertFromError
+                  (error.Error.InvalidInput error.Field.Duration)
+              ok (core.result.Result.Err pe, self)
+            else
+              let (r5, self1) ←
+                dive.DecoModel.record_travel self «from».depth «to».depth
+                  travel on_the_way
+              let cf5 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
+              match cf5 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let m ← model.DecoModel.ceiling self1
+                let b2 ←
+                  core.cmp.PartialOrd.gt.default
+                    units.Meters.Insts.CoreCmpPartialOrdMeters m «to».depth
+                if b2
+                then
+                  ok (core.result.Result.Err error.PlanError.AboveCeiling,
+                    self1)
+                else
+                  let b3 ←
+                    core.cmp.PartialOrd.le.default
+                      units.Minutes.Insts.CoreCmpPartialOrdMinutes travel
+                      «to».duration
+                  massert b3
+                  let m1 ←
+                    units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub
+                      «to».duration travel
+                  let (r6, self2) ←
+                    dive.DecoModel.record_stay self1 «to».depth m1
+                      «to».supply
+                  let cf6 ←
+                    core.result.Result.Insts.CoreOpsTry_traitTry.branch r6
+                  match cf6 with
+                  | core.ops.control_flow.ControlFlow.Continue _ =>
+                    ok (core.result.Result.Ok «to», self2)
+                  | core.ops.control_flow.ControlFlow.Break residual =>
+                    let r7 ←
+                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                        dive.Stay error.PlanError.Insts.CoreConvertFromError
+                        residual
+                    ok (r7, self2)
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                let r6 ←
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                    dive.Stay error.PlanError.Insts.CoreConvertFromError
+                    residual
+                ok (r6, self1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r5 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                dive.Stay (core.convert.From.Blanket error.PlanError) residual
+            ok (r5, self)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r4 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              dive.Stay (core.convert.From.Blanket error.PlanError) residual
+          ok (r4, self)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r3 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            dive.Stay error.PlanError.Insts.CoreConvertFromError residual
+        ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.Stay error.PlanError.Insts.CoreConvertFromError residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        dive.Stay error.PlanError.Insts.CoreConvertFromError residual
+    ok (r1, self)
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::plan_dive]: loop body 0:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def dive.DecoModel.plan_dive_loop.body
+  (gases : Slice gas.Gas) (config : dive.DiveConfig) (out : Slice plan.Stop)
+  (iter : core.slice.iter.Iter dive.Level) (diver : model.DecoModel)
+  («at» : dive.Stay) (bottom_time : units.Minutes) :
+  RustM (ControlFlow ((core.slice.iter.Iter dive.Level) × model.DecoModel ×
+    dive.Stay × units.Minutes) ((core.result.Result dive.DiveSummary
+    error.PlanError) × (Slice plan.Stop)))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None =>
+    let b ←
+      core.cmp.PartialOrd.gt.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes bottom_time
+        units.Minutes.ZERO
+    massert b
+    let r ←
+      plan.DecoModel.ascent_planner diver «at».depth gases config.ascent
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let (r1, s, val1) ← plan.AscentPlanner.run val gases out
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue «as» =>
+        let dm ← plan.AscentPlanner.model val1
+        let ds ← dive.DiveSummary.of bottom_time «as» dm
+        ok (done (core.result.Result.Ok ds, s))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            dive.DiveSummary (core.convert.From.Blanket error.PlanError)
+            residual
+        ok (done (r2, s))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.DiveSummary (core.convert.From.Blanket error.PlanError) residual
+      ok (done (r1, out))
+  | core.option.Option.Some level =>
+    let s ← dive.Stay.open level
+    let (r, diver1) ← dive.DecoModel.go_to diver «at» s config
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let bottom_time1 ←
+        units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign bottom_time
+          val.duration
+      ok (cont (iter1, diver1, val, bottom_time1))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.DiveSummary (core.convert.From.Blanket error.PlanError) residual
+      ok (done (r1, out))
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::plan_dive]: loop 0:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+@[rust_loop]
+def dive.DecoModel.plan_dive_loop
+  (iter : core.slice.iter.Iter dive.Level) (gases : Slice gas.Gas)
+  (config : dive.DiveConfig) (out : Slice plan.Stop) (diver : model.DecoModel)
+  («at» : dive.Stay) (bottom_time : units.Minutes) :
+  RustM ((core.result.Result dive.DiveSummary error.PlanError) × (Slice
+    plan.Stop))
+  := do
+  loop
+    (fun (iter1, diver1, at1, bottom_time1) =>
+      dive.DecoModel.plan_dive_loop.body gases config out iter1 diver1 at1
+      bottom_time1)
+    (iter, diver, «at», bottom_time)
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::plan_dive]:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+def dive.DecoModel.plan_dive
+  (self : model.DecoModel) (levels : Slice dive.Level) (gases : Slice gas.Gas)
+  (config : dive.DiveConfig) (out : Slice plan.Stop) :
+  RustM ((core.result.Result dive.DiveSummary error.PlanError) × (Slice
+    plan.Stop))
+  := do
+  let r ← dive.DiveConfig.validate config
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← model.DecoModel.validate self
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let o ← core.slice.Slice.first levels
+      match o with
+      | core.option.Option.None =>
+        ok (core.result.Result.Err error.PlanError.NoLevels, out)
+      | core.option.Option.Some first =>
+        let s ← dive.Stay.open first
+        let «at» ← dive.Stay.before s
+        let iter ←
+          core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+            levels
+        dive.DecoModel.plan_dive_loop iter gases config out self «at»
+          units.Minutes.ZERO
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.DiveSummary error.PlanError.Insts.CoreConvertFromError residual
+      ok (r2, out)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        dive.DiveSummary error.PlanError.Insts.CoreConvertFromError residual
+    ok (r1, out)
+
+/-- [deco_core::plan::{deco_core::model::DecoModel}::loop_ascent_planner]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.DecoModel.loop_ascent_planner
+  (self : model.DecoModel) (from_depth : units.Meters) (ccr1 : ccr.Rebreather)
+  (config : plan.AscentConfig) :
+  RustM (core.result.Result plan.LoopAscentPlanner error.PlanError)
+  := do
+  let r ← plan.AscentConfig.validate config
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let e ← model.DecoModel.impl.environment self
+    let r1 ← plan.check_start from_depth e
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let r2 ← model.DecoModel.validate self
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let ceiling1 ← model.DecoModel.ceiling self
+        let started_above_ceiling ←
+          core.cmp.PartialOrd.lt.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters from_depth ceiling1
+        if started_above_ceiling
+        then
+          if config.require_below_ceiling
+          then ok (core.result.Result.Err error.PlanError.AboveCeiling)
+          else
+            if started_above_ceiling
+            then
+              let depth ← plan.stop_at_or_below ceiling1 config
+              let m ←
+                units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth
+                  from_depth
+              let travel_time ← plan.time_for m config.ascent_rate
+              let (r3, self1) ←
+                model.DecoModel.record_loop_transit self from_depth depth
+                  travel_time ccr1
+              let cf3 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let r4 ← plan.check_loop_oxygen ccr1 depth config e
+                let cf4 ←
+                  core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+                match cf4 with
+                | core.ops.control_flow.ControlFlow.Continue _ =>
+                  let b ←
+                    core.cmp.PartialOrd.ge.default
+                      units.Meters.Insts.CoreCmpPartialOrdMeters depth
+                      from_depth
+                  massert b
+                  ok (core.result.Result.Ok
+                    {
+                      probe := self1,
+                      config,
+                      depth,
+                      stop_time := units.Minutes.ZERO,
+                      travel_time,
+                      started_above_ceiling,
+                      ccr := (core.option.Option.Some ccr1),
+                      phase := plan.Phase.Travel
+                    })
+                | core.ops.control_flow.ControlFlow.Break residual =>
+                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                    plan.LoopAscentPlanner (core.convert.From.Blanket
+                    error.PlanError) residual
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  plan.LoopAscentPlanner
+                  error.PlanError.Insts.CoreConvertFromError residual
+            else
+              let r3 ← plan.check_loop_oxygen ccr1 from_depth config e
+              let cf3 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let b ←
+                  core.cmp.PartialOrd.ge.default
+                    units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
+                    from_depth
+                massert b
+                ok (core.result.Result.Ok
+                  {
+                    probe := self,
+                    config,
+                    depth := from_depth,
+                    stop_time := units.Minutes.ZERO,
+                    travel_time := units.Minutes.ZERO,
+                    started_above_ceiling,
+                    ccr := (core.option.Option.Some ccr1),
+                    phase := plan.Phase.Travel
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  plan.LoopAscentPlanner (core.convert.From.Blanket
+                  error.PlanError) residual
+        else
+          if started_above_ceiling
+          then
+            let depth ← plan.stop_at_or_below ceiling1 config
+            let m ←
+              units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth
+                from_depth
+            let travel_time ← plan.time_for m config.ascent_rate
+            let (r3, self1) ←
+              model.DecoModel.record_loop_transit self from_depth depth
+                travel_time ccr1
+            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let r4 ← plan.check_loop_oxygen ccr1 depth config e
+              let cf4 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
+              match cf4 with
+              | core.ops.control_flow.ControlFlow.Continue _ =>
+                let b ←
+                  core.cmp.PartialOrd.ge.default
+                    units.Meters.Insts.CoreCmpPartialOrdMeters depth from_depth
+                massert b
+                ok (core.result.Result.Ok
+                  {
+                    probe := self1,
+                    config,
+                    depth,
+                    stop_time := units.Minutes.ZERO,
+                    travel_time,
+                    started_above_ceiling,
+                    ccr := (core.option.Option.Some ccr1),
+                    phase := plan.Phase.Travel
+                  })
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  plan.LoopAscentPlanner (core.convert.From.Blanket
+                  error.PlanError) residual
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                plan.LoopAscentPlanner
+                error.PlanError.Insts.CoreConvertFromError residual
+          else
+            let r3 ← plan.check_loop_oxygen ccr1 from_depth config e
+            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue _ =>
+              let b ←
+                core.cmp.PartialOrd.ge.default
+                  units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
+                  from_depth
+              massert b
+              ok (core.result.Result.Ok
+                {
+                  probe := self,
+                  config,
+                  depth := from_depth,
+                  stop_time := units.Minutes.ZERO,
+                  travel_time := units.Minutes.ZERO,
+                  started_above_ceiling,
+                  ccr := (core.option.Option.Some ccr1),
+                  phase := plan.Phase.Travel
+                })
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                plan.LoopAscentPlanner (core.convert.From.Blanket
+                error.PlanError) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.LoopAscentPlanner error.PlanError.Insts.CoreConvertFromError
+          residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.LoopAscentPlanner error.PlanError.Insts.CoreConvertFromError
+        residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      plan.LoopAscentPlanner error.PlanError.Insts.CoreConvertFromError
+      residual
+
+/-- [deco_core::plan::{deco_core::plan::LoopAscentPlanner}::model]:
+    Source: 'src/plan.rs'
+    Visibility: public -/
+def plan.LoopAscentPlanner.model
+  (self : plan.LoopAscentPlanner) : RustM model.DecoModel := do
+  plan.AscentPlanner.model self
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::plan_loop_dive]: loop body 0:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+@[rust_loop_body]
+def dive.DecoModel.plan_loop_dive_loop.body
+  (config : dive.DiveConfig) (out : Slice plan.Stop)
+  (iter : core.slice.iter.Iter dive.LoopLevel) (diver : model.DecoModel)
+  («at» : dive.Stay) (ccr1 : ccr.Rebreather) (bottom_time : units.Minutes) :
+  RustM (ControlFlow ((core.slice.iter.Iter dive.LoopLevel) × model.DecoModel
+    × dive.Stay × ccr.Rebreather × units.Minutes) ((core.result.Result
+    dive.DiveSummary error.PlanError) × (Slice plan.Stop)))
+  := do
+  let (o, iter1) ←
+    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
+  match o with
+  | core.option.Option.None =>
+    let b ←
+      core.cmp.PartialOrd.gt.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes bottom_time
+        units.Minutes.ZERO
+    massert b
+    let r ←
+      plan.DecoModel.loop_ascent_planner diver «at».depth ccr1 config.ascent
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let s ← core.array.Array.as_slice (Std.Array.empty gas.Gas)
+      let (r1, s1, ap) ← plan.AscentPlanner.run val s out
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue «as» =>
+        let dm ← plan.LoopAscentPlanner.model ap
+        let ds ← dive.DiveSummary.of bottom_time «as» dm
+        ok (done (core.result.Result.Ok ds, s1))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            dive.DiveSummary (core.convert.From.Blanket error.PlanError)
+            residual
+        ok (done (r2, s1))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.DiveSummary (core.convert.From.Blanket error.PlanError) residual
+      ok (done (r1, out))
+  | core.option.Option.Some level =>
+    let s ← dive.Stay.on_loop level
+    let (r, diver1) ← dive.DecoModel.go_to diver «at» s config
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let bottom_time1 ←
+        units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign bottom_time
+          val.duration
+      ok (cont (iter1, diver1, val, level.ccr, bottom_time1))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.DiveSummary (core.convert.From.Blanket error.PlanError) residual
+      ok (done (r1, out))
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::plan_loop_dive]: loop 0:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+@[rust_loop]
+def dive.DecoModel.plan_loop_dive_loop
+  (iter : core.slice.iter.Iter dive.LoopLevel) (config : dive.DiveConfig)
+  (out : Slice plan.Stop) (diver : model.DecoModel) («at» : dive.Stay)
+  (ccr1 : ccr.Rebreather) (bottom_time : units.Minutes) :
+  RustM ((core.result.Result dive.DiveSummary error.PlanError) × (Slice
+    plan.Stop))
+  := do
+  loop
+    (fun (iter1, diver1, at1, ccr2, bottom_time1) =>
+      dive.DecoModel.plan_loop_dive_loop.body config out iter1 diver1 at1 ccr2
+      bottom_time1)
+    (iter, diver, «at», ccr1, bottom_time)
+
+/-- [deco_core::dive::{deco_core::model::DecoModel}::plan_loop_dive]:
+    Source: 'src/dive.rs'
+    Visibility: public -/
+def dive.DecoModel.plan_loop_dive
+  (self : model.DecoModel) (levels : Slice dive.LoopLevel)
+  (config : dive.DiveConfig) (out : Slice plan.Stop) :
+  RustM ((core.result.Result dive.DiveSummary error.PlanError) × (Slice
+    plan.Stop))
+  := do
+  let r ← dive.DiveConfig.validate config
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← model.DecoModel.validate self
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let o ← core.slice.Slice.first levels
+      match o with
+      | core.option.Option.None =>
+        ok (core.result.Result.Err error.PlanError.NoLevels, out)
+      | core.option.Option.Some first =>
+        let s ← dive.Stay.on_loop first
+        let «at» ← dive.Stay.before s
+        let iter ←
+          core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
+            levels
+        dive.DecoModel.plan_loop_dive_loop iter config out self «at»
+          first.ccr units.Minutes.ZERO
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          dive.DiveSummary error.PlanError.Insts.CoreConvertFromError residual
+      ok (r2, out)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        dive.DiveSummary error.PlanError.Insts.CoreConvertFromError residual
+    ok (r1, out)
+
+/-- [deco_core::environment::SALT_WATER_M_PER_BAR]
+    Source: 'src/environment.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def environment.SALT_WATER_M_PER_BAR : RustM units.Meters :=
+  units.Meters.new 10#i64
+
+/-- [deco_core::units::{deco_core::units::Meters}::from_cm]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Meters.from_cm (centimeters : Std.I64) : RustM units.Meters := do
+  let i ← core.num.I64.saturating_mul centimeters 10000#i64
+  ok i
+
+/-- [deco_core::environment::FRESH_WATER_M_PER_BAR]
+    Source: 'src/environment.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def environment.FRESH_WATER_M_PER_BAR : RustM units.Meters :=
+  units.Meters.from_cm 1020#i64
+
+/-- [deco_core::environment::MIN_M_PER_BAR]
+    Source: 'src/environment.rs' -/
+@[global_simps, irreducible]
+def environment.MIN_M_PER_BAR : RustM units.Meters := units.Meters.new 1#i64
+
+/-- [deco_core::environment::MAX_M_PER_BAR]
+    Source: 'src/environment.rs' -/
+@[global_simps, irreducible]
+def environment.MAX_M_PER_BAR : RustM units.Meters := units.Meters.new 100#i64
+
+/-- [deco_core::units::{deco_core::units::Bar}::STANDARD_ATMOSPHERE]
+    Source: 'src/units.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def units.Bar.STANDARD_ATMOSPHERE : RustM units.Bar :=
+  units.Bar.from_microbar 1013250#i64
+
+/-- [deco_core::fixed_tables::ALTITUDE_EXPONENT_FRACTION]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.ALTITUDE_EXPONENT_FRACTION : Std.U64 :=
+  4720152873580800068#u64
+
+/-- [deco_core::fixed_tables::ALTITUDE_LOSS]
+    Source: 'src/fixed_tables.rs' -/
+@[global_simps, irreducible]
+def fixed_tables.ALTITUDE_LOSS : Std.U64 := 1787205121548020648#u64
+
+/-- [deco_core::fixed::{impl core::ops::function::FnOnce<(u64,), core::option::Option<i64>> for deco_core::fixed::log2}::call_once]:
+    Source: 'src/fixed.rs' -/
+def P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64.call_once
+  (f : Std.U64 → RustM (core.option.Option Std.I64)) (i : Std.U64) :
+  RustM (core.option.Option Std.I64)
+  := do
+  fixed.log2 i
+
+/-- Trait implementation: [deco_core::fixed::{impl core::ops::function::FnOnce<(u64,), core::option::Option<i64>> for deco_core::fixed::log2}]
+    Source: 'src/fixed.rs' -/
+@[reducible]
+def P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64 : core.ops.function.FnOnce
+  (Std.U64 → RustM (core.option.Option Std.I64)) Std.U64 (core.option.Option
+  Std.I64) := {
+  call_once := P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64.call_once
+}
+
+/-- [deco_core::environment::atmospheric_pressure::{impl core::ops::function::FnOnce<(&'_0 i64,), bool> for deco_core::environment::atmospheric_pressure::{closure}}::call_once]:
+    Source: 'src/environment.rs' -/
+def
+  environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool.call_once
+  (c : environment.atmospheric_pressure.closure) (tupled_args : Std.I64) :
+  RustM Bool
+  := do
+  let i ← 8#i64 <<< 56#i32
+  let i1 ← -. i
+  ok (tupled_args > i1)
+
+/-- Trait implementation: [deco_core::environment::atmospheric_pressure::{impl core::ops::function::FnOnce<(&'_0 i64,), bool> for deco_core::environment::atmospheric_pressure::{closure}}]
+    Source: 'src/environment.rs' -/
+@[reducible]
+def
+  environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool
+  : core.ops.function.FnOnce environment.atmospheric_pressure.closure Std.I64
+  Bool := {
+  call_once :=
+    environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool.call_once
+}
+
+/-- [deco_core::environment::atmospheric_pressure]:
+    Source: 'src/environment.rs'
+    Visibility: public -/
+def environment.atmospheric_pressure
+  (altitude : units.Meters) : RustM units.Bar := do
+  let i ← 1#i64 <<< 32#i32
+  let i1 ← fixed.scale altitude fixed_tables.ALTITUDE_LOSS
+  let base ← core.num.I64.saturating_sub i i1
+  let r ← core.U64.Insts.CoreConvertTryFromI64TryFromIntError.try_from base
+  let o ← core.result.Result.ok r
+  let log ←
+    core.option.Option.and_then P.Insts.CoreOpsFunctionFnOnceTupleU64OptionI64
+      o (fixed.log2)
+  let o1 ←
+    core.option.Option.filter
+      environment.atmospheric_pressure.closure.Insts.CoreOpsFunctionFnOnceTupleShared0I64Bool
+      log ()
+  match o1 with
+  | core.option.Option.None => ok units.Bar.ZERO
+  | core.option.Option.Some log1 =>
+    let i2 ← 8#i64 <<< 56#i32
+    let log2 ← core.I64.Insts.CoreCmpOrd.min log1 i2
+    let i3 ← core.num.I64.saturating_mul log2 5#i64
+    let i4 ← fixed.scale log2 fixed_tables.ALTITUDE_EXPONENT_FRACTION
+    let power ← core.num.I64.saturating_add i3 i4
+    let b ← units.Bar.STANDARD_ATMOSPHERE
+    let standard ← core.num.I64.unsigned_abs b
+    let i5 ← fixed.exp2 power
+    let i6 ← fixed.mul_shift i5 standard 32#u32
+    let r1 ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from i6
+    let i7 ← core.result.Result.unwrap_or r1 core.num.I64.MAX
+    ok i7
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::SEA_LEVEL_SALT]
+    Source: 'src/environment.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def environment.Environment.SEA_LEVEL_SALT
+  : RustM environment.Environment := do
+  let b ← units.Bar.STANDARD_ATMOSPHERE
+  let m ← environment.SALT_WATER_M_PER_BAR
+  ok { surface_pressure := b, meters_per_bar := m }
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::SEA_LEVEL_FRESH]
+    Source: 'src/environment.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def environment.Environment.SEA_LEVEL_FRESH
+  : RustM environment.Environment := do
+  let b ← units.Bar.STANDARD_ATMOSPHERE
+  let m ← environment.FRESH_WATER_M_PER_BAR
+  ok { surface_pressure := b, meters_per_bar := m }
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::new]:
+    Source: 'src/environment.rs'
+    Visibility: public -/
+def environment.Environment.new
+  (surface_pressure : units.Bar) (meters_per_bar : units.Meters) :
+  RustM (core.result.Result environment.Environment error.Error)
+  := do
+  let r ← error.pressure surface_pressure error.Field.SurfacePressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ← units.Bar.WATER_VAPOUR
+    let b1 ←
+      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
+        surface_pressure b
+    if b1
+    then
+      ok (core.result.Result.Err (error.Error.InvalidInput
+        error.Field.SurfacePressure))
+    else
+      let m ← environment.MIN_M_PER_BAR
+      let b2 ←
+        core.cmp.PartialOrd.lt.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar m
+      if b2
+      then
+        ok (core.result.Result.Err (error.Error.InvalidInput
+          error.Field.MetersPerBar))
+      else
+        let m1 ← environment.MAX_M_PER_BAR
+        let b3 ←
+          core.cmp.PartialOrd.gt.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar m1
+        if b3
+        then
+          ok (core.result.Result.Err (error.Error.InvalidInput
+            error.Field.MetersPerBar))
+        else ok (core.result.Result.Ok { surface_pressure, meters_per_bar })
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      environment.Environment (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::environment::{deco_core::environment::Environment}::fresh_at_altitude]:
+    Source: 'src/environment.rs'
+    Visibility: public -/
+def environment.Environment.fresh_at_altitude
+  (altitude : units.Meters) :
+  RustM (core.result.Result environment.Environment error.Error)
+  := do
+  let b ← environment.atmospheric_pressure altitude
+  let m ← environment.FRESH_WATER_M_PER_BAR
+  environment.Environment.new b m
+
+/-- [deco_core::gas::OXYGEN_DENSITY]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible] def gas.OXYGEN_DENSITY : Std.U64 := 14102#u64
+
+/-- [deco_core::gas::NITROGEN_DENSITY]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible] def gas.NITROGEN_DENSITY : Std.U64 := 12346#u64
+
+/-- [deco_core::gas::HELIUM_DENSITY]
+    Source: 'src/gas.rs' -/
+@[global_simps, irreducible] def gas.HELIUM_DENSITY : Std.U64 := 1764#u64
+
+/-- [deco_core::units::{deco_core::units::Fraction}::from_percent]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Fraction.from_percent
+  (percent : Std.U32) : RustM units.Fraction := do
+  let i ← core.num.U32.saturating_mul percent 10000#u32
+  units.Fraction.from_ppm i
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::AIR]
+    Source: 'src/gas.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def gas.Gas.AIR : RustM gas.Gas := do
+  let f ← units.Fraction.from_percent 21#u32
+  ok { o2 := f, he := units.Fraction.ZERO }
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::EAN50]
+    Source: 'src/gas.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def gas.Gas.EAN50 : RustM gas.Gas := do
+  let f ← units.Fraction.from_percent 50#u32
+  ok { o2 := f, he := units.Fraction.ZERO }
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::from_percent]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.from_percent
+  (o2 : Std.U32) (he : Std.U32) :
+  RustM (core.result.Result gas.Gas error.GasError)
+  := do
+  let i ← core.num.U32.saturating_add o2 he
+  if i > 100#u32
+  then ok (core.result.Result.Err error.GasError.ImpossibleMix)
+  else
+    let f ← units.Fraction.from_percent o2
+    let f1 ← units.Fraction.from_percent he
+    gas.Gas.new f f1
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::density::{impl core::ops::function::Fn<(deco_core::units::Fraction, u64), u64> for deco_core::gas::{deco_core::gas::Gas}::density::{closure}}::call]:
+    Source: 'src/gas.rs' -/
+def gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call
+  (c : gas.Gas.density.closure) (tupled_args : (units.Fraction × Std.U64)) :
+  RustM Std.U64
+  := do
+  let (share, density) := tupled_args
+  let i ← units.Fraction.to_bits share
+  let i1 ← core.U64.Insts.CoreConvertFromU32.from i
+  core.num.U64.wrapping_mul i1 density
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::density]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.density
+  (self : gas.Gas) (ambient : units.Bar) : RustM Std.U32 := do
+  let i ←
+    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
+      (self.o2, gas.OXYGEN_DENSITY)
+  let f ← gas.Gas.n2 self
+  let i1 ←
+    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
+      (f, gas.NITROGEN_DENSITY)
+  let i2 ← core.num.U64.wrapping_add i i1
+  let i3 ←
+    gas.Gas.density.closure.Insts.CoreOpsFunctionFnPairFractionU64U64.call ()
+      (self.he, gas.HELIUM_DENSITY)
+  let per_bar ← core.num.U64.wrapping_add i2 i3
+  let i4 ← 1#u64 <<< 45#i32
+  massert (per_bar < i4)
+  let i5 ← core.I64.Insts.CoreCmpOrd.max ambient 0#i64
+  let i6 ← core.num.I64.unsigned_abs i5
+  let steps ← fixed.mul_shift i6 per_bar units.BITS
+  let i7 ← 5#u64 <<< 31#i32
+  let i8 ← core.num.U64.saturating_add steps i7
+  let tenths ← i8 >>> 31#i32
+  let i9 ← tenths / 10#u64
+  let r ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i9
+  core.result.Result.unwrap_or r core.num.U32.MAX
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::equivalent_narcotic_depth]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.equivalent_narcotic_depth
+  (self : gas.Gas) (depth : units.Meters) (narcotic : gas.Narcotic)
+  (meters_per_bar : units.Meters) :
+  RustM units.Meters
+  := do
+  let b ← environment.water_pressure depth meters_per_bar
+  let b1 ← gas.FLAT_SURFACE
+  let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add b1 b
+  let on_air ←
+    match narcotic with
+    | gas.Narcotic.Nitrogen =>
+      do
+      let f ← gas.Gas.n2 self
+      let i ← fixed.portion ambient f
+      let g ← gas.Gas.AIR
+      let f1 ← gas.Gas.n2 g
+      fixed.divide_by_share i f1
+    | gas.Narcotic.NitrogenAndOxygen =>
+      do
+      let f ← units.Fraction.complement self.he
+      fixed.portion ambient f
+  let b2 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub on_air b1
+  let m ← environment.water_depth b2 meters_per_bar false
+  units.Meters.non_negative m
+
+/-- [deco_core::gas::share_within]:
+    Source: 'src/gas.rs' -/
+def gas.share_within
+  (limit : units.Bar) (ambient : units.Bar) : RustM units.Fraction := do
+  let b ←
+    core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar limit
+      ambient
+  if b
+  then units.Fraction.ONE
+  else
+    let i ← core.I64.Insts.CoreCmpOrd.max limit 0#i64
+    let i1 ← core.num.I64.unsigned_abs i
+    let i2 ← core.I64.Insts.CoreCmpOrd.max ambient 0#i64
+    let i3 ← core.num.I64.unsigned_abs i2
+    let part ← fixed.share i1 i3
+    let i4 ← part >>> 33#i32
+    let r ← core.U32.Insts.CoreConvertTryFromU64TryFromIntError.try_from i4
+    let steps ← core.result.Result.unwrap_or r 0#u32
+    let i5 ← core.num.U32.saturating_sub steps 1#u32
+    units.Fraction.from_bits i5
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::best_mix]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.Gas.best_mix
+  (depth : units.Meters) (max_ppo2 : units.Bar) (narcotic_depth : units.Meters)
+  (narcotic : gas.Narcotic) (meters_per_bar : units.Meters) :
+  RustM (core.option.Option gas.Gas)
+  := do
+  let m ←
+    core.cmp.Ord.min.default units.Meters.Insts.CoreCmpOrd depth narcotic_depth
+  let b ←
+    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters m
+      units.Meters.ZERO
+  if b
+  then ok core.option.Option.None
+  else
+    let b1 ←
+      core.cmp.PartialOrd.le.default units.Bar.Insts.CoreCmpPartialOrdBar
+        max_ppo2 units.Bar.ZERO
+    if b1
+    then ok core.option.Option.None
+    else
+      let b2 ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters meters_per_bar
+          units.Meters.ZERO
+      if b2
+      then ok core.option.Option.None
+      else
+        let b3 ← environment.water_pressure depth meters_per_bar
+        let b4 ← gas.FLAT_SURFACE
+        let ambient ← units.Bar.Insts.CoreOpsArithAddBarBar.add b4 b3
+        let b5 ← environment.water_pressure narcotic_depth meters_per_bar
+        let on_air ← units.Bar.Insts.CoreOpsArithAddBarBar.add b4 b5
+        let o2 ← gas.share_within max_ppo2 ambient
+        let rest ←
+          match narcotic with
+          | gas.Narcotic.Nitrogen =>
+            do
+            let g ← gas.Gas.AIR
+            let f ← gas.Gas.n2 g
+            let i ← fixed.portion on_air f
+            let n2 ← gas.share_within i ambient
+            let i1 ← units.Fraction.to_bits o2
+            let i2 ← units.Fraction.to_bits n2
+            let i3 ← core.num.U32.saturating_add i1 i2
+            units.Fraction.from_bits i3
+          | gas.Narcotic.NitrogenAndOxygen => gas.share_within on_air ambient
+        let f ← units.Fraction.ONE
+        let b6 ←
+          core.cmp.PartialOrd.le.default
+            units.Fraction.Insts.CoreCmpPartialOrdFraction rest f
+        massert b6
+        let f1 ←
+          core.cmp.Ord.min.default units.Fraction.Insts.CoreCmpOrd o2 rest
+        let f2 ← units.Fraction.complement rest
+        let g ← gas.Gas.new_unchecked f1 f2
+        ok (core.option.Option.Some g)
+
+/-- [deco_core::gas::gas_used::{impl core::ops::function::FnOnce<(u64,), u64> for deco_core::gas::gas_used::{closure#1}}::call_once]:
+    Source: 'src/gas.rs' -/
+def gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
+  (c : gas.gas_used.closure_1) (tupled_args : Std.U64) : RustM Std.U64 := do
+  let i ← core.num.U64.saturating_add tupled_args 30000#u64
+  i / 60000#u64
+
+/-- Trait implementation: [deco_core::gas::gas_used::{impl core::ops::function::FnOnce<(u64,), u64> for deco_core::gas::gas_used::{closure#1}}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64 :
+  core.ops.function.FnOnce gas.gas_used.closure_1 Std.U64 Std.U64 := {
+  call_once :=
+    gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64.call_once
+}
+
+/-- [deco_core::gas::gas_used::{impl core::ops::function::Fn<(i64,), u64> for deco_core::gas::gas_used::{closure}}::call]:
+    Source: 'src/gas.rs' -/
+def gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call
+  (c : gas.gas_used.closure) (tupled_args : Std.I64) : RustM Std.U64 := do
+  let i ← core.I64.Insts.CoreCmpOrd.max tupled_args 0#i64
+  core.num.I64.unsigned_abs i
+
+/-- [deco_core::gas::gas_used]:
+    Source: 'src/gas.rs'
+    Visibility: public -/
+def gas.gas_used
+  (surface_rate : units.Liters) (ambient : units.Bar)
+  (duration : units.Minutes) :
+  RustM units.Liters
+  := do
+  let i ←
+    gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call ()
+      surface_rate
+  let i1 ←
+    gas.gas_used.closure.Insts.CoreOpsFunctionFnTupleI64U64.call () ambient
+  let per_minute ← fixed.mul_shift i i1 units.BITS
+  let i2 ← units.Minutes.elapsed duration
+  let o ← core.num.U64.checked_mul per_minute i2
+  let used ←
+    core.option.Option.map_or
+      gas.gas_used.closure_1.Insts.CoreOpsFunctionFnOnceTupleU64U64 o
+      core.num.U64.MAX ()
+  let r ← core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from used
+  let i3 ← core.result.Result.unwrap_or r core.num.I64.MAX
+  ok i3
+
+/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::RAW]
+    Source: 'src/gradient.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def gradient.GradientFactors.RAW : RustM gradient.GradientFactors := do
+  let f ← units.Fraction.ONE
+  ok { low := f, high := f }
+
+/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::MODERATE]
+    Source: 'src/gradient.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def gradient.GradientFactors.MODERATE : RustM gradient.GradientFactors := do
+  let f ← units.Fraction.from_percent 40#u32
+  let f1 ← units.Fraction.from_percent 85#u32
+  ok { low := f, high := f1 }
+
+/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::CONSERVATIVE]
+    Source: 'src/gradient.rs'
+    Visibility: public -/
+@[global_simps, irreducible]
+def gradient.GradientFactors.CONSERVATIVE
+  : RustM gradient.GradientFactors := do
+  let f ← units.Fraction.from_percent 30#u32
+  let f1 ← units.Fraction.from_percent 70#u32
+  ok { low := f, high := f1 }
+
+/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::new]:
+    Source: 'src/gradient.rs'
+    Visibility: public -/
+def gradient.GradientFactors.new
+  (low : units.Fraction) (high : units.Fraction) :
+  RustM gradient.GradientFactors
+  := do
+  ok { low, high }
+
+/-- [deco_core::gradient::{deco_core::gradient::GradientFactors}::from_percent]:
+    Source: 'src/gradient.rs'
+    Visibility: public -/
+def gradient.GradientFactors.from_percent
+  (low : Std.U32) (high : Std.U32) :
+  RustM (core.result.Result gradient.GradientFactors error.Error)
+  := do
+  if low > 100#u32
+  then ok (core.result.Result.Err (error.Error.InvalidInput error.Field.GfLow))
+  else
+    if high > 100#u32
+    then
+      ok (core.result.Result.Err (error.Error.InvalidInput error.Field.GfHigh))
+    else
+      let f ← units.Fraction.from_percent low
+      let f1 ← units.Fraction.from_percent high
+      let gf ← gradient.GradientFactors.new f f1
+      ok (core.result.Result.Ok gf)
+
+/-- [deco_core::model::LIMIT_ITERATIONS]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible] def model.LIMIT_ITERATIONS : Std.U32 := 63#u32
+
+/-- [deco_core::model::NDL_SATURATION]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible]
+def model.NDL_SATURATION : RustM units.Minutes := units.Minutes.new 6350#i64
+
+/-- [deco_core::model::NDL_SAMPLES]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible] def model.NDL_SAMPLES : Std.U32 := 32#u32
+
+/-- [deco_core::model::{deco_core::model::Supply}::drive_at]:
+    Source: 'src/model.rs' -/
+def model.Supply.drive_at
+  (self : model.Supply) (ambient : units.Bar) :
+  RustM (units.Bar × gas.Gas)
+  := do
+  match self with
+  | model.Supply.Open gas1 => ok (units.Bar.ZERO, gas1)
+  | model.Supply.Loop ccr1 => ccr.Rebreather.drive_at ccr1 ambient
+
+/-- [deco_core::model::sample_time::{impl core::ops::function::Fn<(deco_core::units::Minutes,), i64> for deco_core::model::sample_time::{closure}}::call]:
+    Source: 'src/model.rs' -/
+def model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call
+  (c : model.sample_time.closure) (tupled_args : units.Minutes) :
+  RustM Std.I64
+  := do
+  let i ← units.Minutes.elapsed tupled_args
+  let o ← fixed.log2 i
+  core.option.Option.unwrap_or o 0#i64
+
+/-- [deco_core::model::sample_time]:
+    Source: 'src/model.rs' -/
+def model.sample_time
+  (k : Std.U32) (horizon : units.Minutes) : RustM units.Minutes := do
+  let last ← core.num.U32.saturating_sub model.NDL_SAMPLES 1#u32
+  if k >= last
+  then ok horizon
+  else
+    let m ← units.Minutes.new 1#i64
+    let first ←
+      core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd horizon m
+    let i ←
+      model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call ()
+        horizon
+    let i1 ←
+      model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call ()
+        first
+    let growth ← core.num.I64.saturating_sub i i1
+    let i2 ← core.I64.Insts.CoreConvertFromU32.from last
+    let o ← core.num.I64.checked_div growth i2
+    let step ← core.option.Option.unwrap_or o 0#i64
+    let i3 ← core.I64.Insts.CoreConvertFromU32.from k
+    let i4 ← core.num.I64.saturating_mul step i3
+    let ratio ← fixed.exp2 i4
+    let i5 ← units.Minutes.elapsed first
+    let millis ← fixed.mul_shift i5 ratio 32#u32
+    let b ←
+      core.cmp.PartialOrd.gt.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes first units.Minutes.ZERO
+    massert b
+    let r ←
+      core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from millis
+    let i6 ← core.result.Result.unwrap_or r core.num.I64.MAX
+    core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd i6 horizon
+
+/-- [deco_core::model::SNAPSHOT_VERSION]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible] def model.SNAPSHOT_VERSION : Std.U32 := 2#u32
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::equilibrated_internal]:
+    Source: 'src/tissue.rs' -/
+def tissue.Tissues.equilibrated_internal
+  (surface_pressure : units.Bar) (gas1 : gas.Gas) : RustM tissue.Tissues := do
+  let (n2, he) ← tissue.inspired surface_pressure gas1
+  let a ← core.array.repeat 16#usize units.Bar.Insts.CoreCloneClone n2
+  let a1 ← core.array.repeat 16#usize units.Bar.Insts.CoreCloneClone he
+  ok { n2 := a, he := a1 }
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::new]:
+    Source: 'src/oxygen.rs'
+    Visibility: public -/
+def oxygen.OxygenExposure.new : RustM oxygen.OxygenExposure := do
+  ok { cns_fraction := units.Scalar.ZERO, otu := units.Scalar.ZERO }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::new]:
     Source: 'src/model.rs'
     Visibility: public -/
-def model.DecoModel.in_decompression
-  (self : model.DecoModel) : RustM Bool := do
-  let b ← model.DecoModel.ceiling_pressure self
-  let b1 ← environment.Environment.impl.surface_pressure self.environment
-  core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b b1
+def model.DecoModel.new
+  (environment1 : environment.Environment) (variant : tables.Variant)
+  (gradient_factors : gradient.GradientFactors) :
+  RustM model.DecoModel
+  := do
+  let b ← environment.Environment.impl.surface_pressure environment1
+  let g ← gas.Gas.AIR
+  let t ← tissue.Tissues.equilibrated_internal b g
+  let oe ← oxygen.OxygenExposure.new
+  ok
+    {
+      tissues := t,
+      oxygen := oe,
+      environment := environment1,
+      variant,
+      gradient_factors,
+      gradient_reference := core.option.Option.None
+    }
+
+/-- [deco_core::tissue::breathable]:
+    Source: 'src/tissue.rs' -/
+def tissue.breathable
+  (ambient : units.Bar) (field : error.Field) :
+  RustM (core.result.Result Unit error.Error)
+  := do
+  let r ← error.pressure ambient field
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ← units.Bar.WATER_VAPOUR
+    let b1 ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ambient b
+    error.positive b1 field
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Unit (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::tissue::{deco_core::tissue::Tissues}::equilibrated]:
+    Source: 'src/tissue.rs'
+    Visibility: public -/
+def tissue.Tissues.equilibrated
+  (surface_pressure : units.Bar) (gas1 : gas.Gas) :
+  RustM (core.result.Result tissue.Tissues error.Error)
+  := do
+  let r ← tissue.breathable surface_pressure error.Field.SurfacePressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let value ← tissue.Tissues.equilibrated_internal surface_pressure gas1
+    let r1 ← tissue.Tissues.validate value
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      ok (core.result.Result.Ok value)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        tissue.Tissues (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      tissue.Tissues (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::reset_gradient_reference]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.reset_gradient_reference
+  (self : model.DecoModel) : RustM model.DecoModel := do
+  ok { self with gradient_reference := core.option.Option.None }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval_unchecked]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.surface_interval_unchecked
+  (self : model.DecoModel) (duration : units.Minutes) :
+  RustM model.DecoModel
+  := do
+  let g ← gas.Gas.AIR
+  let self1 ←
+    model.DecoModel.record_unchecked self units.Meters.ZERO duration g
+  model.DecoModel.reset_gradient_reference self1
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.surface_interval
+  (self : model.DecoModel) (duration : units.Minutes) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  let r ← error.nonnegative duration error.Field.Duration
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ←
+      units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
+        units.Minutes.ZERO
+    if b
+    then ok (core.result.Result.Ok (), self)
+    else
+      let self1 ← model.DecoModel.surface_interval_unchecked self duration
+      let r1 ← model.DecoModel.validate self1
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok (), self1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r2 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.Error) residual
+        ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+    ok (r1, self)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::arrived_from]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.arrived_from
+  (environment1 : environment.Environment) (variant : tables.Variant)
+  (gradient_factors : gradient.GradientFactors) («from» : units.Bar)
+  (elapsed : units.Minutes) :
+  RustM (core.result.Result model.DecoModel error.Error)
+  := do
+  let g ← gas.Gas.AIR
+  let r ← tissue.Tissues.equilibrated «from» g
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let oe ← oxygen.OxygenExposure.new
+    let (r1, model1) ←
+      model.DecoModel.surface_interval
+        {
+          tissues := val,
+          oxygen := oe,
+          environment := environment1,
+          variant,
+          gradient_factors,
+          gradient_reference := core.option.Option.None
+        } elapsed
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let r2 ← model.DecoModel.validate model1
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let b ← core.option.Option.is_none model1.gradient_reference
+        massert b
+        ok (core.result.Result.Ok model1)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          model.DecoModel (core.convert.From.Blanket error.Error) residual
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        model.DecoModel (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      model.DecoModel (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}<'_0, '_1>}::call_once]:
+    Source: 'src/model.rs' -/
+def
+  model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
+  (c : model.DecoModel.set_environment.closure) (tupled_args : units.Bar) :
+  RustM Bool
+  := do
+  let b ← environment.Environment.impl.surface_pressure c
+  core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar
+    tupled_args b
+
+/-- Trait implementation: [deco_core::model::{deco_core::model::DecoModel}::set_environment::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}<'_0, '_1>}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def
+  model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
+  : core.ops.function.FnOnce model.DecoModel.set_environment.closure units.Bar
+  Bool := {
+  call_once :=
+    model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
+}
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.set_environment
+  (self : model.DecoModel) (environment1 : environment.Environment) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  let next ←
+    model.DecoModel.refresh_gradient_reference
+      {
+        self
+          with
+          environment := environment1,
+          gradient_reference := core.option.Option.None
+      }
+  let r ← model.DecoModel.validate next
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ←
+      core.option.Option.is_none_or
+        model.DecoModel.set_environment.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
+        next.gradient_reference environment1
+    massert b
+    ok (core.result.Result.Ok (), next)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+    ok (r1, self)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::snapshot]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.snapshot
+  (self : model.DecoModel) : RustM model.ModelSnapshot := do
+  ok
+    {
+      version := model.SNAPSHOT_VERSION,
+      tissues := self.tissues,
+      oxygen := self.oxygen,
+      environment := self.environment,
+      variant := self.variant,
+      gradient_factors := self.gradient_factors,
+      gradient_reference := self.gradient_reference
+    }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::restore::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::restore::{closure}<'_0>}::call_once]:
+    Source: 'src/model.rs' -/
+def
+  model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
+  (c : model.DecoModel.restore.closure) (tupled_args : units.Bar) :
+  RustM Bool
+  := do
+  let b ← environment.Environment.impl.surface_pressure c
+  core.cmp.PartialOrd.ge.default units.Bar.Insts.CoreCmpPartialOrdBar
+    tupled_args b
+
+/-- Trait implementation: [deco_core::model::{deco_core::model::DecoModel}::restore::{impl core::ops::function::FnOnce<(deco_core::units::Bar,), bool> for deco_core::model::{deco_core::model::DecoModel}::restore::{closure}<'_0>}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool :
+  core.ops.function.FnOnce model.DecoModel.restore.closure units.Bar Bool := {
+  call_once :=
+    model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool.call_once
+}
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::restore]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.restore
+  (state : model.ModelSnapshot) :
+  RustM (core.result.Result model.DecoModel error.Error)
+  := do
+  if state.version != model.SNAPSHOT_VERSION
+  then ok (core.result.Result.Err error.Error.UnsupportedVersion)
+  else
+    match state.gradient_reference with
+    | core.option.Option.None =>
+      let b ←
+        core.option.Option.is_none_or
+          model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
+          core.option.Option.None state.environment
+      massert b
+      let r ←
+        model.DecoModel.validate
+          {
+            tissues := state.tissues,
+            oxygen := state.oxygen,
+            environment := state.environment,
+            variant := state.variant,
+            gradient_factors := state.gradient_factors,
+            gradient_reference := core.option.Option.None
+          }
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        ok (core.result.Result.Ok
+          {
+            tissues := state.tissues,
+            oxygen := state.oxygen,
+            environment := state.environment,
+            variant := state.variant,
+            gradient_factors := state.gradient_factors,
+            gradient_reference := core.option.Option.None
+          })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          model.DecoModel (core.convert.From.Blanket error.Error) residual
+    | core.option.Option.Some p =>
+      let r ← error.pressure p error.Field.GradientReference
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let b ←
+          environment.Environment.impl.surface_pressure state.environment
+        let b1 ←
+          core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar p
+            b
+        if b1
+        then
+          ok (core.result.Result.Err (error.Error.InvalidInput
+            error.Field.GradientReference))
+        else
+          let b2 ←
+            core.option.Option.is_none_or
+              model.DecoModel.restore.closure.Insts.CoreOpsFunctionFnOnceTupleBarBool
+              state.gradient_reference state.environment
+          massert b2
+          let r1 ←
+            model.DecoModel.validate
+              {
+                tissues := state.tissues,
+                oxygen := state.oxygen,
+                environment := state.environment,
+                variant := state.variant,
+                gradient_factors := state.gradient_factors,
+                gradient_reference := state.gradient_reference
+              }
+          let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+          match cf1 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok
+              {
+                tissues := state.tissues,
+                oxygen := state.oxygen,
+                environment := state.environment,
+                variant := state.variant,
+                gradient_factors := state.gradient_factors,
+                gradient_reference := state.gradient_reference
+              })
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              model.DecoModel (core.convert.From.Blanket error.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          model.DecoModel (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::set_gradient_factors]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.set_gradient_factors
+  (self : model.DecoModel) (gf : gradient.GradientFactors) :
+  RustM model.DecoModel
+  := do
+  ok { self with gradient_factors := gf }
+
+/-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::reset_otu]:
+    Source: 'src/oxygen.rs'
+    Visibility: public -/
+def oxygen.OxygenExposure.reset_otu
+  (self : oxygen.OxygenExposure) : RustM oxygen.OxygenExposure := do
+  ok { self with otu := units.Scalar.ZERO }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::reset_otu]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.reset_otu
+  (self : model.DecoModel) : RustM model.DecoModel := do
+  let oe ← oxygen.OxygenExposure.reset_otu self.oxygen
+  ok { self with oxygen := oe }
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_pressure]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.record_pressure
+  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
+  (gas1 : gas.Gas) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  let r ← error.pressure ambient error.Field.AmbientPressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← error.nonnegative duration error.Field.Duration
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let b ←
+        units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
+          units.Minutes.ZERO
+      if b
+      then ok (core.result.Result.Ok (), self)
+      else
+        let b1 ←
+          core.cmp.PartialOrd.gt.default
+            units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
+            units.Minutes.ZERO
+        massert b1
+        let self1 ← model.DecoModel.hold_unchecked self ambient duration gas1
+        let r2 ← model.DecoModel.validate self1
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              Unit (core.convert.From.Blanket error.Error) residual
+          ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          Unit (core.convert.From.Blanket error.Error) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+    ok (r1, self)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::record_transit_pressure]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.record_transit_pressure
+  (self : model.DecoModel) («from» : units.Bar) («to» : units.Bar)
+  (duration : units.Minutes) (gas1 : gas.Gas) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  let r ← error.pressure «from» error.Field.StartingPressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← error.pressure «to» error.Field.EndingPressure
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let r2 ← error.nonnegative duration error.Field.Duration
+      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+      match cf2 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let b ←
+          units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
+            units.Minutes.ZERO
+        if b
+        then
+          let b1 ← units.Bar.Insts.CoreCmpPartialEqBar.eq «from» «to»
+          if b1
+          then ok (core.result.Result.Ok (), self)
+          else
+            ok (core.result.Result.Err (error.Error.InvalidInput
+              error.Field.Duration), self)
+        else
+          let b1 ←
+            core.cmp.PartialOrd.gt.default
+              units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
+              units.Minutes.ZERO
+          massert b1
+          let self1 ←
+            model.DecoModel.ramp_unchecked self «from» «to» duration gas1
+          let r3 ← model.DecoModel.validate self1
+          let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+          match cf3 with
+          | core.ops.control_flow.ControlFlow.Continue _ =>
+            ok (core.result.Result.Ok (), self1)
+          | core.ops.control_flow.ControlFlow.Break residual =>
+            let r4 ←
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                Unit (core.convert.From.Blanket error.Error) residual
+            ok (r4, self)
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r3 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            Unit (core.convert.From.Blanket error.Error) residual
+        ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          Unit (core.convert.From.Blanket error.Error) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+    ok (r1, self)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval_at]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.surface_interval_at
+  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
+  (gas1 : gas.Gas) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  let r ← error.pressure ambient error.Field.AmbientPressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let r1 ← error.nonnegative duration error.Field.Duration
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let b ←
+        units.Minutes.Insts.CoreCmpPartialEqMinutes.eq duration
+          units.Minutes.ZERO
+      if b
+      then ok (core.result.Result.Ok (), self)
+      else
+        let b1 ←
+          core.cmp.PartialOrd.gt.default
+            units.Minutes.Insts.CoreCmpPartialOrdMinutes duration
+            units.Minutes.ZERO
+        massert b1
+        let self1 ← model.DecoModel.hold_unchecked self ambient duration gas1
+        let self2 ← model.DecoModel.reset_gradient_reference self1
+        let r2 ← model.DecoModel.validate self2
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue _ =>
+          ok (core.result.Result.Ok (), self2)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              Unit (core.convert.From.Blanket error.Error) residual
+          ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          Unit (core.convert.From.Blanket error.Error) residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        Unit (core.convert.From.Blanket error.Error) residual
+    ok (r1, self)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::surface_interval_on]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.surface_interval_on
+  (self : model.DecoModel) (duration : units.Minutes) (gas1 : gas.Gas) :
+  RustM ((core.result.Result Unit error.Error) × model.DecoModel)
+  := do
+  let b ← environment.Environment.impl.surface_pressure self.environment
+  model.DecoModel.surface_interval_at self b duration gas1
 
 /-- [deco_core::model::{deco_core::model::DecoModel}::owes_at_equilibrium]:
     Source: 'src/model.rs' -/
@@ -6363,2149 +9482,6 @@ def oxygen.OxygenExposure.accumulate
         Unit (core.convert.From.Blanket error.Error) residual
     ok (r1, self)
 
-/-- [deco_core::plan::MAX_STOP_DEPTH]
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def plan.MAX_STOP_DEPTH : RustM units.Meters := units.Meters.new 8500#i64
-
-/-- [deco_core::plan::MAX_RATE_ZONES]
-    Source: 'src/plan.rs' -/
-@[global_simps, irreducible] def plan.MAX_RATE_ZONES : Std.Usize := 3#usize
-
-/-- [deco_core::plan::MAX_SETPOINT_CHANGES]
-    Source: 'src/plan.rs' -/
-@[global_simps, irreducible]
-def plan.MAX_SETPOINT_CHANGES : Std.Usize := 3#usize
-
-/-- [deco_core::plan::LEG_REFINEMENTS]
-    Source: 'src/plan.rs' -/
-@[global_simps, irreducible] def plan.LEG_REFINEMENTS : Std.U32 := 64#u32
-
-/-- [deco_core::plan::MAX_PLAN_ITERATIONS]
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[global_simps, irreducible]
-def plan.MAX_PLAN_ITERATIONS : Std.U32 := 100000#u32
-
-/-- [deco_core::plan::{deco_core::plan::Stop}::held]:
-    Source: 'src/plan.rs' -/
-def plan.Stop.held
-  (depth : units.Meters) (duration : units.Minutes) (gas1 : gas.Gas)
-  (broken : units.Minutes) (breath : model.Breath) :
-  RustM plan.Stop
-  := do
-  match breath with
-  | model.Breath.Open _ =>
-    ok
-      {
-        depth,
-        duration,
-        gas := gas1,
-        break_minutes := broken,
-        break_gas := core.option.Option.None
-      }
-  | model.Breath.Broken _ breaks =>
-    let b ←
-      core.cmp.PartialOrd.gt.default
-        units.Minutes.Insts.CoreCmpPartialOrdMinutes broken units.Minutes.ZERO
-    if b
-    then
-      ok
-        {
-          depth,
-          duration,
-          gas := gas1,
-          break_minutes := broken,
-          break_gas := (core.option.Option.Some breaks.gas)
-        }
-    else
-      ok
-        {
-          depth,
-          duration,
-          gas := gas1,
-          break_minutes := broken,
-          break_gas := core.option.Option.None
-        }
-  | model.Breath.Loop _ =>
-    ok
-      {
-        depth,
-        duration,
-        gas := gas1,
-        break_minutes := broken,
-        break_gas := core.option.Option.None
-      }
-
-/-- [deco_core::plan::stop_depth_above]:
-    Source: 'src/plan.rs' -/
-def plan.stop_depth_above
-  (depth : units.Meters) (interval : units.Meters) : RustM units.Meters := do
-  let o ← core.num.I64.checked_div depth interval
-  let stops ← core.option.Option.unwrap_or o 0#i64
-  let i ← core.num.I64.saturating_mul stops interval
-  ok i
-
-/-- [deco_core::plan::next_stop_depth]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.next_stop_depth
-  (ceiling1 : units.Meters) (interval : units.Meters) :
-  RustM units.Meters
-  := do
-  let ceiling2 ← units.Meters.non_negative ceiling1
-  let b ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      interval units.Meters.ZERO
-  if b
-  then ok ceiling2
-  else
-    let above ← plan.stop_depth_above ceiling2 interval
-    let b1 ←
-      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        above ceiling2
-    let depth ←
-      if b1
-      then units.Meters.Insts.CoreOpsArithAddMetersMeters.add above interval
-      else ok above
-    let b2 ←
-      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        depth ceiling2
-    massert b2
-    ok depth
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::zones]:
-    Source: 'src/plan.rs' -/
-def plan.AscentConfig.zones
-  (self : plan.AscentConfig) : RustM (Slice plan.RateZone) := do
-  let i ← core.Usize.Insts.CoreConvertFromU8.from self.rate_zone_count
-  let count ← core.Usize.Insts.CoreCmpOrd.min i plan.MAX_RATE_ZONES
-  let s ← core.array.Array.as_slice self.rate_zones
-  let o ←
-    core.slice.Slice.get
-      (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
-      plan.RateZone) s { «end» := count }
-  core.option.Option.unwrap_or_default
-    (core.Shared0Slice.Insts.CoreDefaultDefault plan.RateZone) o
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::ascent_rate_at]: loop body 0:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def plan.AscentConfig.ascent_rate_at_loop.body
-  (m : units.Meters) (depth : units.Meters)
-  (iter : core.slice.iter.Iter plan.RateZone) (rate : units.Meters)
-  (shallowest : units.Meters) :
-  RustM (ControlFlow ((core.slice.iter.Iter plan.RateZone) × units.Meters ×
-    units.Meters) units.Meters)
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done rate)
-  | core.option.Option.Some zone =>
-    let «from» ← plan.next_stop_depth zone.depth m
-    let b ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        depth «from»
-    if b
-    then
-      let b1 ←
-        core.cmp.PartialOrd.lt.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters «from» shallowest
-      if b1
-      then ok (cont (iter1, zone.rate, «from»))
-      else ok (cont (iter1, rate, shallowest))
-    else ok (cont (iter1, rate, shallowest))
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::ascent_rate_at]: loop 0:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[rust_loop]
-def plan.AscentConfig.ascent_rate_at_loop
-  (iter : core.slice.iter.Iter plan.RateZone) (m : units.Meters)
-  (depth : units.Meters) (rate : units.Meters) (shallowest : units.Meters) :
-  RustM units.Meters
-  := do
-  loop
-    (fun (iter1, rate1, shallowest1) =>
-      plan.AscentConfig.ascent_rate_at_loop.body m depth iter1 rate1
-      shallowest1)
-    (iter, rate, shallowest)
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::ascent_rate_at]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.AscentConfig.ascent_rate_at
-  (self : plan.AscentConfig) (depth : units.Meters) : RustM units.Meters := do
-  let s ← plan.AscentConfig.zones self
-  let iter ←
-    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      s
-  let rate ←
-    plan.AscentConfig.ascent_rate_at_loop iter self.stop_interval depth
-      self.ascent_rate core.num.I64.MAX
-  match self.surfacing_rate with
-  | core.option.Option.None => ok rate
-  | core.option.Option.Some surfacing =>
-    let b ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        depth self.last_stop
-    if b
-    then ok surfacing
-    else ok rate
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoints]:
-    Source: 'src/plan.rs' -/
-def plan.AscentConfig.setpoints
-  (self : plan.AscentConfig) : RustM (Slice plan.SetpointChange) := do
-  let i ← core.Usize.Insts.CoreConvertFromU8.from self.setpoint_change_count
-  let count ← core.Usize.Insts.CoreCmpOrd.min i plan.MAX_SETPOINT_CHANGES
-  let s ← core.array.Array.as_slice self.setpoint_changes
-  let o ←
-    core.slice.Slice.get
-      (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
-      plan.SetpointChange) s { «end» := count }
-  core.option.Option.unwrap_or_default
-    (core.Shared0Slice.Insts.CoreDefaultDefault plan.SetpointChange) o
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_change_depth]:
-    Source: 'src/plan.rs' -/
-def plan.AscentConfig.setpoint_change_depth
-  (self : plan.AscentConfig) (change : plan.SetpointChange) :
-  RustM units.Meters
-  := do
-  plan.stop_depth_above change.depth self.stop_interval
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_at]: loop body 0:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[rust_loop_body]
-def plan.AscentConfig.setpoint_at_loop.body
-  (self : plan.AscentConfig) (depth : units.Meters)
-  (iter : core.slice.iter.Iter plan.SetpointChange) (setpoint : units.Bar)
-  (shallowest : units.Meters) :
-  RustM (ControlFlow ((core.slice.iter.Iter plan.SetpointChange) × units.Bar
-    × units.Meters) units.Bar)
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done setpoint)
-  | core.option.Option.Some change =>
-    let «from» ← plan.AscentConfig.setpoint_change_depth self change
-    let b ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        depth «from»
-    if b
-    then
-      let b1 ←
-        core.cmp.PartialOrd.lt.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters «from» shallowest
-      if b1
-      then ok (cont (iter1, change.setpoint, «from»))
-      else ok (cont (iter1, setpoint, shallowest))
-    else ok (cont (iter1, setpoint, shallowest))
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_at]: loop 0:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-@[rust_loop]
-def plan.AscentConfig.setpoint_at_loop
-  (iter : core.slice.iter.Iter plan.SetpointChange) (self : plan.AscentConfig)
-  (depth : units.Meters) (setpoint : units.Bar) (shallowest : units.Meters) :
-  RustM units.Bar
-  := do
-  loop
-    (fun (iter1, setpoint1, shallowest1) =>
-      plan.AscentConfig.setpoint_at_loop.body self depth iter1 setpoint1
-      shallowest1)
-    (iter, setpoint, shallowest)
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::setpoint_at]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.AscentConfig.setpoint_at
-  (self : plan.AscentConfig) (depth : units.Meters) (deep : units.Bar) :
-  RustM units.Bar
-  := do
-  let s ← plan.AscentConfig.setpoints self
-  let iter ←
-    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      s
-  plan.AscentConfig.setpoint_at_loop iter self depth deep core.num.I64.MAX
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::oxygen_breaks]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.AscentConfig.oxygen_breaks
-  (self : plan.AscentConfig) :
-  RustM (core.option.Option (Std.U32 × Std.U32))
-  := do
-  if self.break_on_minutes = 0#u32
-  then ok core.option.Option.None
-  else
-    ok (core.option.Option.Some (self.break_on_minutes,
-      self.break_off_minutes))
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::switch_hold]:
-    Source: 'src/plan.rs' -/
-def plan.AscentConfig.switch_hold
-  (self : plan.AscentConfig) (arrived : gas.Gas) (stop_gas : gas.Gas) :
-  RustM Std.U32
-  := do
-  let b ← gas.Gas.Insts.CoreCmpPartialEqGas.eq arrived stop_gas
-  if b
-  then ok 0#u32
-  else ok self.gas_switch_minutes
-
-/-- [deco_core::plan::stop_setting]:
-    Source: 'src/plan.rs' -/
-def plan.stop_setting
-  (value : units.Meters) (field : error.Field) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let b ←
-    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      value units.Meters.ZERO
-  if b
-  then
-    let m ← plan.MAX_STOP_DEPTH
-    let b1 ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        value m
-    if b1
-    then ok (core.result.Result.Ok ())
-    else ok (core.result.Result.Err (error.Error.InvalidInput field))
-  else ok (core.result.Result.Err (error.Error.InvalidInput field))
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.AscentConfig.check_rate_zones_loop.body
-  (iter : core.slice.iter.Iter plan.RateZone) (left : Std.U8) :
-  RustM (ControlFlow ((core.slice.iter.Iter plan.RateZone) × Std.U8)
-    (core.result.Result Unit error.Error))
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done (core.result.Result.Ok ()))
-  | core.option.Option.Some zone =>
-    if left > 0#u8
-    then
-      let i := zone.depth
-      let r ← error.positive i error.Field.AscentRateZone
-      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let i1 := zone.rate
-        let r1 ← error.positive i1 error.Field.AscentRateZone
-        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let left1 ← core.num.U8.saturating_sub left 1#u8
-          ok (cont (iter1, left1))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              Unit (core.convert.From.Blanket error.Error) residual
-          ok (done r2)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            Unit (core.convert.From.Blanket error.Error) residual
-        ok (done r1)
-    else
-      let left1 ← core.num.U8.saturating_sub left 1#u8
-      ok (cont (iter1, left1))
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.AscentConfig.check_rate_zones_loop
-  (iter : core.slice.iter.Iter plan.RateZone) (left : Std.U8) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  loop
-    (fun (iter1, left1) => plan.AscentConfig.check_rate_zones_loop.body iter1
-      left1)
-    (iter, left)
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_rate_zones]:
-    Source: 'src/plan.rs' -/
-def plan.AscentConfig.check_rate_zones
-  (self : plan.AscentConfig) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let s ← core.array.Array.as_slice self.rate_zones
-  let iter ← core.slice.Slice.iter s
-  plan.AscentConfig.check_rate_zones_loop iter self.rate_zone_count
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_setpoint_changes]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.AscentConfig.check_setpoint_changes_loop.body
-  (iter : core.slice.iter.Iter plan.SetpointChange) (left : Std.U8) :
-  RustM (ControlFlow ((core.slice.iter.Iter plan.SetpointChange) × Std.U8)
-    (core.result.Result Unit error.Error))
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done (core.result.Result.Ok ()))
-  | core.option.Option.Some change =>
-    if left > 0#u8
-    then
-      let i := change.depth
-      let r ← error.positive i error.Field.SetpointChange
-      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let r1 ← error.pressure change.setpoint error.Field.SetpointChange
-        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let left1 ← core.num.U8.saturating_sub left 1#u8
-          ok (cont (iter1, left1))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              Unit (core.convert.From.Blanket error.Error) residual
-          ok (done r2)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            Unit (core.convert.From.Blanket error.Error) residual
-        ok (done r1)
-    else
-      let left1 ← core.num.U8.saturating_sub left 1#u8
-      ok (cont (iter1, left1))
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_setpoint_changes]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.AscentConfig.check_setpoint_changes_loop
-  (iter : core.slice.iter.Iter plan.SetpointChange) (left : Std.U8) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  loop
-    (fun (iter1, left1) => plan.AscentConfig.check_setpoint_changes_loop.body
-      iter1 left1)
-    (iter, left)
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::check_setpoint_changes]:
-    Source: 'src/plan.rs' -/
-def plan.AscentConfig.check_setpoint_changes
-  (self : plan.AscentConfig) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let s ← core.array.Array.as_slice self.setpoint_changes
-  let iter ← core.slice.Slice.iter s
-  plan.AscentConfig.check_setpoint_changes_loop iter self.setpoint_change_count
-
-/-- [deco_core::plan::{deco_core::plan::AscentConfig}::validate]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.AscentConfig.validate
-  (self : plan.AscentConfig) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let r ← plan.stop_setting self.stop_interval error.Field.StopInterval
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let i := self.ascent_rate
-    let r1 ← error.positive i error.Field.AscentRate
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← error.pressure self.max_ppo2 error.Field.MaxPpo2
-      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let r3 ← plan.stop_setting self.last_stop error.Field.LastStop
-        let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-        match cf3 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let i1 := self.gas_switch_tolerance
-          let r4 ← error.nonnegative i1 error.Field.GasSwitchTolerance
-          let cf4 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
-          match cf4 with
-          | core.ops.control_flow.ControlFlow.Continue _ =>
-            if self.max_iterations = 0#u32
-            then
-              ok (core.result.Result.Err (error.Error.InvalidInput
-                error.Field.MaxIterations))
-            else
-              if self.max_iterations > plan.MAX_PLAN_ITERATIONS
-              then
-                ok (core.result.Result.Err (error.Error.InvalidInput
-                  error.Field.MaxIterations))
-              else
-                if self.max_stop_minutes = 0#u32
-                then
-                  ok (core.result.Result.Err (error.Error.InvalidInput
-                    error.Field.MaxStop))
-                else
-                  if self.max_stop_minutes > plan.MAX_STOP_MINUTES
-                  then
-                    ok (core.result.Result.Err (error.Error.InvalidInput
-                      error.Field.MaxStop))
-                  else
-                    match self.surfacing_rate with
-                    | core.option.Option.None =>
-                      let i2 ←
-                        core.Usize.Insts.CoreConvertFromU8.from
-                          self.rate_zone_count
-                      if i2 > plan.MAX_RATE_ZONES
-                      then
-                        ok (core.result.Result.Err (error.Error.InvalidInput
-                          error.Field.AscentRateZone))
-                      else
-                        if (self.break_on_minutes = 0#u32) !=
-                          (self.break_off_minutes = 0#u32)
-                        then
-                          ok (core.result.Result.Err (error.Error.InvalidInput
-                            error.Field.OxygenBreak))
-                        else
-                          let i3 := self.break_above_ppo2
-                          let r5 ← error.positive i3 error.Field.OxygenBreak
-                          let cf5 ←
-                            core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                              r5
-                          match cf5 with
-                          | core.ops.control_flow.ControlFlow.Continue _ =>
-                            let i4 ←
-                              core.Usize.Insts.CoreConvertFromU8.from
-                                self.setpoint_change_count
-                            if i4 > plan.MAX_SETPOINT_CHANGES
-                            then
-                              ok (core.result.Result.Err
-                                (error.Error.InvalidInput
-                                error.Field.SetpointChange))
-                            else
-                              let r6 ←
-                                plan.AscentConfig.check_setpoint_changes self
-                              let cf6 ←
-                                core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                  r6
-                              match cf6 with
-                              | core.ops.control_flow.ControlFlow.Continue _ =>
-                                let r7 ←
-                                  plan.AscentConfig.check_rate_zones self
-                                let cf7 ←
-                                  core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                    r7
-                                match cf7 with
-                                | core.ops.control_flow.ControlFlow.Continue _
-                                  =>
-                                  let i5 := self.min_ppo2
-                                  let r8 ←
-                                    error.nonnegative i5 error.Field.MinPpo2
-                                  let cf8 ←
-                                    core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                      r8
-                                  match cf8 with
-                                  | core.ops.control_flow.ControlFlow.Continue
-                                    _ =>
-                                    let b ←
-                                      core.cmp.PartialOrd.gt.default
-                                        units.Bar.Insts.CoreCmpPartialOrdBar
-                                        self.min_ppo2 self.max_ppo2
-                                    if b
-                                    then
-                                      ok (core.result.Result.Err
-                                        (error.Error.InvalidInput
-                                        error.Field.MinPpo2))
-                                    else
-                                      if self.gas_switch_minutes >
-                                        self.max_stop_minutes
-                                      then
-                                        ok (core.result.Result.Err
-                                          (error.Error.InvalidInput
-                                          error.Field.GasSwitchStop))
-                                      else
-                                        let b1 ←
-                                          core.cmp.PartialOrd.gt.default
-                                            units.Meters.Insts.CoreCmpPartialOrdMeters
-                                            self.stop_interval
-                                            units.Meters.ZERO
-                                        massert b1
-                                        let b2 ←
-                                          core.cmp.PartialOrd.gt.default
-                                            units.Meters.Insts.CoreCmpPartialOrdMeters
-                                            self.ascent_rate units.Meters.ZERO
-                                        massert b2
-                                        massert (self.max_iterations > 0#u32)
-                                        ok (core.result.Result.Ok ())
-                                  | core.ops.control_flow.ControlFlow.Break
-                                    residual =>
-                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                      Unit (core.convert.From.Blanket
-                                      error.Error) residual
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                    Unit (core.convert.From.Blanket
-                                    error.Error) residual
-                              | core.ops.control_flow.ControlFlow.Break
-                                residual =>
-                                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                  Unit (core.convert.From.Blanket error.Error)
-                                  residual
-                          | core.ops.control_flow.ControlFlow.Break residual =>
-                            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                              Unit (core.convert.From.Blanket error.Error)
-                              residual
-                    | core.option.Option.Some surfacing =>
-                      let r5 ←
-                        error.positive surfacing error.Field.SurfacingRate
-                      let cf5 ←
-                        core.result.Result.Insts.CoreOpsTry_traitTry.branch r5
-                      match cf5 with
-                      | core.ops.control_flow.ControlFlow.Continue _ =>
-                        let i2 ←
-                          core.Usize.Insts.CoreConvertFromU8.from
-                            self.rate_zone_count
-                        if i2 > plan.MAX_RATE_ZONES
-                        then
-                          ok (core.result.Result.Err (error.Error.InvalidInput
-                            error.Field.AscentRateZone))
-                        else
-                          if (self.break_on_minutes = 0#u32) !=
-                            (self.break_off_minutes = 0#u32)
-                          then
-                            ok (core.result.Result.Err
-                              (error.Error.InvalidInput
-                              error.Field.OxygenBreak))
-                          else
-                            let i3 := self.break_above_ppo2
-                            let r6 ←
-                              error.positive i3 error.Field.OxygenBreak
-                            let cf6 ←
-                              core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                r6
-                            match cf6 with
-                            | core.ops.control_flow.ControlFlow.Continue _ =>
-                              let i4 ←
-                                core.Usize.Insts.CoreConvertFromU8.from
-                                  self.setpoint_change_count
-                              if i4 > plan.MAX_SETPOINT_CHANGES
-                              then
-                                ok (core.result.Result.Err
-                                  (error.Error.InvalidInput
-                                  error.Field.SetpointChange))
-                              else
-                                let r7 ←
-                                  plan.AscentConfig.check_setpoint_changes self
-                                let cf7 ←
-                                  core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                    r7
-                                match cf7 with
-                                | core.ops.control_flow.ControlFlow.Continue _
-                                  =>
-                                  let r8 ←
-                                    plan.AscentConfig.check_rate_zones self
-                                  let cf8 ←
-                                    core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                      r8
-                                  match cf8 with
-                                  | core.ops.control_flow.ControlFlow.Continue
-                                    _ =>
-                                    let i5 := self.min_ppo2
-                                    let r9 ←
-                                      error.nonnegative i5 error.Field.MinPpo2
-                                    let cf9 ←
-                                      core.result.Result.Insts.CoreOpsTry_traitTry.branch
-                                        r9
-                                    match cf9 with
-                                    |
-                                      core.ops.control_flow.ControlFlow.Continue
-                                      _ =>
-                                      let b ←
-                                        core.cmp.PartialOrd.gt.default
-                                          units.Bar.Insts.CoreCmpPartialOrdBar
-                                          self.min_ppo2 self.max_ppo2
-                                      if b
-                                      then
-                                        ok (core.result.Result.Err
-                                          (error.Error.InvalidInput
-                                          error.Field.MinPpo2))
-                                      else
-                                        if self.gas_switch_minutes >
-                                          self.max_stop_minutes
-                                        then
-                                          ok (core.result.Result.Err
-                                            (error.Error.InvalidInput
-                                            error.Field.GasSwitchStop))
-                                        else
-                                          let b1 ←
-                                            core.cmp.PartialOrd.gt.default
-                                              units.Meters.Insts.CoreCmpPartialOrdMeters
-                                              self.stop_interval
-                                              units.Meters.ZERO
-                                          massert b1
-                                          let b2 ←
-                                            core.cmp.PartialOrd.gt.default
-                                              units.Meters.Insts.CoreCmpPartialOrdMeters
-                                              self.ascent_rate
-                                              units.Meters.ZERO
-                                          massert b2
-                                          massert (self.max_iterations > 0#u32)
-                                          ok (core.result.Result.Ok ())
-                                    | core.ops.control_flow.ControlFlow.Break
-                                      residual =>
-                                      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                        Unit (core.convert.From.Blanket
-                                        error.Error) residual
-                                  | core.ops.control_flow.ControlFlow.Break
-                                    residual =>
-                                    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                      Unit (core.convert.From.Blanket
-                                      error.Error) residual
-                                | core.ops.control_flow.ControlFlow.Break
-                                  residual =>
-                                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                    Unit (core.convert.From.Blanket
-                                    error.Error) residual
-                            | core.ops.control_flow.ControlFlow.Break residual
-                              =>
-                              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                                Unit (core.convert.From.Blanket error.Error)
-                                residual
-                      | core.ops.control_flow.ControlFlow.Break residual =>
-                        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                          Unit (core.convert.From.Blanket error.Error) residual
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              Unit (core.convert.From.Blanket error.Error) residual
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            Unit (core.convert.From.Blanket error.Error) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          Unit (core.convert.From.Blanket error.Error) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.Error) residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::plan::next_trial]:
-    Source: 'src/plan.rs' -/
-def plan.next_trial
-  (minutes : Std.U32) (max_stop : Std.U32) :
-  RustM (core.result.Result Std.U32 error.PlanError)
-  := do
-  if minutes >= max_stop
-  then ok (core.result.Result.Err error.PlanError.StopTooLong)
-  else
-    let i ← core.num.U32.saturating_mul minutes 2#u32
-    let i1 ← core.U32.Insts.CoreCmpOrd.max i 1#u32
-    let next ← core.U32.Insts.CoreCmpOrd.min i1 max_stop
-    massert (next > minutes)
-    massert (next <= max_stop)
-    ok (core.result.Result.Ok next)
-
-/-- [deco_core::plan::{deco_core::plan::HoldSearch}::advance]:
-    Source: 'src/plan.rs' -/
-def plan.HoldSearch.advance
-  (self : plan.HoldSearch) (cleared : Bool) (max_stop : Std.U32) :
-  RustM ((core.result.Result (core.option.Option Std.U32) error.PlanError) ×
-    plan.HoldSearch)
-  := do
-  let (i, o) ←
-    if cleared
-    then ok (self.lo, core.option.Option.Some self.trial)
-    else ok (self.trial, self.hi)
-  match o with
-  | core.option.Option.None =>
-    let r ← plan.next_trial self.trial max_stop
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok core.option.Option.None,
-        { lo := i, hi := core.option.Option.None, trial := val })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          (core.option.Option Std.U32) (core.convert.From.Blanket
-          error.PlanError) residual
-      ok (r1, { self with lo := i, hi := core.option.Option.None })
-  | core.option.Option.Some hi =>
-    let gap ← core.num.U32.saturating_sub hi i
-    massert (gap >= 1#u32)
-    if gap <= 1#u32
-    then ok (core.result.Result.Ok o, { self with lo := i, hi := o })
-    else
-      let i1 ← gap / 2#u32
-      let i2 ← core.num.U32.saturating_add i i1
-      ok (core.result.Result.Ok core.option.Option.None,
-        { lo := i, hi := o, trial := i2 })
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::settle]:
-    Source: 'src/plan.rs' -/
-def plan.AscentPlanner.settle
-  (self : plan.AscentPlanner) (gas1 : model.Breath) (minutes : Std.U32) :
-  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner)
-  := do
-  massert (minutes > 0#u32)
-  let i ← core.I64.Insts.CoreConvertFromU32.from minutes
-  let duration ← units.Minutes.new i
-  let (r, probe) ←
-    model.DecoModel.record_on self.probe self.depth duration gas1
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    match gas1 with
-    | model.Breath.Open gas2 =>
-      let m ←
-        units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
-          self.stop_time duration
-      let stop ← plan.Stop.held self.depth duration gas2 val gas1
-      ok (core.result.Result.Ok (plan.AscentStep.Stop stop),
-        { self with probe, stop_time := m, phase := plan.Phase.Travel })
-    | model.Breath.Broken gas2 _ =>
-      let m ←
-        units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
-          self.stop_time duration
-      let stop ← plan.Stop.held self.depth duration gas2 val gas1
-      ok (core.result.Result.Ok (plan.AscentStep.Stop stop),
-        { self with probe, stop_time := m, phase := plan.Phase.Travel })
-    | model.Breath.Loop ccr1 =>
-      let e ← model.DecoModel.impl.environment probe
-      let b ← environment.Environment.ambient_at e self.depth
-      let r1 ← ccr.Rebreather.loop_gas ccr1 b
-      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let m ←
-          units.Minutes.Insts.CoreOpsArithAddAssignMinutes.add_assign
-            self.stop_time duration
-        let stop ← plan.Stop.held self.depth duration val1 val gas1
-        ok (core.result.Result.Ok (plan.AscentStep.Stop stop),
-          { self with probe, stop_time := m, phase := plan.Phase.Travel })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-        ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-    ok (r1, self)
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::try_hold]:
-    Source: 'src/plan.rs' -/
-def plan.AscentPlanner.try_hold
-  (self : plan.AscentPlanner) (gas1 : model.Breath) (next_up : units.Meters)
-  (floor : Std.U32) (search : plan.HoldSearch) :
-  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner)
-  := do
-  massert (search.trial > 0#u32)
-  let i ← core.I64.Insts.CoreConvertFromU32.from search.trial
-  let trial ← units.Minutes.new i
-  let r ← model.DecoModel.ceiling_after_on self.probe self.depth trial gas1
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let cleared ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        val next_up
-    let (r1, search1) ←
-      plan.HoldSearch.advance search cleared self.config.max_stop_minutes
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val1 =>
-      match val1 with
-      | core.option.Option.None =>
-        ok (core.result.Result.Ok plan.AscentStep.Working,
-          { self with phase := (plan.Phase.Hold gas1 next_up floor search1) })
-      | core.option.Option.Some minutes =>
-        let i1 ← core.U32.Insts.CoreCmpOrd.max minutes floor
-        plan.AscentPlanner.settle self gas1 i1
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
-      ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-    ok (r1, self)
-
-/-- [deco_core::units::{impl core::ops::arith::Sub<deco_core::units::Meters, deco_core::units::Meters> for deco_core::units::Meters}::sub]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Meters.Insts.CoreOpsArithSubMetersMeters.sub
-  (self : units.Meters) (rhs : units.Meters) : RustM units.Meters := do
-  let i ← core.num.I64.saturating_sub self rhs
-  ok i
-
-/-- [deco_core::plan::next_up]:
-    Source: 'src/plan.rs' -/
-def plan.next_up
-  (depth : units.Meters) (config : plan.AscentConfig) :
-  RustM (core.result.Result units.Meters error.PlanError)
-  := do
-  let b ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      depth config.last_stop
-  let next_up ←
-    if b
-    then ok units.Meters.ZERO
-    else
-      do
-      let m ←
-        units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth
-          config.stop_interval
-      units.Meters.non_negative m
-  let b1 ←
-    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      next_up depth
-  if b1
-  then ok (core.result.Result.Err error.PlanError.NoProgress)
-  else
-    let b2 ←
-      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        next_up units.Meters.ZERO
-    massert b2
-    ok (core.result.Result.Ok next_up)
-
-/-- [deco_core::plan::stop_at_or_below]:
-    Source: 'src/plan.rs' -/
-def plan.stop_at_or_below
-  (ceiling1 : units.Meters) (config : plan.AscentConfig) :
-  RustM units.Meters
-  := do
-  let stop ← plan.next_stop_depth ceiling1 config.stop_interval
-  let b ←
-    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      stop units.Meters.ZERO
-  let stop1 ←
-    if b
-    then
-      do
-      let b1 ←
-        core.cmp.PartialOrd.lt.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters stop config.last_stop
-      if b1
-      then ok config.last_stop
-      else ok stop
-    else ok stop
-  let b1 ←
-    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      stop1 units.Meters.ZERO
-  massert b1
-  ok stop1
-
-/-- [deco_core::plan::next_target]:
-    Source: 'src/plan.rs' -/
-def plan.next_target
-  (ceiling1 : units.Meters) (depth : units.Meters) (config : plan.AscentConfig)
-  :
-  RustM units.Meters
-  := do
-  let m ← plan.stop_at_or_below ceiling1 config
-  let target ← core.cmp.Ord.min.default units.Meters.Insts.CoreCmpOrd m depth
-  let b ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      target depth
-  massert b
-  let b1 ←
-    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      target units.Meters.ZERO
-  massert b1
-  ok target
-
-/-- [deco_core::plan::totals]:
-    Source: 'src/plan.rs' -/
-def plan.totals
-  (probe : model.DecoModel) (stop_time : units.Minutes)
-  (travel_time : units.Minutes) (started_above_ceiling : Bool) :
-  RustM (core.result.Result plan.AscentTotals error.PlanError)
-  := do
-  let b ← model.DecoModel.in_decompression probe
-  if b
-  then ok (core.result.Result.Err error.PlanError.NoProgress)
-  else
-    let total ←
-      units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add stop_time
-        travel_time
-    let b1 ←
-      core.cmp.PartialOrd.le.default
-        units.Minutes.Insts.CoreCmpPartialOrdMinutes stop_time total
-    massert b1
-    ok (core.result.Result.Ok
-      { time_to_surface := total, stop_time, started_above_ceiling })
-
-/-- [deco_core::plan::rate_change_at]:
-    Source: 'src/plan.rs' -/
-def plan.rate_change_at
-  (boundary : units.Meters) (depth : units.Meters) («end» : units.Meters)
-  (config : plan.AscentConfig) :
-  RustM units.Meters
-  := do
-  let b ←
-    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      boundary «end»
-  let between ←
-    if b
-    then
-      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        boundary depth
-    else ok false
-  if between
-  then
-    let m ← plan.AscentConfig.ascent_rate_at config boundary
-    let m1 ← plan.AscentConfig.ascent_rate_at config depth
-    let b1 ←
-      core.cmp.PartialEq.ne.default units.Meters.Insts.CoreCmpPartialEqMeters m
-        m1
-    if b1
-    then ok boundary
-    else ok «end»
-  else ok «end»
-
-/-- [deco_core::plan::rate_change_between]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.rate_change_between_loop.body
-  (depth : units.Meters) (config : plan.AscentConfig)
-  (iter : core.slice.iter.Iter plan.RateZone) («end» : units.Meters) :
-  RustM (ControlFlow ((core.slice.iter.Iter plan.RateZone) × units.Meters)
-    (plan.AscentConfig × units.Meters))
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done (config, «end»))
-  | core.option.Option.Some zone =>
-    let boundary ← plan.next_stop_depth zone.depth config.stop_interval
-    let end1 ← plan.rate_change_at boundary depth «end» config
-    ok (cont (iter1, end1))
-
-/-- [deco_core::plan::rate_change_between]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.rate_change_between_loop
-  (iter : core.slice.iter.Iter plan.RateZone) (depth : units.Meters)
-  (config : plan.AscentConfig) («end» : units.Meters) :
-  RustM (plan.AscentConfig × units.Meters)
-  := do
-  loop
-    (fun (iter1, end1) => plan.rate_change_between_loop.body depth config iter1
-      end1)
-    (iter, «end»)
-
-/-- [deco_core::plan::rate_change_between]:
-    Source: 'src/plan.rs' -/
-def plan.rate_change_between
-  (depth : units.Meters) («end» : units.Meters) (config : plan.AscentConfig)
-  :
-  RustM units.Meters
-  := do
-  let s ← plan.AscentConfig.zones config
-  let iter ←
-    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      s
-  let (config1, end1) ←
-    plan.rate_change_between_loop iter depth config «end»
-  let end2 ← plan.rate_change_at config1.last_stop depth end1 config1
-  let b ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      end2 depth
-  massert b
-  ok end2
-
-/-- [deco_core::plan::time_for]:
-    Source: 'src/plan.rs' -/
-def plan.time_for
-  (distance : units.Meters) (rate : units.Meters) : RustM units.Minutes := do
-  let b ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      distance units.Meters.ZERO
-  if b
-  then ok units.Minutes.ZERO
-  else
-    let i ← core.num.I64.saturating_mul distance 60000#i64
-    let i1 ← rate / 2#i64
-    let i2 ← core.num.I64.saturating_add i i1
-    let o ← core.num.I64.checked_div i2 rate
-    let millis ← core.option.Option.unwrap_or o core.num.I64.MAX
-    let i3 ← core.I64.Insts.CoreCmpOrd.max millis 1#i64
-    ok i3
-
-/-- [deco_core::plan::settle_loop_leg]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.settle_loop_leg_loop.body
-  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
-  (ccr1 : ccr.Rebreather) (config : plan.AscentConfig) (rate : units.Meters)
-  (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
-  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
-    (core.result.Result (units.Meters × units.Minutes) error.PlanError))
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.U32.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None =>
-    ok (done (core.result.Result.Err error.PlanError.NoProgress))
-  | core.option.Option.Some _ =>
-    let m ←
-      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
-    let duration ← plan.time_for m rate
-    let r ←
-      model.DecoModel.ceiling_after_loop_transit probe «from» «to» duration
-        ccr1
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let deeper ← plan.next_target val «from» config
-      let b ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
-      if b
-      then
-        let b1 ←
-          core.cmp.PartialOrd.ge.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «end»
-        massert b1
-        ok (done (core.result.Result.Ok («to», duration)))
-      else ok (cont (iter1, deeper))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          (units.Meters × units.Minutes)
-          error.PlanError.Insts.CoreConvertFromError residual
-      ok (done r1)
-
-/-- [deco_core::plan::settle_loop_leg]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.settle_loop_leg_loop
-  (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
-  («from» : units.Meters) («end» : units.Meters) (ccr1 : ccr.Rebreather)
-  (config : plan.AscentConfig) («to» : units.Meters) (rate : units.Meters) :
-  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
-  := do
-  loop
-    (fun (iter1, to1) => plan.settle_loop_leg_loop.body probe «from» «end»
-      ccr1 config rate iter1 to1)
-    (iter, «to»)
-
-/-- [deco_core::plan::settle_loop_leg]:
-    Source: 'src/plan.rs' -/
-def plan.settle_loop_leg
-  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
-  (ccr1 : ccr.Rebreather) (config : plan.AscentConfig) :
-  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
-  := do
-  let rate ← plan.AscentConfig.ascent_rate_at config «from»
-  plan.settle_loop_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
-    probe «from» «end» ccr1 config «end» rate
-
-/-- [deco_core::plan::{deco_core::plan::HoldSearch}::new]:
-    Source: 'src/plan.rs' -/
-def plan.HoldSearch.new : RustM plan.HoldSearch := do
-  ok { lo := 0#u32, hi := core.option.Option.None, trial := 1#u32 }
-
-/-- [deco_core::plan::check_progress]:
-    Source: 'src/plan.rs' -/
-def plan.check_progress
-  («from» : units.Meters) («to» : units.Meters) :
-  RustM (core.result.Result Unit error.PlanError)
-  := do
-  let b ←
-    core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      «to» «from»
-  if b
-  then ok (core.result.Result.Ok ())
-  else ok (core.result.Result.Err error.PlanError.NoProgress)
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::arrive]:
-    Source: 'src/plan.rs' -/
-def plan.AscentPlanner.arrive
-  (self : plan.AscentPlanner) (probe : model.DecoModel) (depth : units.Meters)
-  (travel_time : units.Minutes) (phase : plan.Phase) :
-  RustM plan.AscentPlanner
-  := do
-  ok { self with probe, depth, travel_time, phase }
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.AscentPlanner.travel_loop_loop.body
-  (deep : ccr.Rebreather) («from» : units.Meters)
-  (config : plan.AscentConfig) (ccr1 : ccr.Rebreather)
-  (iter : core.slice.iter.Iter plan.SetpointChange) («to» : units.Meters) :
-  RustM (ControlFlow ((core.slice.iter.Iter plan.SetpointChange) ×
-    units.Meters) units.Meters)
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done «to»)
-  | core.option.Option.Some change =>
-    let «at» ← plan.AscentConfig.setpoint_change_depth config change
-    let b ← ccr.Rebreather.impl.setpoint deep
-    let b1 ← plan.AscentConfig.setpoint_at config «at» b
-    let b2 ← ccr.Rebreather.impl.setpoint ccr1
-    let differs ←
-      core.cmp.PartialEq.ne.default units.Bar.Insts.CoreCmpPartialEqBar b1 b2
-    let b3 ←
-      core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        «at» «to»
-    if b3
-    then
-      let b4 ←
-        core.cmp.PartialOrd.lt.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters «at» «from»
-      if b4
-      then
-        if differs
-        then ok (cont (iter1, «at»))
-        else ok (cont (iter1, «to»))
-      else ok (cont (iter1, «to»))
-    else ok (cont (iter1, «to»))
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.AscentPlanner.travel_loop_loop
-  (iter : core.slice.iter.Iter plan.SetpointChange) (deep : ccr.Rebreather)
-  («from» : units.Meters) (config : plan.AscentConfig)
-  (ccr1 : ccr.Rebreather) («to» : units.Meters) :
-  RustM units.Meters
-  := do
-  loop
-    (fun (iter1, to1) => plan.AscentPlanner.travel_loop_loop.body deep «from»
-      config ccr1 iter1 to1)
-    (iter, «to»)
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]:
-    Source: 'src/plan.rs' -/
-def plan.AscentPlanner.travel_loop
-  (self : plan.AscentPlanner) (deep : ccr.Rebreather) :
-  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner)
-  := do
-  let b ← ccr.Rebreather.impl.setpoint deep
-  let b1 ← plan.AscentConfig.setpoint_at self.config self.depth b
-  let ccr1 ← ccr.Rebreather.at_setpoint deep b1
-  let m ← model.DecoModel.ceiling self.probe
-  let «to» ← plan.next_target m self.depth self.config
-  let to1 ← plan.rate_change_between self.depth «to» self.config
-  let s ← plan.AscentConfig.setpoints self.config
-  let iter ←
-    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      s
-  let to2 ←
-    plan.AscentPlanner.travel_loop_loop iter deep self.depth self.config ccr1
-      to1
-  let r ← plan.settle_loop_leg self.probe self.depth to2 ccr1 self.config
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (to3, duration) := val
-    let b2 ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        to3 self.depth
-    massert b2
-    let (r1, probe) ←
-      model.DecoModel.record_loop_transit self.probe self.depth to3 duration
-        ccr1
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let travel_time ←
-        units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self.travel_time
-          duration
-      let b3 ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters to3 units.Meters.ZERO
-      if b3
-      then
-        let r2 ←
-          plan.totals probe self.stop_time travel_time
-            self.started_above_ceiling
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let self1 ←
-            plan.AscentPlanner.arrive self probe to3 travel_time
-              (plan.Phase.Surfaced val1)
-          ok (core.result.Result.Ok (plan.AscentStep.Surfaced val1), self1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (r3, self)
-      else
-        let r2 ← plan.next_up to3 self.config
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let b4 ← ccr.Rebreather.impl.setpoint deep
-          let b5 ← plan.AscentConfig.setpoint_at self.config to3 b4
-          let held ← ccr.Rebreather.at_setpoint deep b5
-          let m1 ← model.DecoModel.ceiling probe
-          let b6 ←
-            core.cmp.PartialOrd.gt.default
-              units.Meters.Insts.CoreCmpPartialOrdMeters m1 val1
-          if b6
-          then
-            let hs ← plan.HoldSearch.new
-            let self1 ←
-              plan.AscentPlanner.arrive self probe to3 travel_time
-                (plan.Phase.Hold (model.Breath.Loop held) val1 0#u32 hs)
-            ok (core.result.Result.Ok plan.AscentStep.Working, self1)
-          else
-            let r3 ← plan.check_progress self.depth to3
-            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let self1 ←
-                plan.AscentPlanner.arrive self probe to3 travel_time
-                  plan.Phase.Travel
-              ok (core.result.Result.Ok plan.AscentStep.Working, self1)
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r4 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.AscentStep (core.convert.From.Blanket error.PlanError)
-                  residual
-              ok (r4, self)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (r3, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-      ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
-    ok (r1, self)
-
-/-- [deco_core::plan::usable_gas::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), bool> for deco_core::plan::usable_gas::{closure}<'_0, '_1, '_2, '_3>}::call_once]:
-    Source: 'src/plan.rs' -/
-def plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool.call_once
-  (c : plan.usable_gas.closure) (tupled_args : gas.Gas) : RustM Bool := do
-  core.slice.Slice.contains gas.Gas.Insts.CoreCmpPartialEqGas c tupled_args
-
-/-- Trait implementation: [deco_core::plan::usable_gas::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), bool> for deco_core::plan::usable_gas::{closure}<'_0, '_1, '_2, '_3>}]
-    Source: 'src/plan.rs' -/
-@[reducible]
-def plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool :
-  core.ops.function.FnOnce plan.usable_gas.closure gas.Gas Bool := {
-  call_once :=
-    plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool.call_once
-}
-
-/-- [deco_core::units::{deco_core::units::Bar}::from_bits]:
-    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
-    Visibility: public -/
-def units.Bar.from_bits (bits : Std.I64) : RustM units.Bar := do
-  ok bits
-
-/-- [deco_core::plan::PRESSURE_SLACK]
-    Source: 'src/plan.rs' -/
-@[global_simps, irreducible]
-def plan.PRESSURE_SLACK : RustM units.Bar := do
-  let i ← 1#i64 <<< 12#i32
-  units.Bar.from_bits i
-
-/-- [deco_core::plan::usable_gas]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.usable_gas_loop.body
-  (deep : units.Meters) (shallow : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) (iter : core.slice.iter.Iter gas.Gas)
-  (within_limit : Bool) (best : core.option.Option gas.Gas) :
-  RustM (ControlFlow ((core.slice.iter.Iter gas.Gas) × Bool ×
-    (core.option.Option gas.Gas)) (Bool × (core.option.Option gas.Gas)))
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done (within_limit, best))
-  | core.option.Option.Some gas1 =>
-    let m ← environment.Environment.impl.meters_per_bar env
-    let b ←
-      gas.Gas.is_within_mod gas1 deep config.max_ppo2 m
-        config.gas_switch_tolerance
-    if b
-    then
-      let b1 ← environment.Environment.ambient_at env shallow
-      let b2 ← gas.Gas.ppo2 gas1 b1
-      let b3 ← plan.PRESSURE_SLACK
-      let b4 ← units.Bar.Insts.CoreOpsArithAddBarBar.add b2 b3
-      let b5 ←
-        core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b4
-          config.min_ppo2
-      if b5
-      then ok (cont (iter1, true, best))
-      else
-        match best with
-        | core.option.Option.None => ok (cont (iter1, true, o))
-        | core.option.Option.Some current =>
-          let f ← gas.Gas.impl.o2 current
-          let f1 ← gas.Gas.impl.o2 gas1
-          let b6 ←
-            core.cmp.PartialOrd.ge.default
-              units.Fraction.Insts.CoreCmpPartialOrdFraction f f1
-          if b6
-          then ok (cont (iter1, true, best))
-          else ok (cont (iter1, true, o))
-    else ok (cont (iter1, within_limit, best))
-
-/-- [deco_core::plan::usable_gas]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.usable_gas_loop
-  (iter : core.slice.iter.Iter gas.Gas) (deep : units.Meters)
-  (shallow : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) (within_limit : Bool)
-  (best : core.option.Option gas.Gas) :
-  RustM (Bool × (core.option.Option gas.Gas))
-  := do
-  loop
-    (fun (iter1, within_limit1, best1) => plan.usable_gas_loop.body deep
-      shallow config env iter1 within_limit1 best1)
-    (iter, within_limit, best)
-
-/-- [deco_core::plan::usable_gas]:
-    Source: 'src/plan.rs' -/
-def plan.usable_gas
-  (gases : Slice gas.Gas) (deep : units.Meters) (shallow : units.Meters)
-  (config : plan.AscentConfig) (env : environment.Environment) :
-  RustM (core.result.Result gas.Gas error.PlanError)
-  := do
-  let iter ←
-    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      gases
-  let (within_limit, best) ←
-    plan.usable_gas_loop iter deep shallow config env false
-      core.option.Option.None
-  let b ←
-    core.option.Option.is_none_or
-      plan.usable_gas.closure.Insts.CoreOpsFunctionFnOnceTupleGasBool best
-      gases
-  massert b
-  let pe ←
-    if within_limit
-    then ok error.PlanError.NoBreathableGas
-    else ok error.PlanError.NoGasWithinMod
-  core.option.Option.ok_or best pe
-
-/-- [deco_core::plan::breaks_at::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), deco_core::model::Breaks> for deco_core::plan::breaks_at::{closure}<'_0, '_1, '_2, '_3, '_4>}::call_once]:
-    Source: 'src/plan.rs' -/
-def plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks.call_once
-  (c : plan.breaks_at.closure) (tupled_args : gas.Gas) :
-  RustM model.Breaks
-  := do
-  let (i, i1) := c
-  let i2 ← core.I64.Insts.CoreConvertFromU32.from i
-  let m ← units.Minutes.new i2
-  let i3 ← core.I64.Insts.CoreConvertFromU32.from i1
-  let m1 ← units.Minutes.new i3
-  ok { on := m, off := m1, gas := tupled_args }
-
-/-- Trait implementation: [deco_core::plan::breaks_at::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), deco_core::model::Breaks> for deco_core::plan::breaks_at::{closure}<'_0, '_1, '_2, '_3, '_4>}]
-    Source: 'src/plan.rs' -/
-@[reducible]
-def plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks :
-  core.ops.function.FnOnce plan.breaks_at.closure gas.Gas model.Breaks := {
-  call_once :=
-    plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks.call_once
-}
-
-/-- [deco_core::plan::breaks_at]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.breaks_at_loop.body
-  (depth : units.Meters) (stop_gas : gas.Gas) (i : Std.U32) (i1 : Std.U32)
-  (m : units.Meters) (m1 : units.Meters) (b : units.Bar) (m2 : units.Meters)
-  (m3 : units.Meters) (o : core.option.Option units.Meters)
-  (a : Array plan.RateZone 3#usize) (i2 : Std.U8) (b1 : units.Bar)
-  (i3 : Std.U32) (b2 : Bool) (a1 : Array plan.SetpointChange 3#usize)
-  (i4 : Std.U8) (i5 : Std.U32) (i6 : Std.U32) (b3 : units.Bar)
-  (env : environment.Environment) (iter : core.slice.iter.Iter gas.Gas)
-  (leanest : core.option.Option gas.Gas) :
-  RustM (ControlFlow ((core.slice.iter.Iter gas.Gas) × (core.option.Option
-    gas.Gas)) (core.option.Option gas.Gas))
-  := do
-  let (o1, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o1 with
-  | core.option.Option.None => ok (done leanest)
-  | core.option.Option.Some gas1 =>
-    let f ← gas.Gas.impl.o2 gas1
-    let f1 ← gas.Gas.impl.o2 stop_gas
-    let leaner ←
-      core.cmp.PartialOrd.lt.default
-        units.Fraction.Insts.CoreCmpPartialOrdFraction f f1
-    if leaner
-    then
-      let s ← core.array.Array.as_slice (Array.make 1#usize [ gas1 ])
-      let r ←
-        plan.usable_gas s depth depth
-          {
-            max_iterations := i,
-            max_stop_minutes := i1,
-            stop_interval := m,
-            ascent_rate := m1,
-            max_ppo2 := b,
-            last_stop := m2,
-            gas_switch_tolerance := m3,
-            surfacing_rate := o,
-            rate_zones := a,
-            rate_zone_count := i2,
-            min_ppo2 := b1,
-            gas_switch_minutes := i3,
-            require_below_ceiling := b2,
-            setpoint_changes := a1,
-            setpoint_change_count := i4,
-            break_on_minutes := i5,
-            break_off_minutes := i6,
-            break_above_ppo2 := b3
-          } env
-      let b4 ← core.result.Result.is_ok r
-      if b4
-      then
-        match leanest with
-        | core.option.Option.None => ok (cont (iter1, o1))
-        | core.option.Option.Some current =>
-          let f2 ← gas.Gas.impl.o2 current
-          let b5 ←
-            core.cmp.PartialOrd.le.default
-              units.Fraction.Insts.CoreCmpPartialOrdFraction f2 f
-          if b5
-          then ok (cont (iter1, leanest))
-          else ok (cont (iter1, o1))
-      else ok (cont (iter1, leanest))
-    else ok (cont (iter1, leanest))
-
-/-- [deco_core::plan::breaks_at]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.breaks_at_loop
-  (iter : core.slice.iter.Iter gas.Gas) (depth : units.Meters)
-  (stop_gas : gas.Gas) (i : Std.U32) (i1 : Std.U32) (m : units.Meters)
-  (m1 : units.Meters) (b : units.Bar) (m2 : units.Meters) (m3 : units.Meters)
-  (o : core.option.Option units.Meters) (a : Array plan.RateZone 3#usize)
-  (i2 : Std.U8) (b1 : units.Bar) (i3 : Std.U32) (b2 : Bool)
-  (a1 : Array plan.SetpointChange 3#usize) (i4 : Std.U8) (i5 : Std.U32)
-  (i6 : Std.U32) (b3 : units.Bar) (env : environment.Environment)
-  (leanest : core.option.Option gas.Gas) :
-  RustM (core.option.Option gas.Gas)
-  := do
-  loop
-    (fun (iter1, leanest1) => plan.breaks_at_loop.body depth stop_gas i i1 m m1
-      b m2 m3 o a i2 b1 i3 b2 a1 i4 i5 i6 b3 env iter1 leanest1)
-    (iter, leanest)
-
-/-- [deco_core::plan::breaks_at]:
-    Source: 'src/plan.rs' -/
-def plan.breaks_at
-  (gases : Slice gas.Gas) (depth : units.Meters) (stop_gas : gas.Gas)
-  (config : plan.AscentConfig) (env : environment.Environment) :
-  RustM (core.option.Option model.Breaks)
-  := do
-  let o ← plan.AscentConfig.oxygen_breaks config
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (on, off) := val
-    let ambient ← environment.Environment.ambient_at env depth
-    let b ← gas.Gas.ppo2 stop_gas ambient
-    let b1 ←
-      core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b
-        config.break_above_ppo2
-    if b1
-    then ok core.option.Option.None
-    else
-      let iter ←
-        core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-          gases
-      let leanest ←
-        plan.breaks_at_loop iter depth stop_gas config.max_iterations
-          config.max_stop_minutes config.stop_interval config.ascent_rate
-          config.max_ppo2 config.last_stop config.gas_switch_tolerance
-          config.surfacing_rate config.rate_zones config.rate_zone_count
-          config.min_ppo2 config.gas_switch_minutes
-          config.require_below_ceiling config.setpoint_changes
-          config.setpoint_change_count config.break_on_minutes
-          config.break_off_minutes config.break_above_ppo2 env
-          core.option.Option.None
-      massert (on > 0#u32)
-      massert (off > 0#u32)
-      core.option.Option.map
-        plan.breaks_at.closure.Insts.CoreOpsFunctionFnOnceTupleGasBreaks
-        leanest (on, off)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      model.Breaks residual
-
-/-- [deco_core::plan::travel_gas]:
-    Source: 'src/plan.rs' -/
-def plan.travel_gas
-  (gases : Slice gas.Gas) (depth : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) :
-  RustM (core.result.Result gas.Gas error.PlanError)
-  := do
-  let r ← plan.next_up depth config
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    plan.usable_gas gases depth val config env
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      gas.Gas (core.convert.From.Blanket error.PlanError) residual
-
-/-- [deco_core::plan::hypoxic_depth]:
-    Source: 'src/plan.rs' -/
-def plan.hypoxic_depth
-  (gas1 : gas.Gas) (config : plan.AscentConfig) (env : environment.Environment)
-  :
-  RustM (core.option.Option units.Meters)
-  := do
-  let f ← gas.Gas.impl.o2 gas1
-  let b ←
-    units.Fraction.Insts.CoreCmpPartialEqFraction.eq f units.Fraction.ZERO
-  if b
-  then ok core.option.Option.None
-  else
-    let i := config.min_ppo2
-    let i1 ← fixed.divide_by_share i f
-    let m ← environment.Environment.depth_at env i1
-    let m1 ← plan.next_stop_depth m config.stop_interval
-    ok (core.option.Option.Some m1)
-
-/-- [deco_core::plan::switch_depth]:
-    Source: 'src/plan.rs' -/
-def plan.switch_depth
-  (gas1 : gas.Gas) (config : plan.AscentConfig) (env : environment.Environment)
-  :
-  RustM (core.option.Option units.Meters)
-  := do
-  let m ← environment.Environment.impl.meters_per_bar env
-  let o ← gas.Gas.max_operating_depth gas1 config.max_ppo2 m
-  let cf ← core.option.Option.Insts.CoreOpsTry_traitTry.branch o
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let reach ←
-      units.Meters.Insts.CoreOpsArithAddMetersMeters.add val
-        config.gas_switch_tolerance
-    let m1 ← plan.stop_depth_above reach config.stop_interval
-    ok (core.option.Option.Some m1)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.option.Option.Insts.CoreOpsTry_traitFromResidualOptionNever.from_residual
-      units.Meters residual
-
-/-- [deco_core::plan::gas_change_at]:
-    Source: 'src/plan.rs' -/
-def plan.gas_change_at
-  (gases : Slice gas.Gas) (gas1 : gas.Gas) (change : units.Meters)
-  (depth : units.Meters) («end» : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) :
-  RustM units.Meters
-  := do
-  let b ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      «end» depth
-  massert b
-  let b1 ←
-    core.cmp.PartialOrd.gt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      change «end»
-  let between ←
-    if b1
-    then
-      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        change depth
-    else ok false
-  if between
-  then
-    let r ← plan.travel_gas gases change config env
-    let b2 ←
-      core.cmp.PartialEq.ne.default
-        (core.result.Result.Insts.CoreCmpPartialEqResult
-        gas.Gas.Insts.CoreCmpPartialEqGas
-        error.PlanError.Insts.CoreCmpPartialEqPlanError) r
-        (core.result.Result.Ok gas1)
-    if b2
-    then ok change
-    else ok «end»
-  else ok «end»
-
-/-- [deco_core::plan::leg_end]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.leg_end_loop.body
-  (gases : Slice gas.Gas) (gas1 : gas.Gas) (depth : units.Meters)
-  (config : plan.AscentConfig) (env : environment.Environment)
-  (iter : core.slice.iter.Iter gas.Gas) («end» : units.Meters) :
-  RustM (ControlFlow ((core.slice.iter.Iter gas.Gas) × units.Meters)
-    units.Meters)
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None => ok (done «end»)
-  | core.option.Option.Some candidate =>
-    let o1 ← plan.switch_depth candidate config env
-    let reach ← core.option.Option.unwrap_or o1 «end»
-    let end1 ← plan.gas_change_at gases gas1 reach depth «end» config env
-    let o2 ← plan.hypoxic_depth candidate config env
-    let limit ← core.option.Option.unwrap_or o2 end1
-    let end2 ← plan.gas_change_at gases gas1 limit depth end1 config env
-    ok (cont (iter1, end2))
-
-/-- [deco_core::plan::leg_end]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.leg_end_loop
-  (iter : core.slice.iter.Iter gas.Gas) (gases : Slice gas.Gas)
-  (gas1 : gas.Gas) (depth : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) («end» : units.Meters) :
-  RustM units.Meters
-  := do
-  loop
-    (fun (iter1, end1) => plan.leg_end_loop.body gases gas1 depth config env
-      iter1 end1)
-    (iter, «end»)
-
-/-- [deco_core::plan::leg_end]:
-    Source: 'src/plan.rs' -/
-def plan.leg_end
-  (gases : Slice gas.Gas) (gas1 : gas.Gas) (depth : units.Meters)
-  (target : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) :
-  RustM units.Meters
-  := do
-  let iter ←
-    core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-      gases
-  let «end» ← plan.leg_end_loop iter gases gas1 depth config env target
-  let end1 ←
-    plan.gas_change_at gases gas1 config.last_stop depth «end» config env
-  let end2 ← plan.rate_change_between depth end1 config
-  let b ←
-    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      end2 target
-  massert b
-  let b1 ←
-    core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      end2 depth
-  massert b1
-  ok end2
-
-/-- [deco_core::plan::settle_leg]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.settle_leg_loop.body
-  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
-  (gas1 : gas.Gas) (config : plan.AscentConfig) (rate : units.Meters)
-  (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
-  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
-    (core.result.Result (units.Meters × units.Minutes) error.PlanError))
-  := do
-  let (o, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.U32.Insts.CoreIterRangeStep iter
-  match o with
-  | core.option.Option.None =>
-    ok (done (core.result.Result.Err error.PlanError.NoProgress))
-  | core.option.Option.Some _ =>
-    let m ←
-      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
-    let duration ← plan.time_for m rate
-    let r ←
-      model.DecoModel.ceiling_after_transit probe «from» «to» duration gas1
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let deeper ← plan.next_target val «from» config
-      let b ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
-      if b
-      then
-        let b1 ←
-          core.cmp.PartialOrd.ge.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «end»
-        massert b1
-        ok (done (core.result.Result.Ok («to», duration)))
-      else ok (cont (iter1, deeper))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          (units.Meters × units.Minutes)
-          error.PlanError.Insts.CoreConvertFromError residual
-      ok (done r1)
-
-/-- [deco_core::plan::settle_leg]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.settle_leg_loop
-  (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
-  («from» : units.Meters) («end» : units.Meters) (gas1 : gas.Gas)
-  (config : plan.AscentConfig) («to» : units.Meters) (rate : units.Meters) :
-  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
-  := do
-  loop
-    (fun (iter1, to1) => plan.settle_leg_loop.body probe «from» «end» gas1
-      config rate iter1 to1)
-    (iter, «to»)
-
-/-- [deco_core::plan::settle_leg]:
-    Source: 'src/plan.rs' -/
-def plan.settle_leg
-  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
-  (gas1 : gas.Gas) (config : plan.AscentConfig) :
-  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
-  := do
-  let rate ← plan.AscentConfig.ascent_rate_at config «from»
-  plan.settle_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
-    probe «from» «end» gas1 config «end» rate
-
-/-- [deco_core::plan::plan_leg]:
-    Source: 'src/plan.rs' -/
-def plan.plan_leg
-  (probe : model.DecoModel) (gases : Slice gas.Gas) (depth : units.Meters)
-  (config : plan.AscentConfig) (env : environment.Environment) :
-  RustM (core.result.Result plan.Leg error.PlanError)
-  := do
-  let m ← model.DecoModel.ceiling probe
-  let target ← plan.next_target m depth config
-  let b ←
-    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      target depth
-  if b
-  then
-    let r ← plan.usable_gas gases depth depth config env
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      ok (core.result.Result.Ok
-        { gas := val, «to» := depth, duration := units.Minutes.ZERO })
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.Leg (core.convert.From.Blanket error.PlanError) residual
-  else
-    let r ← plan.travel_gas gases depth config env
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let «end» ← plan.leg_end gases val depth target config env
-      let r1 ← plan.settle_leg probe depth «end» val config
-      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue val1 =>
-        let («to», duration) := val1
-        let b1 ←
-          core.cmp.PartialOrd.ge.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» target
-        massert b1
-        let b2 ←
-          core.cmp.PartialOrd.le.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» depth
-        massert b2
-        ok (core.result.Result.Ok { gas := val, «to», duration })
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.Leg (core.convert.From.Blanket error.PlanError) residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.Leg (core.convert.From.Blanket error.PlanError) residual
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel]:
-    Source: 'src/plan.rs' -/
-def plan.AscentPlanner.travel
-  (self : plan.AscentPlanner) (gases : Slice gas.Gas) :
-  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner)
-  := do
-  let env ← model.DecoModel.impl.environment self.probe
-  let r ← plan.plan_leg self.probe gases self.depth self.config env
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    let (r1, probe) ←
-      model.DecoModel.record_transit self.probe self.depth val.to val.duration
-        val.gas
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let travel_time ←
-        units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self.travel_time
-          val.duration
-      let b ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters val.to units.Meters.ZERO
-      if b
-      then
-        let r2 ←
-          plan.totals probe self.stop_time travel_time
-            self.started_above_ceiling
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let self1 ←
-            plan.AscentPlanner.arrive self probe val.to travel_time
-              (plan.Phase.Surfaced val1)
-          ok (core.result.Result.Ok (plan.AscentStep.Surfaced val1), self1)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (r3, self)
-      else
-        let r2 ← plan.usable_gas gases val.to val.to self.config env
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          let r3 ← plan.next_up val.to self.config
-          let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-          match cf3 with
-          | core.ops.control_flow.ControlFlow.Continue val2 =>
-            let floor ←
-              plan.AscentConfig.switch_hold self.config val.gas val1
-            let b1 ←
-              core.cmp.PartialOrd.le.default
-                units.Meters.Insts.CoreCmpPartialOrdMeters val.to self.depth
-            massert b1
-            let o ← plan.breaks_at gases val.to val1 self.config env
-            let breath ←
-              match o with
-              | core.option.Option.None => ok (model.Breath.Open val1)
-              | core.option.Option.Some breaks =>
-                ok (model.Breath.Broken val1 breaks)
-            let m ← model.DecoModel.ceiling probe
-            let b2 ←
-              core.cmp.PartialOrd.gt.default
-                units.Meters.Insts.CoreCmpPartialOrdMeters m val2
-            if b2
-            then
-              let search ← plan.HoldSearch.new
-              let self1 ←
-                plan.AscentPlanner.arrive self probe val.to travel_time
-                  (plan.Phase.Hold breath val2 floor search)
-              ok (core.result.Result.Ok plan.AscentStep.Working, self1)
-            else
-              let r4 ← plan.check_progress self.depth val.to
-              let cf4 ←
-                core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let self1 ←
-                  plan.AscentPlanner.arrive self probe val.to travel_time
-                    plan.Phase.Travel
-                if floor = 0#u32
-                then ok (core.result.Result.Ok plan.AscentStep.Working, self1)
-                else plan.AscentPlanner.settle self1 breath floor
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                let r5 ←
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                    plan.AscentStep (core.convert.From.Blanket error.PlanError)
-                    residual
-                ok (r5, self)
-          | core.ops.control_flow.ControlFlow.Break residual =>
-            let r4 ←
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                plan.AscentStep (core.convert.From.Blanket error.PlanError)
-                residual
-            ok (r4, self)
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (r3, self)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-      ok (r2, self)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
-    ok (r1, self)
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::step]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.AscentPlanner.step
-  (self : plan.AscentPlanner) (gases : Slice gas.Gas) :
-  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner)
-  := do
-  match self.phase with
-  | plan.Phase.Travel =>
-    match self.ccr with
-    | core.option.Option.None => plan.AscentPlanner.travel self gases
-    | core.option.Option.Some ccr1 => plan.AscentPlanner.travel_loop self ccr1
-  | plan.Phase.Hold gas1 next_up floor search =>
-    plan.AscentPlanner.try_hold self gas1 next_up floor search
-  | plan.Phase.Surfaced totals =>
-    ok (core.result.Result.Ok (plan.AscentStep.Surfaced totals), self)
-
-/-- [deco_core::plan::written_prefix]:
-    Source: 'src/plan.rs' -/
-def plan.written_prefix
-  (out : Slice plan.Stop) (written : Std.Usize) : RustM (Slice plan.Stop) := do
-  let i ← core.slice.Slice.len out
-  massert (written <= i)
-  let o ←
-    core.slice.Slice.get
-      (core.ops.range.RangeToUsize.Insts.CoreSliceIndexSliceIndexSliceSlice
-      plan.Stop) out { «end» := written }
-  core.option.Option.unwrap_or_default
-    (core.Shared0Slice.Insts.CoreDefaultDefault plan.Stop) o
-
-/-- [deco_core::plan::write_stop]:
-    Source: 'src/plan.rs' -/
-def plan.write_stop
-  (out : Slice plan.Stop) (written : Std.Usize) (stop : plan.Stop) :
-  RustM ((core.result.Result Std.Usize error.PlanError) × (Slice plan.Stop))
-  := do
-  let (o, get_mut_back) ←
-    core.slice.Slice.get_mut (core.Usize.Insts.CoreSliceIndexSliceIndexSliceT
-      plan.Stop) out written
-  match o with
-  | core.option.Option.None =>
-    let out1 := get_mut_back core.option.Option.None
-    ok (core.result.Result.Err error.PlanError.BufferTooSmall, out1)
-  | core.option.Option.Some _ =>
-    let written1 ← core.num.Usize.saturating_add written 1#usize
-    let out1 := get_mut_back (core.option.Option.Some stop)
-    let i ← core.slice.Slice.len out1
-    massert (written1 <= i)
-    ok (core.result.Result.Ok written1, out1)
-
-/-- [deco_core::plan::spend_iteration]:
-    Source: 'src/plan.rs' -/
-def plan.spend_iteration
-  (budget : Std.U32) :
-  RustM ((core.result.Result Unit error.PlanError) × Std.U32)
-  := do
-  let o ← core.num.U32.checked_sub budget 1#u32
-  let r ← core.option.Option.ok_or o error.PlanError.BudgetExceeded
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue val =>
-    massert (val < budget)
-    ok (core.result.Result.Ok (), val)
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        Unit (core.convert.From.Blanket error.PlanError) residual
-    ok (r1, budget)
-
-/-- [deco_core::plan::{deco_core::plan::AscentSummary<'a>}::of]:
-    Source: 'src/plan.rs' -/
-def plan.AscentSummary.of
-  (stops : Slice plan.Stop) (totals : plan.AscentTotals) :
-  RustM plan.AscentSummary
-  := do
-  ok
-    {
-      stops,
-      time_to_surface := totals.time_to_surface,
-      stop_time := totals.stop_time,
-      started_above_ceiling := totals.started_above_ceiling
-    }
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::run]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.AscentPlanner.run_loop.body
-  (gases : Slice gas.Gas) (self : plan.AscentPlanner) (out : Slice plan.Stop)
-  (budget : Std.U32) (written : Std.Usize) :
-  RustM (ControlFlow (plan.AscentPlanner × (Slice plan.Stop) × Std.U32 ×
-    Std.Usize) ((core.result.Result plan.AscentSummary error.PlanError) ×
-    (Slice plan.Stop)))
-  := do
-  let (r, budget1) ← plan.spend_iteration budget
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let (r1, self1) ← plan.AscentPlanner.step self gases
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      match val with
-      | plan.AscentStep.Working => ok (cont (self1, out, budget1, written))
-      | plan.AscentStep.Stop stop =>
-        let (r2, out1) ← plan.write_stop out written stop
-        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-        match cf2 with
-        | core.ops.control_flow.ControlFlow.Continue val1 =>
-          ok (cont (self1, out1, budget1, val1))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r3 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentSummary (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (done (r3, out1))
-      | plan.AscentStep.Surfaced totals =>
-        let i ← core.slice.Slice.len out
-        massert (written <= i)
-        let s ← plan.written_prefix out written
-        let «as» ← plan.AscentSummary.of s totals
-        ok (done (core.result.Result.Ok «as», out))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r2 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentSummary (core.convert.From.Blanket error.PlanError)
-          residual
-      ok (done (r2, out))
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    let r1 ←
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.AscentSummary (core.convert.From.Blanket error.PlanError) residual
-    ok (done (r1, out))
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::run]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.AscentPlanner.run_loop
-  (self : plan.AscentPlanner) (gases : Slice gas.Gas) (out : Slice plan.Stop)
-  (budget : Std.U32) (written : Std.Usize) :
-  RustM ((core.result.Result plan.AscentSummary error.PlanError) × (Slice
-    plan.Stop))
-  := do
-  loop
-    (fun (self1, out1, budget1, written1) => plan.AscentPlanner.run_loop.body
-      gases self1 out1 budget1 written1)
-    (self, out, budget, written)
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::run]:
-    Source: 'src/plan.rs' -/
-@[reducible]
-def plan.AscentPlanner.run
-  (self : plan.AscentPlanner) (gases : Slice gas.Gas) (out : Slice plan.Stop) :
-  RustM ((core.result.Result plan.AscentSummary error.PlanError) × (Slice
-    plan.Stop))
-  := do
-  plan.AscentPlanner.run_loop self gases out self.config.max_iterations 0#usize
-
 /-- [deco_core::plan::{deco_core::plan::LoopAscentPlanner}::step]:
     Source: 'src/plan.rs'
     Visibility: public -/
@@ -8517,172 +9493,6 @@ def plan.LoopAscentPlanner.step
   let s ← core.array.Array.as_slice (Std.Array.empty gas.Gas)
   let (r, ap) ← plan.AscentPlanner.step self s
   ok (r, ap)
-
-/-- [deco_core::plan::check_start]:
-    Source: 'src/plan.rs' -/
-def plan.check_start
-  (from_depth : units.Meters) (env : environment.Environment) :
-  RustM (core.result.Result Unit error.Error)
-  := do
-  let r ← error.nonnegative from_depth error.Field.StartingDepth
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let b ← environment.Environment.ambient_at env from_depth
-    error.pressure b error.Field.StartingDepth
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.Error) residual
-
-/-- [deco_core::plan::return_to_ceiling]:
-    Source: 'src/plan.rs' -/
-def plan.return_to_ceiling
-  (probe : model.DecoModel) («from» : units.Meters) (gases : Slice gas.Gas)
-  (config : plan.AscentConfig) (env : environment.Environment) :
-  RustM ((core.result.Result (units.Meters × units.Minutes) error.PlanError)
-    × model.DecoModel)
-  := do
-  let ceiling1 ← model.DecoModel.ceiling probe
-  let b ←
-    core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-      «from» ceiling1
-  if b
-  then ok (core.result.Result.Ok («from», units.Minutes.ZERO), probe)
-  else
-    let «to» ← plan.stop_at_or_below ceiling1 config
-    let r ← plan.usable_gas gases «to» «from» config env
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let m ←
-        units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «to» «from»
-      let minutes ← plan.time_for m config.ascent_rate
-      let b1 ←
-        core.cmp.PartialOrd.gt.default
-          units.Minutes.Insts.CoreCmpPartialOrdMinutes minutes
-          units.Minutes.ZERO
-      massert b1
-      let (r1, probe1) ←
-        model.DecoModel.record_transit probe «from» «to» minutes val
-      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-      match cf1 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        ok (core.result.Result.Ok («to», minutes), probe1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r2 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            (units.Meters × units.Minutes)
-            error.PlanError.Insts.CoreConvertFromError residual
-        ok (r2, probe1)
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          (units.Meters × units.Minutes) (core.convert.From.Blanket
-          error.PlanError) residual
-      ok (r1, probe)
-
-/-- [deco_core::plan::{deco_core::model::DecoModel}::ascent_planner]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.DecoModel.ascent_planner
-  (self : model.DecoModel) (from_depth : units.Meters) (gases : Slice gas.Gas)
-  (config : plan.AscentConfig) :
-  RustM (core.result.Result plan.AscentPlanner error.PlanError)
-  := do
-  let r ← plan.AscentConfig.validate config
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let e ← model.DecoModel.impl.environment self
-    let r1 ← plan.check_start from_depth e
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← model.DecoModel.validate self
-      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let m ← model.DecoModel.ceiling self
-        let started_above_ceiling ←
-          core.cmp.PartialOrd.lt.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters from_depth m
-        if started_above_ceiling
-        then
-          if config.require_below_ceiling
-          then ok (core.result.Result.Err error.PlanError.AboveCeiling)
-          else
-            let b ← core.slice.Slice.is_empty gases
-            if b
-            then ok (core.result.Result.Err error.PlanError.NoGases)
-            else
-              let b1 ←
-                core.cmp.PartialOrd.ge.default
-                  units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
-                  units.Meters.ZERO
-              massert b1
-              let (r3, self1) ←
-                plan.return_to_ceiling self from_depth gases config e
-              let cf3 ←
-                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue val =>
-                let (depth, travel_time) := val
-                ok (core.result.Result.Ok
-                  {
-                    probe := self1,
-                    config,
-                    depth,
-                    stop_time := units.Minutes.ZERO,
-                    travel_time,
-                    started_above_ceiling,
-                    ccr := core.option.Option.None,
-                    phase := plan.Phase.Travel
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.AscentPlanner (core.convert.From.Blanket
-                  error.PlanError) residual
-        else
-          let b ← core.slice.Slice.is_empty gases
-          if b
-          then ok (core.result.Result.Err error.PlanError.NoGases)
-          else
-            let b1 ←
-              core.cmp.PartialOrd.ge.default
-                units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
-                units.Meters.ZERO
-            massert b1
-            let (r3, self1) ←
-              plan.return_to_ceiling self from_depth gases config e
-            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue val =>
-              let (depth, travel_time) := val
-              ok (core.result.Result.Ok
-                {
-                  probe := self1,
-                  config,
-                  depth,
-                  stop_time := units.Minutes.ZERO,
-                  travel_time,
-                  started_above_ceiling,
-                  ccr := core.option.Option.None,
-                  phase := plan.Phase.Travel
-                })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                plan.AscentPlanner (core.convert.From.Blanket error.PlanError)
-                residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentPlanner error.PlanError.Insts.CoreConvertFromError
-          residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.AscentPlanner error.PlanError.Insts.CoreConvertFromError residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      plan.AscentPlanner error.PlanError.Insts.CoreConvertFromError residual
 
 /-- [deco_core::plan::{deco_core::model::DecoModel}::plan_ascent]:
     Source: 'src/plan.rs'
@@ -8697,294 +9507,13 @@ def plan.DecoModel.plan_ascent
   let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
-    plan.AscentPlanner.run val gases out
+    let (r1, out1, _) ← plan.AscentPlanner.run val gases out
+    ok (r1, out1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
         plan.AscentSummary (core.convert.From.Blanket error.PlanError) residual
     ok (r1, out)
-
-/-- [deco_core::plan::check_loop_oxygen::{impl core::ops::function::Fn<(deco_core::units::Meters,), core::result::Result<(), deco_core::error::PlanError>> for deco_core::plan::check_loop_oxygen::{closure}<'_0, '_1, '_2, '_3, '_4, '_5>}::call]:
-    Source: 'src/plan.rs' -/
-def
-  plan.check_loop_oxygen.closure.Insts.CoreOpsFunctionFnTupleMetersResultTuplePlanError.call
-  (c : plan.check_loop_oxygen.closure) (tupled_args : units.Meters) :
-  RustM (core.result.Result Unit error.PlanError)
-  := do
-  let (r, ac, e) := c
-  let b ← ccr.Rebreather.impl.setpoint r
-  let b1 ← plan.AscentConfig.setpoint_at ac tupled_args b
-  let ccr1 ← ccr.Rebreather.at_setpoint r b1
-  let b2 ← ccr.Rebreather.impl.setpoint ccr1
-  let b3 ←
-    core.cmp.PartialOrd.lt.default units.Bar.Insts.CoreCmpPartialOrdBar b2
-      ac.min_ppo2
-  if b3
-  then ok (core.result.Result.Err error.PlanError.NoBreathableGas)
-  else
-    let b4 ← environment.Environment.ambient_at e tupled_args
-    let b5 ← ccr.Rebreather.loop_ppo2 ccr1 b4
-    let b6 ← plan.PRESSURE_SLACK
-    let b7 ← units.Bar.Insts.CoreOpsArithAddBarBar.add ac.max_ppo2 b6
-    let b8 ←
-      core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b5 b7
-    if b8
-    then ok (core.result.Result.Err error.PlanError.NoGasWithinMod)
-    else ok (core.result.Result.Ok ())
-
-/-- [deco_core::plan::check_loop_oxygen]: loop body 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.check_loop_oxygen_loop.body
-  (start : units.Meters) (config : plan.AscentConfig) (deep : ccr.Rebreather)
-  (config1 : plan.AscentConfig) (env : environment.Environment)
-  (iter : core.slice.iter.Iter plan.SetpointChange) :
-  RustM (ControlFlow (core.slice.iter.Iter plan.SetpointChange)
-    (core.result.Result Unit error.PlanError))
-  := do
-  let (o, iter1) ←
-    core.slice.iter.Iter.Insts.CoreIterTraitsIteratorIteratorSharedAT.next iter
-  match o with
-  | core.option.Option.None =>
-    let b ←
-      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        start units.Meters.ZERO
-    massert b
-    ok (done (core.result.Result.Ok ()))
-  | core.option.Option.Some change =>
-    let «at» ← plan.AscentConfig.setpoint_change_depth config change
-    let b ←
-      core.cmp.PartialOrd.lt.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        «at» start
-    if b
-    then
-      let r ←
-        plan.check_loop_oxygen.closure.Insts.CoreOpsFunctionFnTupleMetersResultTuplePlanError.call
-          (deep, config1, env) «at»
-      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-      match cf with
-      | core.ops.control_flow.ControlFlow.Continue _ => ok (cont iter1)
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        let r1 ←
-          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-            Unit (core.convert.From.Blanket error.PlanError) residual
-        ok (done r1)
-    else ok (cont iter1)
-
-/-- [deco_core::plan::check_loop_oxygen]: loop 0:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.check_loop_oxygen_loop
-  (iter : core.slice.iter.Iter plan.SetpointChange) (start : units.Meters)
-  (config : plan.AscentConfig) (deep : ccr.Rebreather)
-  (config1 : plan.AscentConfig) (env : environment.Environment) :
-  RustM (core.result.Result Unit error.PlanError)
-  := do
-  loop
-    (fun iter1 => plan.check_loop_oxygen_loop.body start config deep config1
-      env iter1)
-    iter
-
-/-- [deco_core::plan::check_loop_oxygen]:
-    Source: 'src/plan.rs' -/
-def plan.check_loop_oxygen
-  (deep : ccr.Rebreather) (start : units.Meters) (config : plan.AscentConfig)
-  (env : environment.Environment) :
-  RustM (core.result.Result Unit error.PlanError)
-  := do
-  let r ←
-    plan.check_loop_oxygen.closure.Insts.CoreOpsFunctionFnTupleMetersResultTuplePlanError.call
-      (deep, config, env) start
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let s ← plan.AscentConfig.setpoints config
-    let iter ←
-      core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
-        s
-    plan.check_loop_oxygen_loop iter start config deep config env
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      Unit (core.convert.From.Blanket error.PlanError) residual
-
-/-- [deco_core::plan::{deco_core::model::DecoModel}::loop_ascent_planner]:
-    Source: 'src/plan.rs'
-    Visibility: public -/
-def plan.DecoModel.loop_ascent_planner
-  (self : model.DecoModel) (from_depth : units.Meters) (ccr1 : ccr.Rebreather)
-  (config : plan.AscentConfig) :
-  RustM (core.result.Result plan.LoopAscentPlanner error.PlanError)
-  := do
-  let r ← plan.AscentConfig.validate config
-  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-  match cf with
-  | core.ops.control_flow.ControlFlow.Continue _ =>
-    let e ← model.DecoModel.impl.environment self
-    let r1 ← plan.check_start from_depth e
-    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-    match cf1 with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let r2 ← model.DecoModel.validate self
-      let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-      match cf2 with
-      | core.ops.control_flow.ControlFlow.Continue _ =>
-        let ceiling1 ← model.DecoModel.ceiling self
-        let started_above_ceiling ←
-          core.cmp.PartialOrd.lt.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters from_depth ceiling1
-        if started_above_ceiling
-        then
-          if config.require_below_ceiling
-          then ok (core.result.Result.Err error.PlanError.AboveCeiling)
-          else
-            if started_above_ceiling
-            then
-              let depth ← plan.stop_at_or_below ceiling1 config
-              let m ←
-                units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth
-                  from_depth
-              let travel_time ← plan.time_for m config.ascent_rate
-              let (r3, self1) ←
-                model.DecoModel.record_loop_transit self from_depth depth
-                  travel_time ccr1
-              let cf3 ←
-                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let r4 ← plan.check_loop_oxygen ccr1 depth config e
-                let cf4 ←
-                  core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
-                match cf4 with
-                | core.ops.control_flow.ControlFlow.Continue _ =>
-                  let b ←
-                    core.cmp.PartialOrd.ge.default
-                      units.Meters.Insts.CoreCmpPartialOrdMeters depth
-                      from_depth
-                  massert b
-                  ok (core.result.Result.Ok
-                    {
-                      probe := self1,
-                      config,
-                      depth,
-                      stop_time := units.Minutes.ZERO,
-                      travel_time,
-                      started_above_ceiling,
-                      ccr := (core.option.Option.Some ccr1),
-                      phase := plan.Phase.Travel
-                    })
-                | core.ops.control_flow.ControlFlow.Break residual =>
-                  core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                    plan.LoopAscentPlanner (core.convert.From.Blanket
-                    error.PlanError) residual
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.LoopAscentPlanner
-                  error.PlanError.Insts.CoreConvertFromError residual
-            else
-              let r3 ← plan.check_loop_oxygen ccr1 from_depth config e
-              let cf3 ←
-                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-              match cf3 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let b ←
-                  core.cmp.PartialOrd.ge.default
-                    units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
-                    from_depth
-                massert b
-                ok (core.result.Result.Ok
-                  {
-                    probe := self,
-                    config,
-                    depth := from_depth,
-                    stop_time := units.Minutes.ZERO,
-                    travel_time := units.Minutes.ZERO,
-                    started_above_ceiling,
-                    ccr := (core.option.Option.Some ccr1),
-                    phase := plan.Phase.Travel
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.LoopAscentPlanner (core.convert.From.Blanket
-                  error.PlanError) residual
-        else
-          if started_above_ceiling
-          then
-            let depth ← plan.stop_at_or_below ceiling1 config
-            let m ←
-              units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth
-                from_depth
-            let travel_time ← plan.time_for m config.ascent_rate
-            let (r3, self1) ←
-              model.DecoModel.record_loop_transit self from_depth depth
-                travel_time ccr1
-            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let r4 ← plan.check_loop_oxygen ccr1 depth config e
-              let cf4 ←
-                core.result.Result.Insts.CoreOpsTry_traitTry.branch r4
-              match cf4 with
-              | core.ops.control_flow.ControlFlow.Continue _ =>
-                let b ←
-                  core.cmp.PartialOrd.ge.default
-                    units.Meters.Insts.CoreCmpPartialOrdMeters depth from_depth
-                massert b
-                ok (core.result.Result.Ok
-                  {
-                    probe := self1,
-                    config,
-                    depth,
-                    stop_time := units.Minutes.ZERO,
-                    travel_time,
-                    started_above_ceiling,
-                    ccr := (core.option.Option.Some ccr1),
-                    phase := plan.Phase.Travel
-                  })
-              | core.ops.control_flow.ControlFlow.Break residual =>
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.LoopAscentPlanner (core.convert.From.Blanket
-                  error.PlanError) residual
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                plan.LoopAscentPlanner
-                error.PlanError.Insts.CoreConvertFromError residual
-          else
-            let r3 ← plan.check_loop_oxygen ccr1 from_depth config e
-            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
-            match cf3 with
-            | core.ops.control_flow.ControlFlow.Continue _ =>
-              let b ←
-                core.cmp.PartialOrd.ge.default
-                  units.Meters.Insts.CoreCmpPartialOrdMeters from_depth
-                  from_depth
-              massert b
-              ok (core.result.Result.Ok
-                {
-                  probe := self,
-                  config,
-                  depth := from_depth,
-                  stop_time := units.Minutes.ZERO,
-                  travel_time := units.Minutes.ZERO,
-                  started_above_ceiling,
-                  ccr := (core.option.Option.Some ccr1),
-                  phase := plan.Phase.Travel
-                })
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                plan.LoopAscentPlanner (core.convert.From.Blanket
-                error.PlanError) residual
-      | core.ops.control_flow.ControlFlow.Break residual =>
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.LoopAscentPlanner error.PlanError.Insts.CoreConvertFromError
-          residual
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-        plan.LoopAscentPlanner error.PlanError.Insts.CoreConvertFromError
-        residual
-  | core.ops.control_flow.ControlFlow.Break residual =>
-    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-      plan.LoopAscentPlanner error.PlanError.Insts.CoreConvertFromError
-      residual
 
 /-- [deco_core::plan::{deco_core::model::DecoModel}::plan_loop_ascent]:
     Source: 'src/plan.rs'
@@ -9000,7 +9529,8 @@ def plan.DecoModel.plan_loop_ascent
   match cf with
   | core.ops.control_flow.ControlFlow.Continue val =>
     let s ← core.array.Array.as_slice (Std.Array.empty gas.Gas)
-    plan.AscentPlanner.run val s out
+    let (r1, out1, _) ← plan.AscentPlanner.run val s out
+    ok (r1, out1)
   | core.ops.control_flow.ControlFlow.Break residual =>
     let r1 ←
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual

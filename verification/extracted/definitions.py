@@ -42,6 +42,7 @@ PROOF_ONLY = {
     "GivesPpo2": "a closure that computes an oxygen pressure",
     "Moderate": "a pressure up to `2^20` bar either side of zero",
     "HalfTimeValid": "a `HalfTime` that `from_millis` made",
+    "Underway": "the state inside the loop over a dive's levels",
     "Compartment": "a row of the translated tables that matches the figures",
 }
 
@@ -357,6 +358,29 @@ SECTIONS = [
          "air is as narcotic as allowed."),
         (C, ["perMinuteFx", "gasUsedFx"], ["gas.rs::gas_used"],
          "Rounded once for a minute and once for the whole time."),
+    ]),
+    ("Planning a whole dive", "", [
+        (K, ["limitsOf", "DiveAccepted"],
+         ["plan.rs::AscentConfig::at_levels", "dive.rs::DiveConfig::validate"],
+         "The ascent's settings have to be good for the ascent and, with the other oxygen limit, for "
+         "the levels."),
+        (K, ["SupplyAllowed"], ["dive.rs::check_supply"], ""),
+        (C, ["onTheWay", "travelTime"], ["dive.rs::DecoModel::go_to"],
+         "What is breathed between two levels, and how long that takes."),
+        (C, ["travelSegment", "staySegment"],
+         ["dive.rs::DecoModel::record_travel", "dive.rs::DecoModel::record_stay"],
+         "`move` and `stay` are open circuit, and the other two are the loop."),
+        (O, ["Took", "Moved"], ["dive.rs::DecoModel::go_to"],
+         "**The heart of it:** the checks, the travel, the ceiling on arrival and the stay, in that order."),
+        (K, ["openStay", "loopStay", "surfaceBefore"],
+         ["dive.rs::Stay::open", "dive.rs::Stay::on_loop", "dive.rs::Stay::before"], ""),
+        (O, ["Dived", "bottomTime"], ["dive.rs::DecoModel::plan_dive"],
+         "Each level starts from the one before it. The times add up to the bottom time."),
+        (O, ["Leads", "Surfaces"], ["plan.rs::AscentPlanner::run"],
+         "`run` leaves the planner that has just surfaced, and `after` is its model."),
+        (O, ["DivePlanned"], ["dive.rs::DecoModel::plan_dive", "dive.rs::DecoModel::plan_loop_dive"],
+         "`ascend` is the answer of `plan_ascent` or `plan_loop_ascent`, and `surfaced` ties `after` to "
+         "the same planner."),
     ]),
 ]
 

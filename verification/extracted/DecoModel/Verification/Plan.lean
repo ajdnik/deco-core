@@ -189,6 +189,23 @@ theorem not_goesOn_surfaced (t : deco_core.plan.AscentTotals) : ¬ GoesOn (.Ok (
   · cases h
   · cases h
 
+/-- Calling `step` leads from the first planner to the second, and it has not surfaced or
+failed on the way. -/
+inductive Leads (step : deco_core.plan.AscentPlanner →
+    RustM (core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError ×
+      deco_core.plan.AscentPlanner)) :
+    deco_core.plan.AscentPlanner → deco_core.plan.AscentPlanner → Prop
+  | here (p) : Leads step p p
+  | step {p p' q o} : step p = ok (o, p') → GoesOn o → Leads step p' q → Leads step p q
+
+/-- Calling `step` on `p` again and again surfaces in the end, with the totals `t`, and
+leaves the planner `p'`. -/
+def Surfaces (step : deco_core.plan.AscentPlanner →
+    RustM (core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError ×
+      deco_core.plan.AscentPlanner)) (p : deco_core.plan.AscentPlanner)
+    (t : deco_core.plan.AscentTotals) (p' : deco_core.plan.AscentPlanner) : Prop :=
+  ∃ q, Leads step p q ∧ step q = ok (.Ok (.Surfaced t), p')
+
 /-! ### The loop -/
 
 /-- `AscentPlanner::run`: it works out the plan that `step` gives, spending one unit of
@@ -198,26 +215,31 @@ theorem run_spec (gases : Slice deco_core.gas.Gas) (good : deco_core.plan.Ascent
     (hstep : ∀ p, good p → ∃ o p',
       deco_core.plan.AscentPlanner.step p gases = ok (o, p') ∧ good p')
     (p₀ : deco_core.plan.AscentPlanner) (hgood : good p₀) (out₀ : Slice deco_core.plan.Stop) :
-    deco_core.plan.AscentPlanner.run p₀ gases out₀ ⦃ outcome out =>
+    deco_core.plan.AscentPlanner.run p₀ gases out₀ ⦃ outcome out p' =>
       ∃ stops r, Plans (fun p => deco_core.plan.AscentPlanner.step p gases) p₀
           p₀.config.max_iterations.val out₀.val.length stops r ∧
-        Reported out₀.val stops r outcome out ⦄ := by
+        Reported out₀.val stops r outcome out ∧ good p' ∧
+        ∀ t, r = .Ok t →
+          Surfaces (fun p => deco_core.plan.AscentPlanner.step p gases) p₀ t p' ⦄ := by
   unfold deco_core.plan.AscentPlanner.run deco_core.plan.AscentPlanner.run_loop
   apply loop.spec_decr_nat (fun x => x.2.2.1.val)
     (fun x => good x.1 ∧ ∃ done : List deco_core.plan.Stop,
       x.2.2.2.val = done.length ∧ done.length ≤ out₀.val.length ∧
       x.2.1.val = done ++ out₀.val.drop done.length ∧
-      ∀ rest r, Plans (fun p => deco_core.plan.AscentPlanner.step p gases) x.1 x.2.2.1.val
+      (∀ rest r, Plans (fun p => deco_core.plan.AscentPlanner.step p gases) x.1 x.2.2.1.val
           (out₀.val.length - done.length) rest r →
         Plans (fun p => deco_core.plan.AscentPlanner.step p gases) p₀
-          p₀.config.max_iterations.val out₀.val.length (done ++ rest) r)
-  · rintro ⟨p, out, b, written⟩ ⟨hg, done, hw, hroom, hout, hplans⟩
-    simp only at hg hw hout hplans ⊢
+          p₀.config.max_iterations.val out₀.val.length (done ++ rest) r) ∧
+      ∀ q, Leads (fun p => deco_core.plan.AscentPlanner.step p gases) x.1 q →
+        Leads (fun p => deco_core.plan.AscentPlanner.step p gases) p₀ q)
+  · rintro ⟨p, out, b, written⟩ ⟨hg, done, hw, hroom, hout, hplans, hleads⟩
+    simp only at hg hw hout hplans hleads ⊢
     have hlen : out.val.length = out₀.val.length := by rw [hout]; simp; omega
     unfold deco_core.plan.AscentPlanner.run_loop.body
     rcases spend_iteration_eq b with ⟨hb0, hs⟩ | ⟨b', hb', hs⟩
     · simp only [hs, bind_ok, uncurry_apply_pair, result_branch_err, result_from_residual]
-      refine (WP.spec_ok _).mpr ⟨done, .Err .BudgetExceeded, ?_, hroom, hout, rfl⟩
+      refine (WP.spec_ok _).mpr ⟨done, .Err .BudgetExceeded, ?_, ⟨hroom, hout, rfl⟩, hg,
+        fun t h => by cases h⟩
       have := hplans [] _ (by rw [hb0]; exact .spent p _)
       simpa using this
     obtain ⟨o, p', hstep, hg'⟩ := hstep p hg
@@ -226,7 +248,8 @@ theorem run_spec (gases : Slice deco_core.gas.Gas) (good : deco_core.plan.Ascent
     cases o with
     | Err e =>
       simp only [result_branch_err, bind_ok, result_from_residual]
-      refine (WP.spec_ok _).mpr ⟨done, .Err e, ?_, hroom, hout, rfl⟩
+      refine (WP.spec_ok _).mpr ⟨done, .Err e, ?_, ⟨hroom, hout, rfl⟩, hg',
+        fun t h => by cases h⟩
       simpa using hplans [] _ (.failed hstep)
     | Ok s =>
     simp only [result_branch_ok, bind_ok]
@@ -234,7 +257,8 @@ theorem run_spec (gases : Slice deco_core.gas.Gas) (good : deco_core.plan.Ascent
     | Working =>
       refine (WP.spec_ok _).mpr ?_
       simp only
-      exact ⟨⟨hg', done, hw, hroom, hout, fun rest r h => hplans _ _ (.working hstep h)⟩, by omega⟩
+      exact ⟨⟨hg', done, hw, hroom, hout, fun rest r h => hplans _ _ (.working hstep h),
+        fun q h => hleads q (.step hstep (.inl rfl) h)⟩, by omega⟩
     | Surfaced t =>
       have hle : written ≤ Slice.len out := by
         have hn : (Slice.len out).val = out.val.length := by simp
@@ -242,8 +266,11 @@ theorem run_spec (gases : Slice deco_core.gas.Gas) (good : deco_core.plan.Ascent
       simp only [core.slice.Slice.len, rust_primitives.slice.slice_length,
         deco_core.plan.AscentSummary.of, massert, hle, ite_true, bind_ok]
       step with written_prefix_spec out written (by omega) as ⟨s, hs'⟩
-      refine ⟨done, .Ok t, by simpa using hplans [] _ (.surfaced hstep), hroom, hout, ?_⟩
-      refine ⟨_, rfl, ?_, rfl, rfl, rfl⟩
+      refine ⟨done, .Ok t, by simpa using hplans [] _ (.surfaced hstep),
+        ⟨hroom, hout, _, rfl, ?_, rfl, rfl, rfl⟩, hg', fun t' h => ?_⟩
+      swap
+      · cases h
+        exact ⟨p, hleads p (.here p), hstep⟩
       simp only [hs', hw, hout, List.take_left']
     | Stop s =>
       step with write_stop_spec out written s as ⟨r, out1, h⟩
@@ -253,7 +280,8 @@ theorem run_spec (gases : Slice deco_core.gas.Gas) (good : deco_core.plan.Ascent
         refine (WP.spec_ok _).mpr ?_
         simp only
         have hroom' : done.length < out₀.val.length := by omega
-        refine ⟨hg', ⟨done ++ [s], by simp; omega, by simp; omega, ?_, ?_⟩, by omega⟩
+        refine ⟨hg', ⟨done ++ [s], by simp; omega, by simp; omega, ?_, ?_,
+          fun q h => hleads q (.step hstep (.inr ⟨s, rfl⟩) h)⟩, by omega⟩
         · rw [hset, hout, hw, List.set_append_right _ _ le_rfl, Nat.sub_self,
             List.drop_eq_getElem_cons hroom', List.set_cons_zero]
           simp
@@ -266,13 +294,22 @@ theorem run_spec (gases : Slice deco_core.gas.Gas) (good : deco_core.plan.Ascent
       · subst hr
         subst hsame
         simp only [result_branch_err, bind_ok, result_from_residual]
-        refine (WP.spec_ok _).mpr ⟨done, .Err .BufferTooSmall, ?_, hroom, hout, rfl⟩
+        refine (WP.spec_ok _).mpr ⟨done, .Err .BufferTooSmall, ?_, ⟨hroom, hout, rfl⟩,
+          hg', fun t h => by cases h⟩
         have : out₀.val.length - done.length = 0 := by omega
         rw [this] at hplans
         simpa using hplans [] _ (.full hstep)
-  · exact ⟨hgood, [], rfl, Nat.zero_le _, by simp, fun rest r h => by simpa using h⟩
+  · exact ⟨hgood, [], rfl, Nat.zero_le _, by simp, fun rest r h => by simpa using h,
+      fun _ h => h⟩
 
 /-! ### The two planning calls -/
+
+/-- What follows a call may use all that is known of what it returned. -/
+theorem returned_bind {α β : Type} {x : RustM α} {k : α → RustM β} {P : α → Prop} {Q : β → Prop}
+    (hx : x ⦃ P ⦄) (hk : ∀ a, P a → k a ⦃ Q ⦄) : (do let a ← x; k a) ⦃ Q ⦄ := by
+  obtain ⟨a, ha, hp⟩ := WP.spec_imp_exists hx
+  rw [ha, bind_ok]
+  exact hk a hp
 
 /-- `DecoModel::plan_ascent`. It never panics. It returns the error `ascent_planner`
 returns, or works out the plan that planner gives a step at a time, spending one unit of
@@ -296,12 +333,30 @@ theorem plan_ascent_spec (m : deco_core.model.DecoModel) (start : deco_core.unit
     exact (WP.spec_ok _).mpr (Or.inr ⟨e, rfl, rfl, rfl⟩)
   simp only [result_branch_ok, bind_ok]
   have hc : p.config = c := hstarted.2.2.2.2.1
-  refine WP.spec_mono (run_spec gases PlannerValid (fun p hp => ?_) p hvalid out) ?_
+  refine returned_bind (run_spec gases PlannerValid (fun p hp => ?_) p hvalid out) ?_
   · obtain ⟨⟨o, p'⟩, hstep, h⟩ := WP.spec_imp_exists (step_spec p hp gases hg)
     exact ⟨o, p', hstep, h.2.1⟩
-  · rintro ⟨outcome, out'⟩ ⟨stops, r, h1, h2⟩
+  · rintro ⟨outcome, out', p'⟩ ⟨stops, r, h1, h2, -⟩
     rw [hc] at h1
-    exact Or.inl ⟨p, stops, r, rfl, hstarted, hvalid, h1, h2⟩
+    exact (WP.spec_ok _).mpr (Or.inl ⟨p, stops, r, rfl, hstarted, hvalid, h1, h2⟩)
+
+/-- A loop planner's step is the planner's step with no gases to choose from. -/
+theorem loop_step_eq : (fun p => deco_core.plan.AscentPlanner.step p
+    (Array.to_slice (Std.Array.empty deco_core.gas.Gas))) =
+    deco_core.plan.LoopAscentPlanner.step := by
+  funext p
+  unfold deco_core.plan.LoopAscentPlanner.step
+  simp only [core.array.Array.as_slice, rust_primitives.slice.array_as_slice, bind_ok]
+  cases deco_core.plan.AscentPlanner.step p _ with
+  | ret x =>
+    obtain ⟨r, ap⟩ := x
+    simp
+  | vis e k =>
+    simp only [bind_vis]
+    refine congrArg _ (funext fun x => ?_)
+    cases e with
+    | fail e => exact x.elim
+  | div => simp
 
 /-- `DecoModel::plan_loop_ascent`: the same, on a rebreather. -/
 theorem plan_loop_ascent_spec (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
@@ -324,28 +379,12 @@ theorem plan_loop_ascent_spec (m : deco_core.model.DecoModel) (start : deco_core
   simp only [result_branch_ok, core.array.Array.as_slice, rust_primitives.slice.array_as_slice,
     bind_ok]
   have hc : p.config = c := hstarted.2.2.2.1
-  have hloop : (fun p => deco_core.plan.AscentPlanner.step p
-      (Array.to_slice (Std.Array.empty deco_core.gas.Gas))) =
-      deco_core.plan.LoopAscentPlanner.step := by
-    funext p
-    unfold deco_core.plan.LoopAscentPlanner.step
-    simp only [core.array.Array.as_slice, rust_primitives.slice.array_as_slice, bind_ok]
-    cases deco_core.plan.AscentPlanner.step p _ with
-    | ret x =>
-      obtain ⟨r, ap⟩ := x
-      simp
-    | vis e k =>
-      simp only [bind_vis]
-      refine congrArg _ (funext fun x => ?_)
-      cases e with
-      | fail e => exact x.elim
-    | div => simp
-  refine WP.spec_mono (run_spec _ PlannerValid (fun p hp => ?_) p hvalid out) ?_
+  refine returned_bind (run_spec _ PlannerValid (fun p hp => ?_) p hvalid out) ?_
   · obtain ⟨⟨o, p'⟩, hstep, h⟩ := WP.spec_imp_exists (loop_step_spec p hp)
-    rw [← hloop] at hstep
+    rw [← loop_step_eq] at hstep
     exact ⟨o, p', hstep, h.2.1⟩
-  · rintro ⟨outcome, out'⟩ ⟨stops, r, h1, h2⟩
-    rw [hloop, hc] at h1
-    exact Or.inl ⟨p, stops, r, rfl, hstarted, hvalid, h1, h2⟩
+  · rintro ⟨outcome, out', p'⟩ ⟨stops, r, h1, h2, -⟩
+    rw [loop_step_eq, hc] at h1
+    exact (WP.spec_ok _).mpr (Or.inl ⟨p, stops, r, rfl, hstarted, hvalid, h1, h2⟩)
 
 end DecoLink
