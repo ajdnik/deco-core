@@ -95,6 +95,11 @@ The full list, with bounds and abstractions, is in [README.md](README.md).
   of one.
 - **The planner.** What one step does, that `plan_ascent` and `plan_loop_ascent` return
   the plan those steps give, and that no leg up ends above the ceiling on arrival.
+- **Whole dives.** `plan_dive` and `plan_loop_dive` record the levels in order and then
+  plan the ascent as above, and `dive_gas` adds up what that same dive takes.
+- **Limits and gases.** What each answer of the no-stop limits and of `time_to_altitude`
+  means, and that gas density, narcotic depth and the best mix are their formulas, within
+  a bound on the rounding.
 - **The planner ends.** It surfaces the diver or returns an error within a number of
   steps set by the depth, the stop interval and the longest stop, whatever the
   tissues do: at most 2,585 for the default settings from 160 m or less. With a
@@ -152,8 +157,7 @@ theorem states its own.
 - **Which error the planner returns.** When a step fails, the proofs mostly do not say
   why. That a plan within its proved number of steps never reports `BudgetExceeded`
   from a step is by reading.
-- **The rest of the Rust code.** The no-decompression limit, the supersaturation
-  readouts and other functions not listed in [`extracted`](extracted/README.md) are
+- **The rest of the Rust code.** The supersaturation readouts and other functions not listed in [`extracted`](extracted/README.md) are
   covered by tests, not by a proved link.
 - **Stops with compartments still on-gassing, and trimix**, where waiting not
   raising the ceiling is a regression test, not a proof.

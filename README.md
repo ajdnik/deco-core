@@ -27,6 +27,19 @@ floating-point unit, down to a Cortex-M0+.
 > tested implementation of a published model, written to be read and reasoned
 > about. **Do not plan or conduct a dive with it.**
 
+## What it does
+
+- Tracks 16 tissue compartments with ZH-L16A, B or C, on air, nitrox, trimix or
+  a rebreather, at sea level or at altitude.
+- Gives the ceiling, the no-stop limit, and the CNS and OTU oxygen clocks in
+  real time.
+- Plans an ascent with gas switches, oxygen breaks and ascent rate zones, or a
+  whole dive from its levels.
+- Works out the gas a dive takes, the best mix for a depth, and a gas's density
+  and narcotic depth.
+- Covers repetitive dives, and the wait before an ascent to altitude.
+- Saves and restores its whole state.
+
 ## Documentation
 
 Everything lives in the crate documentation: the API reference, and a `guide`

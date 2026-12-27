@@ -590,8 +590,9 @@ schedules for exposures beyond a few hours as extrapolation.
 
 ## What the planner does not do
 
-- It does not plan gas *volumes*. It tells you which gas and for how long;
-  [`gas_used`](crate::gas_used) turns a pressure and a time into litres.
+- It does not plan gas reserves or cylinders. `dive_gas` gives the litres that a dive
+  takes when it goes to plan, and [`gas_used`](crate::gas_used) those for one pressure
+  and time.
 - It does not check narcotic depth or gas density. A mix is chosen on oxygen
   alone. [`Gas`](crate::Gas) works out both.
 
