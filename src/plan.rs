@@ -898,6 +898,31 @@ impl AscentPlanner {
         self.depth
     }
 
+    /// Step until the diver has surfaced, writing the stops to `out`.
+    ///
+    /// What [`DecoModel::plan_ascent`] and [`DecoModel::plan_loop_ascent`] do.
+    /// On a loop there is no gas to choose, and `gases` is not read.
+    fn run<'o>(
+        mut self,
+        gases: &[Gas],
+        out: &'o mut [Stop],
+    ) -> Result<AscentSummary<'o>, PlanError> {
+        let mut budget = self.config.max_iterations;
+        let mut written = 0usize;
+        // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
+        loop {
+            spend_iteration(&mut budget)?;
+            match self.step(gases)? {
+                AscentStep::Working => {}
+                AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
+                AscentStep::Surfaced(totals) => {
+                    debug_assert!(written <= out.len(), "never write past the buffer");
+                    return Ok(AscentSummary::of(written_prefix(out, written), totals));
+                }
+            }
+        }
+    }
+
     /// Plan the next leg, take it, and decide what the arrival depth needs.
     fn travel(&mut self, gases: &[Gas]) -> Result<AscentStep, PlanError> {
         let env = *self.probe.environment();
@@ -1352,78 +1377,8 @@ impl DecoModel {
         config: &AscentConfig,
         out: &'o mut [Stop],
     ) -> Result<AscentSummary<'o>, PlanError> {
-        // Reject a request before any planning work, in the documented order.
-        // Kept inline: Kani prunes the rest of the body after these returns.
-        config.validate()?;
-        check_start(from_depth, self.environment())?;
-        self.validate()?;
-        let above = from_depth < self.ceiling();
-        if above && config.require_below_ceiling {
-            return Err(PlanError::AboveCeiling);
-        }
-        if gases.is_empty() {
-            return Err(PlanError::NoGases);
-        }
-        debug_assert!(from_depth >= Meters::ZERO, "the start was validated");
-        let (env, mut probe) = (*self.environment(), *self);
-        let mut budget = config.max_iterations;
-        let (mut written, mut stop_time) = (0usize, Minutes::ZERO);
-        let (mut depth, mut travel_time) =
-            return_to_ceiling(&mut probe, from_depth, gases, config, &env)?;
-        // The stop whose length is being searched for, if any.
-        let mut searching: Option<Halt> = None;
-        // One loop, with every error returned from it directly, keeps the Kani
-        // planner proofs tractable and lets the source translate to Lean.
-        // `AscentPlanner::step` drives the same helpers a piece at a time;
-        // driving this loop through it sends those proofs from seconds to
-        // timeouts. The two are proved to give the same plan
-        // (`plan_ascent_spec` in verification/extracted), and the integration
-        // tests and the planner fuzz target check it.
-        // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
-        loop {
-            spend_iteration(&mut budget)?;
-            let (halt, minutes) = if let Some(mut halt) = searching.take() {
-                let trial = Minutes::new(i64::from(halt.search.trial));
-                let after = probe.ceiling_after_stop(depth, trial, halt.gas, halt.breaks)?;
-                let (cleared, cap) = (after <= halt.next_up, config.max_stop_minutes);
-                let Some(minutes) = halt.search.advance(cleared, cap)? else {
-                    searching = Some(halt);
-                    continue;
-                };
-                (halt, minutes.max(halt.least))
-            } else {
-                let (from, leg) = (depth, plan_leg(&probe, gases, depth, config, &env)?);
-                probe.record_transit(from, leg.to, leg.duration, leg.gas)?;
-                travel_time += leg.duration;
-                depth = leg.to;
-                if depth <= Meters::ZERO {
-                    let totals = totals(&probe, stop_time, travel_time, above)?;
-                    return Ok(AscentSummary::of(written_prefix(out, written), totals));
-                }
-                // At the stop, switch to the richest gas this depth allows.
-                let gas = usable_gas(gases, depth, depth, config, &env)?;
-                let halt = Halt {
-                    gas,
-                    next_up: next_up(depth, config)?,
-                    least: config.switch_hold(leg.gas, gas),
-                    breaks: breaks_at(gases, depth, gas, config, &env),
-                    search: HoldSearch::new(),
-                };
-                if probe.ceiling() > halt.next_up {
-                    searching = Some(halt);
-                    continue;
-                }
-                check_progress(from, depth)?;
-                (halt, halt.least)
-            };
-            if minutes == 0 {
-                continue;
-            }
-            let duration = Minutes::new(i64::from(minutes));
-            let broken = probe.record_stop(depth, duration, halt.gas, halt.breaks)?;
-            written = write_stop(out, written, halt.stop(depth, duration, broken))?;
-            stop_time += duration;
-        }
+        self.ascent_planner(from_depth, gases, config)?
+            .run(gases, out)
     }
 
     /// Start an ascent plan to be worked out a step at a time.
@@ -1522,21 +1477,9 @@ impl DecoModel {
         config: &AscentConfig,
         out: &'o mut [Stop],
     ) -> Result<AscentSummary<'o>, PlanError> {
-        let mut planner = self.loop_ascent_planner(from_depth, ccr, config)?;
-        let mut budget = config.max_iterations;
-        let mut written = 0usize;
-        // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
-        loop {
-            spend_iteration(&mut budget)?;
-            match planner.step()? {
-                AscentStep::Working => {}
-                AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
-                AscentStep::Surfaced(totals) => {
-                    debug_assert!(written <= out.len(), "never write past the buffer");
-                    return Ok(AscentSummary::of(written_prefix(out, written), totals));
-                }
-            }
-        }
+        self.loop_ascent_planner(from_depth, ccr, config)?
+            .0
+            .run(&[], out)
     }
 
     /// Start a loop ascent plan to be worked out a step at a time.
@@ -1917,32 +1860,6 @@ fn usable_gas(
     } else {
         PlanError::NoGasWithinMod
     })
-}
-
-/// Where [`DecoModel::plan_ascent`] has halted, and the search for how long.
-#[derive(Clone, Copy)]
-struct Halt {
-    /// The richest gas the depth allows.
-    gas: Gas,
-    /// Where the diver goes when the stop clears.
-    next_up: Meters,
-    /// The minutes a gas switch asks for, zero without one.
-    least: u32,
-    /// The oxygen breaks to take, if any.
-    breaks: Option<Breaks>,
-    /// The search for the shortest hold that clears the stop.
-    search: HoldSearch,
-}
-
-impl Halt {
-    /// The stop held here for `duration`, `broken` of it on the break gas.
-    fn stop(&self, depth: Meters, duration: Minutes, broken: Minutes) -> Stop {
-        let gas = self.gas;
-        let breath = self
-            .breaks
-            .map_or(Breath::Open(gas), |b| Breath::Broken(gas, b));
-        Stop::held(depth, duration, gas, broken, breath)
-    }
 }
 
 /// Store `stop` at index `written` and return the new count.

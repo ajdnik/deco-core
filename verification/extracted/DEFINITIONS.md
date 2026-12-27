@@ -4319,84 +4319,24 @@ def Reported (buffer : List deco_core.plan.Stop) (stops : List deco_core.plan.St
 Rust, in [`plan.rs`](../../src/plan.rs):
 
 ```rust
-pub fn plan_ascent<'o>(
-    &self,
-    from_depth: Meters,
+fn run<'o>(
+    mut self,
     gases: &[Gas],
-    config: &AscentConfig,
     out: &'o mut [Stop],
 ) -> Result<AscentSummary<'o>, PlanError> {
-    // Reject a request before any planning work, in the documented order.
-    // Kept inline: Kani prunes the rest of the body after these returns.
-    config.validate()?;
-    check_start(from_depth, self.environment())?;
-    self.validate()?;
-    let above = from_depth < self.ceiling();
-    if above && config.require_below_ceiling {
-        return Err(PlanError::AboveCeiling);
-    }
-    if gases.is_empty() {
-        return Err(PlanError::NoGases);
-    }
-    debug_assert!(from_depth >= Meters::ZERO, "the start was validated");
-    let (env, mut probe) = (*self.environment(), *self);
-    let mut budget = config.max_iterations;
-    let (mut written, mut stop_time) = (0usize, Minutes::ZERO);
-    let (mut depth, mut travel_time) =
-        return_to_ceiling(&mut probe, from_depth, gases, config, &env)?;
-    // The stop whose length is being searched for, if any.
-    let mut searching: Option<Halt> = None;
-    // One loop, with every error returned from it directly, keeps the Kani
-    // planner proofs tractable and lets the source translate to Lean.
-    // `AscentPlanner::step` drives the same helpers a piece at a time;
-    // driving this loop through it sends those proofs from seconds to
-    // timeouts. The two are proved to give the same plan
-    // (`plan_ascent_spec` in verification/extracted), and the integration
-    // tests and the planner fuzz target check it.
+    let mut budget = self.config.max_iterations;
+    let mut written = 0usize;
     // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
     loop {
         spend_iteration(&mut budget)?;
-        let (halt, minutes) = if let Some(mut halt) = searching.take() {
-            let trial = Minutes::new(i64::from(halt.search.trial));
-            let after = probe.ceiling_after_stop(depth, trial, halt.gas, halt.breaks)?;
-            let (cleared, cap) = (after <= halt.next_up, config.max_stop_minutes);
-            let Some(minutes) = halt.search.advance(cleared, cap)? else {
-                searching = Some(halt);
-                continue;
-            };
-            (halt, minutes.max(halt.least))
-        } else {
-            let (from, leg) = (depth, plan_leg(&probe, gases, depth, config, &env)?);
-            probe.record_transit(from, leg.to, leg.duration, leg.gas)?;
-            travel_time += leg.duration;
-            depth = leg.to;
-            if depth <= Meters::ZERO {
-                let totals = totals(&probe, stop_time, travel_time, above)?;
+        match self.step(gases)? {
+            AscentStep::Working => {}
+            AscentStep::Stop(stop) => written = write_stop(out, written, stop)?,
+            AscentStep::Surfaced(totals) => {
+                debug_assert!(written <= out.len(), "never write past the buffer");
                 return Ok(AscentSummary::of(written_prefix(out, written), totals));
             }
-            // At the stop, switch to the richest gas this depth allows.
-            let gas = usable_gas(gases, depth, depth, config, &env)?;
-            let halt = Halt {
-                gas,
-                next_up: next_up(depth, config)?,
-                least: config.switch_hold(leg.gas, gas),
-                breaks: breaks_at(gases, depth, gas, config, &env),
-                search: HoldSearch::new(),
-            };
-            if probe.ceiling() > halt.next_up {
-                searching = Some(halt);
-                continue;
-            }
-            check_progress(from, depth)?;
-            (halt, halt.least)
-        };
-        if minutes == 0 {
-            continue;
         }
-        let duration = Minutes::new(i64::from(minutes));
-        let broken = probe.record_stop(depth, duration, halt.gas, halt.breaks)?;
-        written = write_stop(out, written, halt.stop(depth, duration, broken))?;
-        stop_time += duration;
     }
 }
 ```
@@ -4493,7 +4433,6 @@ public calls do not rest on what they say.
 | --- | --- |
 | `ahead` | A slice iterator, as a list |
 | `Bounded` | Tensions up to 128 bar |
-| `breathAt` | What `plan_ascent` breathes, as the step planner has it |
 | `Cleared` | The ceiling lets the diver go to the next stop up |
 | `Compartment` | A row of the translated tables that matches the figures |
 | `entryValues` | A table entry as numbers |
@@ -4507,9 +4446,7 @@ public calls do not rest on what they say.
 | `Narrowing` | A search as the planner starts and steps it |
 | `nodeValues` | A table entry as numbers |
 | `Paced` | What a planner keeps for `planRank` to go down |
-| `passed` | What `plan_ascent`'s loop does with one answer |
 | `pending` | An array iterator, as a list |
-| `plannerOf` | `plan_ascent`'s variables, as a step planner |
 | `planRank` | The calls left in all |
 | `remaining` | A reversed iterator, as a list |
 | `RunTo` | The state inside the loop over a leg's cuts |

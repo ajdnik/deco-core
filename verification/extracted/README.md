@@ -108,8 +108,8 @@ gives.
 | `DecoModel::ascent_planner` | `Started`, or an error | `ascent_planner_spec` |
 | `DecoModel::loop_ascent_planner` | `LoopStarted`, or an error | `loop_ascent_planner_spec` |
 | `write_stop`, `written_prefix`, `spend_iteration` | One stop written, the stops written so far, and one unit of the budget | `write_stop_spec`, `written_prefix_spec`, `spend_iteration_eq` |
-| One pass of `plan_ascent`'s loop | One call of `AscentPlanner::step` | `pass_eq_step` |
-| `DecoModel::plan_ascent` | `Plans` and `Reported`: the plan `ascent_planner` and `step` give | `plan_ascent_spec` |
+| `AscentPlanner::run` | `Plans` and `Reported`: the plan the calls of `step` give | `run_spec` |
+| `DecoModel::plan_ascent` | The same, from `ascent_planner` | `plan_ascent_spec` |
 | `DecoModel::plan_loop_ascent` | The same, from `loop_ascent_planner` | `plan_loop_ascent_spec` |
 | Calling `step` again and again | `EndsWithin`: over within `callsNeeded` calls | `ascent_planner_ends`, `loop_ascent_planner_ends` |
 | `max_iterations` of `callsNeeded` or more | Never runs out | `plan_ascent_ends`, `plan_loop_ascent_ends` |
@@ -167,8 +167,8 @@ about it is left to reading. They ask nothing of the settings, because they chec
 them. They ask for `StartValid`, which every `ModelBuilt` model is
 (`ModelBuilt.start`), so it holds for any model the public API gives.
 
-`plan_ascent` keeps the planner's state in variables of its own and does not call
-`step`. `plan_ascent_spec` shows that this makes no difference: it never panics, and it
+`plan_ascent` and `plan_loop_ascent` start a planner and call `step` until it is done.
+`plan_ascent_spec` says that `plan_ascent` never panics, and that it
 returns what calling `step` again and again returns, until the planner surfaces, a call
 fails, `max_iterations` calls are spent or the buffer is full. The stops are in the
 buffer in order, the rest of the buffer is untouched, and the summary has those stops

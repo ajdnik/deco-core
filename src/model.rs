@@ -480,19 +480,6 @@ impl DecoModel {
         Ok(())
     }
 
-    /// The ceiling after a further `duration` at `depth` on `gas`, leaving the
-    /// model as it is. What the planner asks when sizing a stop.
-    pub(crate) fn ceiling_after(
-        &self,
-        depth: Meters,
-        duration: Minutes,
-        gas: Gas,
-    ) -> Result<Meters, crate::Error> {
-        let mut later = *self;
-        later.record(depth, duration, gas)?;
-        Ok(later.ceiling())
-    }
-
     /// The ceiling on arriving at `to` from `from` over `duration` on `gas`,
     /// leaving the model as it is. What the planner asks before committing to
     /// a travel leg.
@@ -1010,23 +997,6 @@ impl DecoModel {
         );
         *self = next;
         Ok(broken)
-    }
-
-    /// The ceiling after a stop of `duration` at `depth` on `gas`, with
-    /// breaks if any are given, leaving the model as it is.
-    pub(crate) fn ceiling_after_stop(
-        &self,
-        depth: Meters,
-        duration: Minutes,
-        gas: Gas,
-        breaks: Option<Breaks>,
-    ) -> Result<Meters, crate::Error> {
-        if breaks.is_none() {
-            return self.ceiling_after(depth, duration, gas);
-        }
-        let mut later = *self;
-        let _ = later.record_stop(depth, duration, gas, breaks)?;
-        Ok(later.ceiling())
     }
 
     /// [`DecoModel::record`] on any kind of breathing source. Returns the

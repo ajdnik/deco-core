@@ -133,13 +133,13 @@ fn clearing_hold(
 }
 
 // What a trial hold finds: the ceiling one hold later, without the copy of the
-// model the real `ceiling_after` makes. Symbolic execution of that copy inside
+// model the real `ceiling_after_on` makes. Symbolic execution of that copy inside
 // the search loop is what the planner proofs cannot afford.
 fn clears_after_any_hold(
     _: &DecoModel,
     depth: Meters,
     duration: Minutes,
-    _: Gas,
+    _: crate::model::Breath,
 ) -> Result<Meters, Error> {
     assert_eq!(depth, Meters::new(6));
     assert!(duration >= Minutes::new(1));
@@ -158,7 +158,12 @@ fn arrives_below_ceiling(
     assert!(duration >= Minutes::ZERO);
     Ok(Meters::ZERO)
 }
-fn never_clears(_: &DecoModel, _: Meters, duration: Minutes, _: Gas) -> Result<Meters, Error> {
+fn never_clears(
+    _: &DecoModel,
+    _: Meters,
+    duration: Minutes,
+    _: crate::model::Breath,
+) -> Result<Meters, Error> {
     assert!(duration >= Minutes::new(1));
     Ok(Meters::new(3))
 }
@@ -208,80 +213,40 @@ fn hold_search_step_narrows_or_settles() {
     kani::cover!(matches!(result, Ok(Some(_))));
 }
 
-#[kani::proof]
-#[kani::unwind(33)]
-#[kani::stub(DecoModel::validate, accepted_model)]
-#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
-#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
-#[kani::stub(DecoModel::record_transit, abstract_transit)]
-#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
-#[kani::stub(DecoModel::ceiling_after, clears_after_any_hold)]
-#[kani::stub(DecoModel::record, clearing_hold)]
-fn planner_last_stop_buffer_and_summary() {
+// The whole planner in the 6 m last-stop scenario, where one minute clears the
+// stop. The budget and the room for stops are fixed in each harness: left free,
+// they make every step's state symbolic and the proof times out.
+fn last_stop_plan(
+    budget: u32,
+    room: usize,
+) -> (Result<(usize, Minutes, Minutes), PlanError>, [Stop; 2]) {
     let model = surface_model();
     let before = model.snapshot();
-    let budget: u32 = kani::any();
-    kani::assume((1..=4).contains(&budget));
-    let len: usize = kani::any();
-    kani::assume(len <= 2);
     let config = AscentConfig {
         max_iterations: budget,
         last_stop: Meters::new(6),
         ..AscentConfig::default()
     };
-    let sentinel = Stop {
-        depth: Meters::new(99),
-        duration: Minutes::new(99),
-        gas: Gas::OXYGEN,
-        ..Stop::default()
-    };
-    let mut buffer = [sentinel; 2];
+    let mut buffer = [UNTOUCHED; 2];
+    let out = buffer.get_mut(..room).unwrap();
     let result = model
-        .plan_ascent(
-            Meters::new(6),
-            &[Gas::AIR],
-            &config,
-            buffer.get_mut(..len).unwrap(),
-        )
+        .plan_ascent(Meters::new(6), &[Gas::AIR], &config, out)
         // Release the buffer borrow: keep only the summary's values.
-        .map(|summary| {
-            (
-                summary.stops.len(),
-                summary.stop_time,
-                summary.time_to_surface,
-            )
-        });
+        .map(|plan| (plan.stops.len(), plan.stop_time, plan.time_to_surface));
     same_state(before, model.snapshot());
-    if budget == 1 {
-        assert_eq!(result, Err(PlanError::BudgetExceeded));
-        assert_eq!(buffer, [sentinel; 2]);
-    } else if len == 0 {
-        assert_eq!(result, Err(PlanError::BufferTooSmall));
-        assert_eq!(buffer, [sentinel; 2]);
-    } else {
-        let stop = buffer.first().unwrap();
-        assert_eq!(
-            *stop,
-            Stop {
-                depth: Meters::new(6),
-                duration: Minutes::new(1),
-                gas: Gas::AIR,
-                ..Stop::default()
-            }
-        );
-        assert_eq!(*buffer.last().unwrap(), sentinel);
-        if budget == 2 {
-            assert_eq!(result, Err(PlanError::BudgetExceeded));
-        } else {
-            let (stop_count, stop_time, time_to_surface) = result.unwrap();
-            assert_eq!(stop_count, 1);
-            assert_eq!(stop_time, Minutes::new(1));
-            assert_eq!(time_to_surface, Minutes::from_secs(96));
-        }
-    }
-    kani::cover!(result.is_ok());
-    kani::cover!(result == Err(PlanError::BufferTooSmall));
-    kani::cover!(result == Err(PlanError::BudgetExceeded));
+    (result, buffer)
+}
+
+const UNTOUCHED: Stop = Stop {
+    depth: Meters::new(99),
+    duration: Minutes::new(99),
+    gas: Gas::OXYGEN,
+    break_minutes: Minutes::ZERO,
+    break_gas: None,
+};
+
+fn one_minute_on_air(stop: Stop) -> bool {
+    stop.depth == Meters::new(6) && stop.duration == Minutes::new(1) && stop.gas == Gas::AIR
 }
 
 #[kani::proof]
@@ -291,25 +256,97 @@ fn planner_last_stop_buffer_and_summary() {
 #[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
 #[kani::stub(DecoModel::record_transit, abstract_transit)]
 #[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
-#[kani::stub(DecoModel::ceiling_after, never_clears)]
-fn planner_persistent_ceiling_exhausts_budget() {
+#[kani::stub(DecoModel::ceiling_after_on, clears_after_any_hold)]
+#[kani::stub(DecoModel::record, clearing_hold)]
+fn planner_writes_the_last_stop_and_surfaces() {
+    let (result, buffer) = last_stop_plan(3, 1);
+    assert_eq!(result, Ok((1, Minutes::new(1), Minutes::from_secs(96))));
+    assert!(one_minute_on_air(buffer[0]));
+    assert_eq!(buffer[1], UNTOUCHED);
+    kani::cover!(result.is_ok());
+}
+
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
+#[kani::stub(DecoModel::ceiling_after_on, clears_after_any_hold)]
+#[kani::stub(DecoModel::record, clearing_hold)]
+fn planner_without_room_reports_the_buffer() {
+    // The buffer is checked before the budget that would run out next.
+    let (result, buffer) = last_stop_plan(2, 0);
+    assert_eq!(result, Err(PlanError::BufferTooSmall));
+    assert_eq!(buffer, [UNTOUCHED; 2]);
+    kani::cover!(result.is_err());
+}
+
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
+#[kani::stub(DecoModel::ceiling_after_on, clears_after_any_hold)]
+#[kani::stub(DecoModel::record, clearing_hold)]
+fn planner_out_of_budget_keeps_the_stops_written() {
+    let (result, buffer) = last_stop_plan(2, 2);
+    assert_eq!(result, Err(PlanError::BudgetExceeded));
+    assert!(one_minute_on_air(buffer[0]));
+    assert_eq!(buffer[1], UNTOUCHED);
+    kani::cover!(result.is_err());
+}
+
+// The whole planner against a ceiling that never clears.
+fn endless_stop(budget: u32) -> Result<usize, PlanError> {
     let model = surface_model();
     let before = model.snapshot();
-    let budget: u32 = kani::any();
-    kani::assume((1..=4).contains(&budget));
     let config = AscentConfig {
         max_iterations: budget,
         last_stop: Meters::new(6),
         ..AscentConfig::default()
     };
     let mut buffer = [Stop::default(); 2];
-    assert_eq!(
-        model.plan_ascent(Meters::new(6), &[Gas::AIR], &config, &mut buffer),
-        Err(PlanError::BudgetExceeded)
-    );
-    assert_eq!(buffer, [Stop::default(); 2]);
+    let result = model
+        .plan_ascent(Meters::new(6), &[Gas::AIR], &config, &mut buffer)
+        // Release the buffer borrow: keep only the outcome.
+        .map(|plan| plan.stops.len());
     same_state(before, model.snapshot());
-    kani::cover!(budget == 4);
+    assert_eq!(buffer, [Stop::default(); 2]);
+    result
+}
+
+// One travel step plus trials of 1, 2, 4, ... 512 and 600 minutes takes 12
+// units; the cap is then reported without spending another.
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
+#[kani::stub(DecoModel::ceiling_after_on, never_clears)]
+fn planner_reports_a_stop_past_the_cap() {
+    let result = endless_stop(12);
+    assert_eq!(result, Err(PlanError::StopTooLong));
+    kani::cover!(result.is_err());
+}
+
+#[kani::proof]
+#[kani::unwind(33)]
+#[kani::stub(DecoModel::validate, accepted_model)]
+#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
+#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
+#[kani::stub(DecoModel::record_transit, abstract_transit)]
+#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
+#[kani::stub(DecoModel::ceiling_after_on, never_clears)]
+fn planner_persistent_ceiling_exhausts_budget() {
+    let result = endless_stop(11);
+    assert_eq!(result, Err(PlanError::BudgetExceeded));
+    kani::cover!(result.is_err());
 }
 
 #[kani::proof]
@@ -414,45 +451,6 @@ fn planner_hold_failure_is_propagated() {
     assert_eq!(buffer, [Stop::default(); 2]);
     kani::cover!(len == 0);
     kani::cover!(len == 2);
-}
-
-#[kani::proof]
-#[kani::unwind(33)]
-#[kani::stub(DecoModel::validate, accepted_model)]
-#[kani::stub(DecoModel::ceiling, abstract_ceiling)]
-#[kani::stub(DecoModel::in_decompression, abstract_in_decompression)]
-#[kani::stub(DecoModel::record_transit, abstract_transit)]
-#[kani::stub(DecoModel::ceiling_after_transit, arrives_below_ceiling)]
-#[kani::stub(DecoModel::ceiling_after, never_clears)]
-fn planner_stop_cap_and_budget_precedence() {
-    let model = surface_model();
-    let before = model.snapshot();
-    let cap_reachable: bool = kani::any();
-    // One outer iteration plus trials of 1, 2, 4, ... 512 and 600 minutes
-    // consumes 12 units; the cap is then reported without spending another.
-    let budget = if cap_reachable { 12 } else { 11 };
-    let config = AscentConfig {
-        max_iterations: budget,
-        last_stop: Meters::new(6),
-        ..AscentConfig::default()
-    };
-    let mut buffer = [Stop::default(); 2];
-    let result = model
-        .plan_ascent(Meters::new(6), &[Gas::AIR], &config, &mut buffer)
-        // Release the buffer borrow: keep only the outcome.
-        .map(|summary| summary.stops.len());
-    assert_eq!(
-        result,
-        Err(if cap_reachable {
-            PlanError::StopTooLong
-        } else {
-            PlanError::BudgetExceeded
-        })
-    );
-    same_state(before, model.snapshot());
-    assert_eq!(buffer, [Stop::default(); 2]);
-    kani::cover!(result == Err(PlanError::StopTooLong));
-    kani::cover!(result == Err(PlanError::BudgetExceeded));
 }
 
 #[kani::proof]
