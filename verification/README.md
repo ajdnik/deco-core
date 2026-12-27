@@ -47,8 +47,8 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
 
-All 66 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 138 satisfied reachability covers. The audited
+All 67 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
+on Apple Silicon, including 141 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the two function contracts (`-Z function-contracts`) the numerical
 harnesses are composed from.
@@ -62,6 +62,7 @@ whole-library correctness or physiological safety claim.
 | `gradient_constructor_contract` | Accepted exactly when both are at most 100% | All u32 pairs; low greater than high is intentionally permitted |
 | `scalar_validation_contract` | Positive, nonnegative and pressure validators accept exactly their domains | All i64 values |
 | `tissue_accessor_bounds` | `tension` is present exactly for indices below 16 and returns zero for zero tissues | All usize indices, zero tissue state; unwind 17 |
+| `best_mix_is_a_gas` | `Gas::best_mix` returns a mix exactly when the depths, the limit and the water make sense, and its shares are at most the whole | All inputs; the quotient and the water pressure may be anything |
 | `written_prefix_bounds` | Returns exactly the written prefix of the caller's buffer | Every written count that fits; buffer lengths 0 through 4 |
 
 The state-transition tranche adds:

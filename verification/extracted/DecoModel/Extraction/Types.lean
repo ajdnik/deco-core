@@ -183,11 +183,40 @@ structure fixed.HalfTime where
   millis : Std.U32
   reciprocal : Std.U64
 
+/-- [deco_core::gas::Narcotic]
+    Source: 'src/gas.rs'
+    Visibility: public -/
+@[discriminant isize]
+inductive gas.Narcotic where
+| Nitrogen : gas.Narcotic
+| NitrogenAndOxygen : gas.Narcotic
+
+/-- [deco_core::gas::{deco_core::gas::Gas}::density::{closure}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.Gas.density.closure := Unit
+
 /-- [deco_core::units::Minutes]
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
     Visibility: public -/
 @[reducible]
 def units.Minutes := Std.I64
+
+/-- [deco_core::units::Liters]
+    Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
+    Visibility: public -/
+@[reducible]
+def units.Liters := Std.I64
+
+/-- [deco_core::gas::gas_used::{closure#1}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure_1 := Unit
+
+/-- [deco_core::gas::gas_used::{closure}]
+    Source: 'src/gas.rs' -/
+@[reducible]
+def gas.gas_used.closure := Unit
 
 /-- [deco_core::model::Breaks]
     Source: 'src/model.rs' -/

@@ -68,6 +68,10 @@ theorem millibar_spec : deco_core.units.Bar.from_millibar 1000#i64 ⦃ r => r.va
   step with binary_spec 1000#i64 1000#u32 (by omega) (by omega) (by omega) (by omega) as ⟨r, hr⟩
   rw [hr]; norm_num
 
+theorem flat_surface_spec : deco_core.gas.FLAT_SURFACE ⦃ r => r.val = 2 ^ 40 ⦄ := by
+  unfold deco_core.gas.FLAT_SURFACE
+  exact millibar_spec
+
 theorem operating_depth_spec (g : deco_core.gas.Gas) (limit : deco_core.units.Bar)
     (mpb : deco_core.units.Meters) (h0 : 0 < mpb.val) (h1 : mpb.val < 2 ^ 32) :
     deco_core.gas.Gas.max_operating_depth g limit mpb ⦃ r =>
@@ -80,7 +84,7 @@ theorem operating_depth_spec (g : deco_core.gas.Gas) (limit : deco_core.units.Ba
   · simp only [h, decide_true, ite_true, WP.spec_ok]; exact .inl ⟨by trivial, by trivial⟩
   simp only [h, decide_false, Bool.false_eq_true, ite_false]
   step with divide_by_share_spec limit g.o2 as ⟨i, hi⟩
-  step with millibar_spec as ⟨b, hb⟩
+  step with flat_surface_spec as ⟨b, hb⟩
   step with bar_sub_spec i b (by omega) (by omega) as ⟨w, hw⟩
   step with water_depth_spec w mpb h0 h1 as ⟨d, hd, _hd1⟩
   unfold deco_core.units.Meters.non_negative

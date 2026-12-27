@@ -341,6 +341,23 @@ SECTIONS = [
          "The altitude is permitted after the wait and at the horizon, and a millisecond less is not "
          "enough. **It does not say that it is permitted all the time in between.**"),
     ]),
+    ("The gas helpers", "", [
+        (C, ["mixWeight", "densityFx"], ["gas.rs::Gas::density"],
+         "Rounded to a tenth of a g/m³ and then down to a whole one."),
+        (C, ["flatPressureFx"], ["gas.rs::Gas::best_mix"],
+         "Depths count from a flat 1 bar, as for `max_operating_depth`."),
+        (C, ["airNitrogen", "onAirFx", "narcoticDepthFx"],
+         ["gas.rs::Gas::equivalent_narcotic_depth"],
+         "`450971566` is 21% oxygen, so `airNitrogen` is 79%."),
+        (C, ["shareWithinFx"], ["gas.rs::share_within"], "The quotient can be a step over, so one is taken off."),
+        (C, ["notHeliumFx", "bestMixFx"], ["gas.rs::Gas::best_mix"], "The oxygen and the helium."),
+        (O, ["Sensible"], ["gas.rs::Gas::best_mix"], "There is a mix exactly for these inputs."),
+        (O, ["WithinBoth", "NoneBetter"], ["gas.rs::Gas::best_mix"],
+         "What the documentation promises. `p` is the pressure at depth, and `air` the one where "
+         "air is as narcotic as allowed."),
+        (C, ["perMinuteFx", "gasUsedFx"], ["gas.rs::gas_used"],
+         "Rounded once for a minute and once for the whole time."),
+    ]),
 ]
 
 LEAN_START = re.compile(

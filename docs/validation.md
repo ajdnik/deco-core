@@ -2,7 +2,7 @@ Reference tests, fuzzing, Kani proofs and the Lean specification.
 
 ## Reference tests
 
-Four independent references and the last floating-point release, all encoded as
+Five independent references and the last floating-point release, all encoded as
 tests.
 
 ### Against Subsurface
@@ -180,6 +180,25 @@ The same paper's example of a full GF 20/75 trimix schedule is not used as a
 test. It doesn't state the descent rate or which nitrogen set produced it, and
 the runtime this crate computes for it moves between 99 and 122 minutes across
 plausible descent rates, so any match would be fitted rather than checked.
+
+### Against BSAC
+
+The British Sub-Aqua Club publishes a [table of gas
+densities](https://www.bsac.com/advice-and-support/technical-diving/gas-density-tables/)
+for 40 mixes from 35 to 130 m, using the densities of the pure gases in BS 8547.
+`tests/it/gas_helpers.rs` checks `Gas::density` and `Gas::equivalent_narcotic_depth`
+against version 5 of the table for 1.4 bar of oxygen:
+
+| | result |
+|---|---|
+| Density | all 40 match to the 0.01 g/L printed |
+| Equivalent narcotic depth, nitrogen alone narcotic | all within 1.5 m |
+
+The depths are not closer because the table shows each mix in whole percents. At 120 m,
+1.4 bar of oxygen is 10.8% and the table prints 10.
+
+The other convention, with oxygen as narcotic as nitrogen, is checked against the
+textbook sum: 20/40 at 60 m is as narcotic as air at 32 m.
 
 ## Running the checks
 

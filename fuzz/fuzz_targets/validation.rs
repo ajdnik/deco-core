@@ -39,6 +39,25 @@ fuzz_target!(|data: &[u8]| {
     );
 
     let gas = input.gas();
+    for narcotic in [Narcotic::Nitrogen, Narcotic::NitrogenAndOxygen] {
+        assert!(gas.equivalent_narcotic_depth(meters_a, narcotic, meters_b) >= Meters::ZERO);
+        // Any mix it gives is a gas, and a sensible one is within its limits.
+        let water = Meters::from_mm(9000 + (c & 0x7ff));
+        let (depth, target) = (
+            Meters::from_bits(a & 0xfff_ffff),
+            Meters::from_bits(b & 0x3ff_ffff),
+        );
+        let limit = Bar::from_millibar(1 + (c & 0x7ff));
+        if let Some(mix) = Gas::best_mix(meters_a, bar_b, meters_b, narcotic, water) {
+            assert_gas(mix);
+        }
+        let mix = Gas::best_mix(depth, limit, target, narcotic, water).unwrap();
+        assert_gas(mix);
+        assert!(mix.is_within_mod(depth, limit, water, Meters::ZERO));
+        assert!(mix.equivalent_narcotic_depth(depth, narcotic, water) <= target);
+    }
+    assert!(gas.density(bar_a) <= Gas::OXYGEN.density(bar_a));
+    assert!(gas_used(Liters::from_bits(a), bar_b, minutes_c) >= Liters::ZERO);
     let initial = Tissues::equilibrated(Bar::STANDARD_ATMOSPHERE, Gas::AIR).unwrap();
     let mut tissues = initial;
     if tissues

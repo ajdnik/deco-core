@@ -54,6 +54,49 @@ fn main() -> Result<(), deco_core::GasError> {
 The bottom mix is good to 56.7 m while working, comfortably past the 45 m
 target. EAN50 becomes usable at 22 m and oxygen at 6 m.
 
+Oxygen is one of three limits on a bottom mix. The other two are how narcotic it is
+and how dense:
+
+```rust
+use deco_core::{Environment, Gas, MAX_PPO2_WORKING, Meters, Narcotic, SALT_WATER_M_PER_BAR};
+
+fn main() -> Result<(), deco_core::GasError> {
+    let bottom = Meters::new(45);
+    let bottom_mix = Gas::from_percent(21, 35)?;
+    // Authorities differ on whether oxygen counts, so say which you follow.
+    let narcotic = Narcotic::NitrogenAndOxygen;
+
+    let end = bottom_mix.equivalent_narcotic_depth(bottom, narcotic, SALT_WATER_M_PER_BAR);
+    println!("as narcotic as air at {end:.1}");
+
+    let density = bottom_mix.density(Environment::SEA_LEVEL_SALT.ambient_at(bottom));
+    println!("{density} g/m³");
+
+    // Or start from the limits and ask for the mix.
+    let best = Gas::best_mix(
+        bottom,
+        MAX_PPO2_WORKING,
+        Meters::new(30),
+        narcotic,
+        SALT_WATER_M_PER_BAR,
+    );
+    if let Some(best) = best {
+        println!("best mix {}/{}", best.o2().as_percent(), best.he().as_percent());
+    }
+    Ok(())
+}
+```
+
+```text
+as narcotic as air at 25.8 m
+4968 g/m³
+best mix 25/27
+```
+
+Anthony and Mitchell recommend a density under 5.2 g/L, which is 5200 g/m³,
+and never above 6.2 g/L.
+`best_mix` does not look at density, so check the mix it gives.
+
 ## Step 2: Descend and spend the bottom time
 
 A planner projects moves that have not happened yet, so the descent uses
@@ -467,12 +510,12 @@ schedules for exposures beyond a few hours as extrapolation.
 ## What the planner does not do
 
 - It does not plan gas *volumes*. It tells you which gas and for how long;
-  consumption is up to you.
+  [`gas_used`](crate::gas_used) turns a pressure and a time into litres.
 - It does not check narcotic depth or gas density. A mix is chosen on oxygen
-  alone.
+  alone. [`Gas`](crate::Gas) works out both.
 
 ## Related
 
 - [`DecoModel::plan_ascent`](crate::DecoModel::plan_ascent) — the API reference
-- [`Gas`](crate::Gas) — maximum operating depth
+- [`Gas`](crate::Gas) — maximum operating depth, narcotic depth, density and best mix
 - [Gradient Factors](crate::guide::gradient_factors)

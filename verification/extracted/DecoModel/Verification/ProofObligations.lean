@@ -14,6 +14,7 @@ import DecoModel.Verification.Gases
 import DecoModel.Verification.Kernels
 import DecoModel.Verification.Library
 import DecoModel.Verification.Loop
+import DecoModel.Verification.Mixes
 import DecoModel.Verification.Model
 import DecoModel.Verification.NoStop
 import DecoModel.Verification.Oxygen

@@ -131,7 +131,7 @@ pub use environment::{
     meters_per_bar_from_density,
 };
 pub use error::{Error, Field, GasError, PlanError};
-pub use gas::{Gas, richest_gas_within_mod};
+pub use gas::{Gas, Narcotic, gas_used, richest_gas_within_mod};
 pub use gradient::GradientFactors;
 pub use model::{DecoModel, ModelSnapshot, Ndl};
 pub use oxygen::{
@@ -144,7 +144,7 @@ pub use plan::{
 };
 pub use tables::{COMPARTMENTS, Variant};
 pub use tissue::Tissues;
-pub use units::{Bar, Fraction, Meters, Minutes, Scalar};
+pub use units::{Bar, Fraction, Liters, Meters, Minutes, Scalar};
 
 /// The types most programs need, for a single glob import.
 ///
