@@ -71,10 +71,10 @@ impl<'a> Input<'a> {
     }
 
     pub fn model(&mut self) -> DecoModel {
-        let variant = if self.byte().is_multiple_of(2) {
-            Variant::A
-        } else {
-            Variant::C
+        let variant = match self.byte() % 3 {
+            0 => Variant::A,
+            1 => Variant::C,
+            _ => Variant::B,
         };
         let low = u32::from(self.byte() % 101);
         let high = u32::from(self.byte() % 101);

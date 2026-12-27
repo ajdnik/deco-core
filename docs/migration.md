@@ -167,6 +167,15 @@ file with a depth or a gas written by hand has to be rewritten too.
   planner fails with `PlanError::NoProgress`. `plan_ascent` used to fail with
   `PlanError::BudgetExceeded`, and `AscentPlanner::step` never ended.
 
+### `Ndl` and `Variant` need a fallback arm
+
+Both are `#[non_exhaustive]` now, so a `match` on one needs a `_` arm and a later
+variant is not a breaking change. For `Ndl`, let the fallback mean that no no-stop
+time is known, never that time is unlimited.
+
+`Variant::B` is new: ZH-L16B, the set Bühlmann intended for printed tables. C stays
+the default, and the one for dive computers.
+
 ## 0.2 to 0.3
 
 ### `Ndl` has a new variant
@@ -181,7 +190,7 @@ use deco_core::prelude::*;
 fn no_stop_time(model: &DecoModel, depth: Meters) -> Result<Option<Minutes>, Error> {
     Ok(match model.no_decompression_limit(depth, Gas::AIR)? {
         Ndl::Limit(time) | Ndl::BeyondHorizon(time) => Some(time),
-        Ndl::Unlimited | Ndl::AlreadyInDecompression => None,
+        _ => None,
     })
 }
 ```

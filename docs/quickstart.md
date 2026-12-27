@@ -102,6 +102,7 @@ fn main() -> Result<(), Error> {
         Ndl::BeyondHorizon(horizon) => println!("more than {horizon:.0}"),
         Ndl::Unlimited => println!("no limit at this depth"),
         Ndl::AlreadyInDecompression => println!("already owes a stop"),
+        other => println!("no no-stop time known: {other:?}"),
     }
     Ok(())
 }

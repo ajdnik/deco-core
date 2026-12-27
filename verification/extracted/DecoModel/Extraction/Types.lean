@@ -239,6 +239,7 @@ structure tissue.Tissues where
 @[discriminant isize]
 inductive tables.Variant where
 | A : tables.Variant
+| B : tables.Variant
 | C : tables.Variant
 
 /-- [deco_core::model::ModelSnapshot]
