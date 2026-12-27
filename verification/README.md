@@ -315,9 +315,8 @@ Lean prove the real-number properties these implementations are held to.
 ## Remaining roadmap
 
 1. State transitions: show that valid updates in the model's domain pass the
-   real validator, and that it accepts every valid snapshot. Two gases moving
-   in opposite directions can briefly add up to more than either, so the
-   domain has to leave room below 16 bar.
+   real validator. Two gases moving in opposite directions can briefly add up to
+   more than either, so the domain has to leave room below 16 bar.
 2. Planner: expand the bounded two-state proofs to multiple stops, gas lists,
    and failures after a written prefix; connect the proved resource guards to
    complete loop execution. Continuous transit clearance needs a separate

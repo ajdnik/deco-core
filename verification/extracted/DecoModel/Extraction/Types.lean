@@ -145,6 +145,16 @@ def ceiling.FactorLine.at.closure := Std.U32
 @[reducible]
 def units.Meters := Std.I64
 
+/-- [deco_core::fixed::uptake::{closure}]
+    Source: 'src/fixed.rs' -/
+@[reducible]
+def fixed.uptake.closure := Unit
+
+/-- [deco_core::environment::atmospheric_pressure::{closure}]
+    Source: 'src/environment.rs' -/
+@[reducible]
+def environment.atmospheric_pressure.closure := Unit
+
 /-- [deco_core::environment::Environment]
     Source: 'src/environment.rs'
     Visibility: public -/
@@ -172,11 +182,6 @@ inductive error.PlanError where
 structure fixed.HalfTime where
   millis : Std.U32
   reciprocal : Std.U64
-
-/-- [deco_core::fixed::uptake::{closure}]
-    Source: 'src/fixed.rs' -/
-@[reducible]
-def fixed.uptake.closure := Unit
 
 /-- [deco_core::units::Minutes]
     Source: 'src/units.rs'; this code is generated from a macro invocation at: 'src/units.rs'
@@ -236,6 +241,18 @@ inductive tables.Variant where
 | A : tables.Variant
 | C : tables.Variant
 
+/-- [deco_core::model::ModelSnapshot]
+    Source: 'src/model.rs'
+    Visibility: public -/
+structure model.ModelSnapshot where
+  version : Std.U32
+  tissues : tissue.Tissues
+  oxygen : oxygen.OxygenExposure
+  environment : environment.Environment
+  variant : tables.Variant
+  gradient_factors : gradient.GradientFactors
+  gradient_reference : core.option.Option units.Bar
+
 /-- [deco_core::model::DecoModel]
     Source: 'src/model.rs'
     Visibility: public -/
@@ -271,6 +288,16 @@ def model.DecoModel.refresh_gradient_reference.closure :=
     Source: 'src/model.rs' -/
 @[reducible]
 def model.DecoModel.refresh_gradient_reference.closure.closure := units.Bar
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::set_environment::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.set_environment.closure := environment.Environment
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::restore::{closure}]
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.restore.closure := environment.Environment
 
 /-- [deco_core::model::{deco_core::model::DecoModel}::ramp_unchecked::{closure}]
     Source: 'src/model.rs' -/

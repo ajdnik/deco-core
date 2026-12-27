@@ -59,6 +59,19 @@ gives.
 | `DecoModel::validate` | Passes exactly when no tension or clock is below zero and no compartment is over 16 bar | `validate_spec` |
 | `DecoModel::record` | `segmentFx` and `segmentExposures` of a stay | `record_spec` |
 | `DecoModel::record_transit` | `segmentFx` and `segmentExposures` of a move, for a duration up to `2^50` ms | `record_transit_spec` |
+| `DecoModel::record_pressure`, `record_transit_pressure` | `fxStep`, and for the second `sliceExposures`, for a duration up to `2^50` ms | `record_pressure_spec`, `record_transit_pressure_spec` |
+| `DecoModel::surface_interval`, `surface_interval_on`, `surface_interval_at` | `Rested`: a stay at one pressure, then no gradient reference | `surface_interval_spec`, `surface_interval_on_spec`, `surface_interval_at_spec` |
+| `Fraction::from_ppm`, `from_permille`, `from_percent`, `from_bits` | `ShareValid`: at most one | `from_ppm_valid`, `from_permille_valid`, `from_percent_valid`, `from_bits_valid` |
+| `Gas::new`, `Gas::from_percent`, and the named gases | `GasValid`, or an error | `gas_new_spec`, `gas_from_percent_valid`, `air_spec`, `named_gases_valid` |
+| `GradientFactors::new`, `from_percent`, and the named pairs | `FactorsValid`, or an error above 100% | `factors_new_valid`, `factors_from_percent_valid`, `named_factors_valid` |
+| `Rebreather::new`, `set_setpoint` | `LoopValid`, or an error | `rebreather_new_spec`, `set_setpoint_spec` |
+| `Environment::new` | Passes exactly for `SiteValid` sites | `environment_new_spec` |
+| `Environment::fresh_at_altitude`, and the named sites | `SiteValid`; the first may return an error | `fresh_at_altitude_spec`, `named_sites_valid` |
+| `DecoModel::new`, `arrived_from` | `ModelBuilt`; the second may return an error | `model_new_spec`, `arrived_from_spec` |
+| `DecoModel::set_environment` | `ModelBuilt` at the new site, with the same tissues and clocks, and never an error | `set_environment_spec` |
+| `DecoModel::restore` | Passes exactly for a version 2 snapshot of a `ModelBuilt` model | `restore_spec` |
+| `DecoModel::snapshot`, then `restore` | The same model | `restore_snapshot` |
+| `DecoModel::set_gradient_factors`, `reset_otu`, `reset_gradient_reference` | `ModelBuilt` | `set_gradient_factors_built`, `reset_otu_built`, `reset_gradient_reference_built` |
 | `Rebreather::drive_at` | `loopDrive`, for each inert gas, up to 16 bar | `drive_spec` |
 | `Rebreather::loop_ppo2` | `loopPpo2Fx` | `loop_ppo2_spec` |
 | `leg_pressure_at` | `legPressure` | `leg_pressure_spec` |
@@ -118,9 +131,19 @@ The `record` rows are the public calls. They return `Ok` with the model after th
 segment, or an error with the model untouched, and the theorems say when each
 happens. They start from a `ModelValid` model, and leave one: what `validate`
 checks, a site as `Environment::new` allows, gradient factors of at most one, and
-a reference between zero and 16 bar. That the constructors make such a model is
-by reading. `owesFx`, `surfaceAllowedFx` and `ceilingPressureFx` are defined here,
+a reference between zero and 16 bar. `owesFx`, `surfaceAllowedFx` and `ceilingPressureFx` are defined here,
 because `DecoSpec` works one compartment at a time or takes the answer as given.
+
+`Constructors.lean` proves that the public API makes nothing else. `ModelBuilt` is
+`ModelValid`, a site as `Environment::new` makes it, and a reference no shallower than
+the surface. `DecoModel::new`, `arrived_from` and `restore` return such a model or an
+error, and every public call that changes one keeps it so: for the calls that record,
+that is `Recorded.built`, `Outcome.built` and `Outcome.rested_built`. The rows ask for
+gases, gradient factors and sites as their own constructors make them, which is proved
+too. The `Default` implementations return named constants, and deserialising calls the
+constructors; that much is by reading, because neither is translated.
+`atmospheric_pressure` is shown to return for every altitude, but not that its result
+is the pressure there.
 
 The loop rows are for a `LoopValid` rebreather, as `Rebreather::new` makes one: a
 setpoint above zero and at most 16 bar, and a diluent that is a gas. The code
@@ -138,8 +161,8 @@ for a valid model, a depth between the surface and 17 km, times that are not
 negative, a search as the planner starts and steps it, and settings that
 `AscentConfig::validate` accepts. Both constructors return such a planner, so nothing
 about it is left to reading. They ask nothing of the settings, because they check
-them. They ask for `StartValid`: the site and gradient factors as their constructors
-make them, with at most 100 metres to the bar, which is by reading.
+them. They ask for `StartValid`, which every `ModelBuilt` model is
+(`ModelBuilt.start`), so it holds for any model the public API gives.
 
 `plan_ascent` keeps the planner's state in variables of its own and does not call
 `step`. `plan_ascent_spec` shows that this makes no difference: it never panics, and it
@@ -170,7 +193,7 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
-`Start.lean` and `Plan.lean`.
+`Start.lean`, `Plan.lean` and `Constructors.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
@@ -181,8 +204,9 @@ hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 `fixed::log2` and `exp2`, `compartment_ceiling`, `OxygenExposure::accumulate`,
 `DecoModel::record`, `record_transit`, `record_loop_transit` and `ceiling`,
 `AscentPlanner::step`, `AscentConfig::validate`, `DecoModel::plan_ascent`,
-`plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, and everything they
-call. The list is in [`hax.toml`](../../hax.toml).
+`plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, the constructors of
+`Fraction`, `Gas`, `GradientFactors`, `Rebreather`, `Environment` and `DecoModel`, the
+other calls that change a model, and everything they call. The list is in [`hax.toml`](../../hax.toml).
 
 That a function is translated does not say that anything is proved about it. The
 table above has what is.
