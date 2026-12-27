@@ -236,7 +236,9 @@ pub enum PlanError {
     AboveCeiling,
     /// The total iteration budget was exhausted.
     BudgetExceeded,
-    /// Floating point arithmetic prevented progress.
+    /// The next leg up could not be worked out. Either no arrival depth was
+    /// found that is within the ceiling on arrival, which takes stops very
+    /// close together, or a stop left nowhere shallower to go.
     NoProgress,
     /// The output slice was too short. The schedule needed more stops than it
     /// had room for; retry with a larger buffer.

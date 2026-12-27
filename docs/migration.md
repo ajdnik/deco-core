@@ -151,6 +151,9 @@ file with a depth or a gas written by hand has to be rewritten too.
   microbar at most.
 - An oxygen clock that reaches the top of its range, about eight million
   percent, stays there instead of failing the update.
+- With stops a metre or less apart, the planner could end a leg above the
+  ceiling, by up to 2 m in the worst case found. It now stops deeper, or fails
+  with `PlanError::NoProgress` if it cannot settle on a depth.
 
 ## 0.2 to 0.3
 

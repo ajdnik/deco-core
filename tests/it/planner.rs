@@ -204,3 +204,123 @@ fn ascent_config_getters_return_what_the_builders_set() {
     assert_eq!(config.gas_switch_tolerance(), m(0.5));
     assert!(config.validate().is_ok());
 }
+
+/// How long the planner takes over a leg: to the nearest millisecond. The legs
+/// here are all far longer than one.
+fn leg_time(from: Meters, to: Meters, rate: Meters) -> Minutes {
+    let (distance, rate) = ((from - to).as_mm() * 60_000, rate.as_mm());
+    Minutes::from_millis((distance + rate / 2) / rate)
+}
+
+/// Settings with stops `spacing` apart and an ascent at `rate` a minute.
+fn close_stops(spacing: Meters, rate: Meters) -> AscentConfig {
+    AscentConfig::default()
+        .with_stop_interval(spacing)
+        .with_last_stop(spacing)
+        .with_ascent_rate(rate)
+}
+
+#[test]
+fn no_leg_ends_above_the_ceiling_with_stops_close_together() {
+    // Eight tries were not enough to settle some leg of each of these.
+    let dives = [
+        ((52, 1), (19, 5), (23, 56), (76, 5_390)),
+        ((70, 1), (19, 56), (41, 70), (173, 30)),
+    ];
+    for ((depth, minutes), (o2, he), (low, high), (spacing, rate)) in dives {
+        let gas = Gas::from_percent(o2, he).unwrap();
+        let factors = GradientFactors::from_percent(low, high).unwrap();
+        let mut model = DecoModel::new(Environment::SEA_LEVEL_SALT, Variant::C, factors);
+        let mut depth = Meters::new(depth);
+        model.record(depth, Minutes::new(minutes), gas).unwrap();
+        let config = close_stops(Meters::from_mm(spacing), Meters::from_mm(rate));
+
+        let mut planner = model.ascent_planner(depth, &[gas], &config).unwrap();
+        for _ in 0..10_000 {
+            let step = planner.step(&[gas]).unwrap();
+            let to = planner.depth();
+            if to < depth {
+                let time = leg_time(depth, to, config.ascent_rate());
+                model.record_transit(depth, to, time, gas).unwrap();
+                assert!(
+                    model.ceiling() <= to,
+                    "at {to:?} under a ceiling of {:?}",
+                    model.ceiling()
+                );
+                depth = to;
+            }
+            match step {
+                AscentStep::Stop(stop) => model.record(depth, stop.duration, gas).unwrap(),
+                AscentStep::Surfaced(_) => break,
+                _ => {}
+            }
+        }
+        assert_eq!(depth, Meters::ZERO);
+    }
+}
+
+#[test]
+fn no_loop_leg_ends_above_the_ceiling_with_stops_close_together() {
+    let dives = [
+        ((78, 2), (14, 16), 1248, (55, 94), (300, 10_020)),
+        ((50, 2), (10, 21), 838, (11, 58), (261, 5_490)),
+    ];
+    for ((depth, minutes), (o2, he), setpoint, (low, high), (spacing, rate)) in dives {
+        let diluent = Gas::from_percent(o2, he).unwrap();
+        let ccr = Rebreather::new(Bar::from_millibar(setpoint), diluent).unwrap();
+        let factors = GradientFactors::from_percent(low, high).unwrap();
+        let mut model = DecoModel::new(Environment::SEA_LEVEL_SALT, Variant::C, factors);
+        let mut depth = Meters::new(depth);
+        // The bottom time is on the diluent, as open circuit.
+        model.record(depth, Minutes::new(minutes), diluent).unwrap();
+        let config = close_stops(Meters::from_mm(spacing), Meters::from_mm(rate));
+
+        let mut planner = model.loop_ascent_planner(depth, &ccr, &config).unwrap();
+        for _ in 0..10_000 {
+            let step = planner.step().unwrap();
+            let to = planner.depth();
+            if to < depth {
+                let time = leg_time(depth, to, config.ascent_rate());
+                model.record_loop_transit(depth, to, time, &ccr).unwrap();
+                assert!(
+                    model.ceiling() <= to,
+                    "at {to:?} under a ceiling of {:?}",
+                    model.ceiling()
+                );
+                depth = to;
+            }
+            match step {
+                AscentStep::Stop(stop) => model.record_loop(depth, stop.duration, &ccr).unwrap(),
+                AscentStep::Surfaced(_) => break,
+                _ => {}
+            }
+        }
+        assert_eq!(depth, Meters::ZERO);
+    }
+}
+
+#[test]
+fn a_leg_that_never_settles_is_an_error() {
+    // Stops micrometres apart, and a ceiling that moves about as fast as the
+    // diver: each try ends a little deeper than the one before.
+    let site = Environment::SEA_LEVEL_SALT;
+    let gas = Gas::from_percent(10, 45).unwrap();
+    let factors = GradientFactors::from_percent(55, 91).unwrap();
+    let mut model = DecoModel::new(site, Variant::C, factors);
+    model.record(m(63.0), mins(3.0), gas).unwrap();
+    let config = close_stops(m(0.000_001), Meters::from_mm(10));
+    let mut planner = model.ascent_planner(m(63.0), &[gas], &config).unwrap();
+    assert_eq!(planner.step(&[gas]), Err(PlanError::NoProgress));
+    assert_eq!(planner.depth(), m(63.0));
+
+    let diluent = Gas::from_percent(14, 60).unwrap();
+    let ccr = Rebreather::new(Bar::from_millibar(1061), diluent).unwrap();
+    let factors = GradientFactors::from_percent(11, 80).unwrap();
+    let mut model = DecoModel::new(site, Variant::C, factors);
+    model.record(m(20.0), mins(4.0), diluent).unwrap();
+    model.record(m(62.0), mins(1.0), diluent).unwrap();
+    let config = close_stops(m(0.000_003), Meters::from_mm(1891));
+    let mut planner = model.loop_ascent_planner(m(62.0), &ccr, &config).unwrap();
+    assert_eq!(planner.step(), Err(PlanError::NoProgress));
+    assert_eq!(planner.depth(), m(62.0));
+}

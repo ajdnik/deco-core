@@ -67,9 +67,9 @@ No call can run unboundedly:
 - The no-decompression search tries a fixed 32 bottom times out to its
   horizon, then bisects between two of them down to the millisecond, in at
   most 63 steps.
-- A travel leg is shortened at most 8 times when the ceiling on arrival would
-  be deeper than the arrival depth, and its end is chosen from a pass over the
-  gas list for each gas in it.
+- A travel leg is shortened at most 64 times when the ceiling on arrival would
+  be deeper than the arrival depth, and the plan fails if that is not enough.
+  Its end is chosen from a pass over the gas list for each gas in it.
 - The planner spends one unit of an iteration budget per travel leg and per
   stop-length trial, each a bounded amount of work. With oxygen breaks a
   trial of `m` minutes is recorded in at most `m` periods, since a period is

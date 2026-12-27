@@ -5409,7 +5409,7 @@ def plan.MAX_SETPOINT_CHANGES : Std.Usize := 3#usize
 
 /-- [deco_core::plan::LEG_REFINEMENTS]
     Source: 'src/plan.rs' -/
-@[global_simps, irreducible] def plan.LEG_REFINEMENTS : Std.U32 := 8#u32
+@[global_simps, irreducible] def plan.LEG_REFINEMENTS : Std.U32 := 64#u32
 
 /-- [deco_core::plan::MAX_PLAN_ITERATIONS]
     Source: 'src/plan.rs'
@@ -6470,11 +6470,6 @@ def plan.rate_change_between
   massert b
   ok end2
 
-/-- [deco_core::plan::{deco_core::plan::HoldSearch}::new]:
-    Source: 'src/plan.rs' -/
-def plan.HoldSearch.new : RustM plan.HoldSearch := do
-  ok { lo := 0#u32, hi := core.option.Option.None, trial := 1#u32 }
-
 /-- [deco_core::plan::time_for]:
     Source: 'src/plan.rs' -/
 def plan.time_for
@@ -6493,6 +6488,81 @@ def plan.time_for
     let i3 ← core.I64.Insts.CoreCmpOrd.max millis 1#i64
     ok i3
 
+/-- [deco_core::plan::settle_loop_leg]: loop body 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop_body]
+def plan.settle_loop_leg_loop.body
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (ccr1 : ccr.Rebreather) (config : plan.AscentConfig) (rate : units.Meters)
+  (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
+  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
+    (core.result.Result (units.Meters × units.Minutes) error.PlanError))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    ok (done (core.result.Result.Err error.PlanError.NoProgress))
+  | core.option.Option.Some _ =>
+    let m ←
+      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
+    let duration ← plan.time_for m rate
+    let r ←
+      model.DecoModel.ceiling_after_loop_transit probe «from» «to» duration
+        ccr1
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      let deeper ← plan.next_target val «from» config
+      let b ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
+      if b
+      then
+        let b1 ←
+          core.cmp.PartialOrd.ge.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «end»
+        massert b1
+        ok (done (core.result.Result.Ok («to», duration)))
+      else ok (cont (iter1, deeper))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          (units.Meters × units.Minutes)
+          error.PlanError.Insts.CoreConvertFromError residual
+      ok (done r1)
+
+/-- [deco_core::plan::settle_loop_leg]: loop 0:
+    Source: 'src/plan.rs' -/
+@[rust_loop]
+def plan.settle_loop_leg_loop
+  (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
+  («from» : units.Meters) («end» : units.Meters) (ccr1 : ccr.Rebreather)
+  (config : plan.AscentConfig) («to» : units.Meters) (rate : units.Meters) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  loop
+    (fun (iter1, to1) => plan.settle_loop_leg_loop.body probe «from» «end»
+      ccr1 config rate iter1 to1)
+    (iter, «to»)
+
+/-- [deco_core::plan::settle_loop_leg]:
+    Source: 'src/plan.rs' -/
+def plan.settle_loop_leg
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (ccr1 : ccr.Rebreather) (config : plan.AscentConfig) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  let rate ← plan.AscentConfig.ascent_rate_at config «from»
+  plan.settle_loop_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
+    probe «from» «end» ccr1 config «end» rate
+
+/-- [deco_core::plan::{deco_core::plan::HoldSearch}::new]:
+    Source: 'src/plan.rs' -/
+def plan.HoldSearch.new : RustM plan.HoldSearch := do
+  ok { lo := 0#u32, hi := core.option.Option.None, trial := 1#u32 }
+
 /-- [deco_core::plan::{deco_core::plan::AscentPlanner}::arrive]:
     Source: 'src/plan.rs' -/
 def plan.AscentPlanner.arrive
@@ -6505,7 +6575,7 @@ def plan.AscentPlanner.arrive
 /-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop body 0:
     Source: 'src/plan.rs' -/
 @[rust_loop_body]
-def plan.AscentPlanner.travel_loop_loop0.body
+def plan.AscentPlanner.travel_loop_loop.body
   (deep : ccr.Rebreather) («from» : units.Meters)
   (config : plan.AscentConfig) (ccr1 : ccr.Rebreather)
   (iter : core.slice.iter.Iter plan.SetpointChange) («to» : units.Meters) :
@@ -6542,318 +6612,15 @@ def plan.AscentPlanner.travel_loop_loop0.body
 /-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop 0:
     Source: 'src/plan.rs' -/
 @[rust_loop]
-def plan.AscentPlanner.travel_loop_loop0
+def plan.AscentPlanner.travel_loop_loop
   (iter : core.slice.iter.Iter plan.SetpointChange) (deep : ccr.Rebreather)
   («from» : units.Meters) (config : plan.AscentConfig)
   (ccr1 : ccr.Rebreather) («to» : units.Meters) :
   RustM units.Meters
   := do
   loop
-    (fun (iter1, to1) => plan.AscentPlanner.travel_loop_loop0.body deep
-      «from» config ccr1 iter1 to1)
-    (iter, «to»)
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop body 1:
-    Source: 'src/plan.rs' -/
-@[rust_loop_body]
-def plan.AscentPlanner.travel_loop_loop1.body
-  (probe : model.DecoModel) (ac : plan.AscentConfig) (m : units.Meters)
-  (m1 : units.Minutes) (m2 : units.Minutes) (above : Bool)
-  (o : core.option.Option ccr.Rebreather) (p : plan.Phase)
-  (deep : ccr.Rebreather) («from» : units.Meters)
-  (config : plan.AscentConfig) (ccr1 : ccr.Rebreather) (rate : units.Meters)
-  (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
-  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
-    ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner))
-  := do
-  let (o1, iter1) ←
-    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
-      core.U32.Insts.CoreIterRangeStep iter
-  match o1 with
-  | core.option.Option.None =>
-    let b ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        «to» «from»
-    massert b
-    let m3 ←
-      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
-    let duration ← plan.time_for m3 rate
-    let (r, probe1) ←
-      model.DecoModel.record_loop_transit probe «from» «to» duration ccr1
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue _ =>
-      let travel_time ←
-        units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add m2 duration
-      let b1 ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters «to» units.Meters.ZERO
-      if b1
-      then
-        let r1 ← plan.totals probe1 m1 travel_time above
-        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let self ←
-            plan.AscentPlanner.arrive
-              {
-                probe,
-                config := ac,
-                depth := m,
-                stop_time := m1,
-                travel_time := m2,
-                started_above_ceiling := above,
-                ccr := o,
-                phase := p
-              } probe1 «to» travel_time (plan.Phase.Surfaced val)
-          ok (done (core.result.Result.Ok (plan.AscentStep.Surfaced val),
-            self))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (done (r2,
-            {
-              probe,
-              config := ac,
-              depth := m,
-              stop_time := m1,
-              travel_time := m2,
-              started_above_ceiling := above,
-              ccr := o,
-              phase := p
-            }))
-      else
-        let r1 ← plan.next_up «to» config
-        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue val =>
-          let b2 ← ccr.Rebreather.impl.setpoint deep
-          let b3 ← plan.AscentConfig.setpoint_at config «to» b2
-          let held ← ccr.Rebreather.at_setpoint deep b3
-          let m4 ← model.DecoModel.ceiling probe1
-          let b4 ←
-            core.cmp.PartialOrd.gt.default
-              units.Meters.Insts.CoreCmpPartialOrdMeters m4 val
-          let phase ←
-            if b4
-            then
-              do
-              let hs ← plan.HoldSearch.new
-              ok (plan.Phase.Hold (model.Breath.Loop held) val 0#u32 hs)
-            else ok plan.Phase.Travel
-          let self ←
-            plan.AscentPlanner.arrive
-              {
-                probe,
-                config := ac,
-                depth := m,
-                stop_time := m1,
-                travel_time := m2,
-                started_above_ceiling := above,
-                ccr := o,
-                phase := p
-              } probe1 «to» travel_time phase
-          ok (done (core.result.Result.Ok plan.AscentStep.Working, self))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep (core.convert.From.Blanket error.PlanError)
-              residual
-          ok (done (r2,
-            {
-              probe,
-              config := ac,
-              depth := m,
-              stop_time := m1,
-              travel_time := m2,
-              started_above_ceiling := above,
-              ccr := o,
-              phase := p
-            }))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-      ok (done (r1,
-        {
-          probe,
-          config := ac,
-          depth := m,
-          stop_time := m1,
-          travel_time := m2,
-          started_above_ceiling := above,
-          ccr := o,
-          phase := p
-        }))
-  | core.option.Option.Some _ =>
-    let m3 ←
-      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
-    let duration ← plan.time_for m3 rate
-    let r ←
-      model.DecoModel.ceiling_after_loop_transit probe «from» «to» duration
-        ccr1
-    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
-    match cf with
-    | core.ops.control_flow.ControlFlow.Continue val =>
-      let deeper ← plan.next_target val «from» config
-      let b ←
-        core.cmp.PartialOrd.le.default
-          units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
-      if b
-      then
-        let b1 ←
-          core.cmp.PartialOrd.le.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «from»
-        massert b1
-        let duration1 ← plan.time_for m3 rate
-        let (r1, probe1) ←
-          model.DecoModel.record_loop_transit probe «from» «to» duration1
-            ccr1
-        let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
-        match cf1 with
-        | core.ops.control_flow.ControlFlow.Continue _ =>
-          let travel_time ←
-            units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add m2 duration1
-          let b2 ←
-            core.cmp.PartialOrd.le.default
-              units.Meters.Insts.CoreCmpPartialOrdMeters «to»
-              units.Meters.ZERO
-          if b2
-          then
-            let r2 ← plan.totals probe1 m1 travel_time above
-            let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let self ←
-                plan.AscentPlanner.arrive
-                  {
-                    probe,
-                    config := ac,
-                    depth := m,
-                    stop_time := m1,
-                    travel_time := m2,
-                    started_above_ceiling := above,
-                    ccr := o,
-                    phase := p
-                  } probe1 «to» travel_time (plan.Phase.Surfaced val1)
-              ok (done (core.result.Result.Ok (plan.AscentStep.Surfaced val1),
-                self))
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.AscentStep (core.convert.From.Blanket error.PlanError)
-                  residual
-              ok (done (r3,
-                {
-                  probe,
-                  config := ac,
-                  depth := m,
-                  stop_time := m1,
-                  travel_time := m2,
-                  started_above_ceiling := above,
-                  ccr := o,
-                  phase := p
-                }))
-          else
-            let r2 ← plan.next_up «to» config
-            let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
-            match cf2 with
-            | core.ops.control_flow.ControlFlow.Continue val1 =>
-              let b3 ← ccr.Rebreather.impl.setpoint deep
-              let b4 ← plan.AscentConfig.setpoint_at config «to» b3
-              let held ← ccr.Rebreather.at_setpoint deep b4
-              let m4 ← model.DecoModel.ceiling probe1
-              let b5 ←
-                core.cmp.PartialOrd.gt.default
-                  units.Meters.Insts.CoreCmpPartialOrdMeters m4 val1
-              let phase ←
-                if b5
-                then
-                  do
-                  let hs ← plan.HoldSearch.new
-                  ok (plan.Phase.Hold (model.Breath.Loop held) val1 0#u32 hs)
-                else ok plan.Phase.Travel
-              let self ←
-                plan.AscentPlanner.arrive
-                  {
-                    probe,
-                    config := ac,
-                    depth := m,
-                    stop_time := m1,
-                    travel_time := m2,
-                    started_above_ceiling := above,
-                    ccr := o,
-                    phase := p
-                  } probe1 «to» travel_time phase
-              ok (done (core.result.Result.Ok plan.AscentStep.Working, self))
-            | core.ops.control_flow.ControlFlow.Break residual =>
-              let r3 ←
-                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-                  plan.AscentStep (core.convert.From.Blanket error.PlanError)
-                  residual
-              ok (done (r3,
-                {
-                  probe,
-                  config := ac,
-                  depth := m,
-                  stop_time := m1,
-                  travel_time := m2,
-                  started_above_ceiling := above,
-                  ccr := o,
-                  phase := p
-                }))
-        | core.ops.control_flow.ControlFlow.Break residual =>
-          let r2 ←
-            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-              plan.AscentStep error.PlanError.Insts.CoreConvertFromError
-              residual
-          ok (done (r2,
-            {
-              probe,
-              config := ac,
-              depth := m,
-              stop_time := m1,
-              travel_time := m2,
-              started_above_ceiling := above,
-              ccr := o,
-              phase := p
-            }))
-      else ok (cont (iter1, deeper))
-    | core.ops.control_flow.ControlFlow.Break residual =>
-      let r1 ←
-        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
-      ok (done (r1,
-        {
-          probe,
-          config := ac,
-          depth := m,
-          stop_time := m1,
-          travel_time := m2,
-          started_above_ceiling := above,
-          ccr := o,
-          phase := p
-        }))
-
-/-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]: loop 1:
-    Source: 'src/plan.rs' -/
-@[rust_loop]
-def plan.AscentPlanner.travel_loop_loop1
-  (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
-  (ac : plan.AscentConfig) (m : units.Meters) (m1 : units.Minutes)
-  (m2 : units.Minutes) (above : Bool) (o : core.option.Option ccr.Rebreather)
-  (p : plan.Phase) (deep : ccr.Rebreather) («from» : units.Meters)
-  (config : plan.AscentConfig) (ccr1 : ccr.Rebreather) («to» : units.Meters)
-  (rate : units.Meters) :
-  RustM ((core.result.Result plan.AscentStep error.PlanError) ×
-    plan.AscentPlanner)
-  := do
-  loop
-    (fun (iter1, to1) => plan.AscentPlanner.travel_loop_loop1.body probe ac m
-      m1 m2 above o p deep «from» config ccr1 rate iter1 to1)
+    (fun (iter1, to1) => plan.AscentPlanner.travel_loop_loop.body deep «from»
+      config ccr1 iter1 to1)
     (iter, «to»)
 
 /-- [deco_core::plan::{deco_core::plan::AscentPlanner}::travel_loop]:
@@ -6874,13 +6641,85 @@ def plan.AscentPlanner.travel_loop
     core.SharedASlice.Insts.CoreIterTraitsCollectIntoIteratorSharedATIter.into_iter
       s
   let to2 ←
-    plan.AscentPlanner.travel_loop_loop0 iter deep self.depth self.config ccr1
+    plan.AscentPlanner.travel_loop_loop iter deep self.depth self.config ccr1
       to1
-  let rate ← plan.AscentConfig.ascent_rate_at self.config self.depth
-  plan.AscentPlanner.travel_loop_loop1
-    { start := 0#u32, «end» := plan.LEG_REFINEMENTS } self.probe self.config
-    self.depth self.stop_time self.travel_time self.started_above_ceiling
-    self.ccr self.phase deep self.depth self.config ccr1 to2 rate
+  let r ← plan.settle_loop_leg self.probe self.depth to2 ccr1 self.config
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue val =>
+    let (to3, duration) := val
+    let b2 ←
+      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
+        to3 self.depth
+    massert b2
+    let (r1, probe) ←
+      model.DecoModel.record_loop_transit self.probe self.depth to3 duration
+        ccr1
+    let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+    match cf1 with
+    | core.ops.control_flow.ControlFlow.Continue _ =>
+      let travel_time ←
+        units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add self.travel_time
+          duration
+      let b3 ←
+        core.cmp.PartialOrd.le.default
+          units.Meters.Insts.CoreCmpPartialOrdMeters to3 units.Meters.ZERO
+      if b3
+      then
+        let r2 ←
+          plan.totals probe self.stop_time travel_time
+            self.started_above_ceiling
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let self1 ←
+            plan.AscentPlanner.arrive self probe to3 travel_time
+              (plan.Phase.Surfaced val1)
+          ok (core.result.Result.Ok (plan.AscentStep.Surfaced val1), self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentStep (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (r3, self)
+      else
+        let r2 ← plan.next_up to3 self.config
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val1 =>
+          let b4 ← ccr.Rebreather.impl.setpoint deep
+          let b5 ← plan.AscentConfig.setpoint_at self.config to3 b4
+          let held ← ccr.Rebreather.at_setpoint deep b5
+          let m1 ← model.DecoModel.ceiling probe
+          let b6 ←
+            core.cmp.PartialOrd.gt.default
+              units.Meters.Insts.CoreCmpPartialOrdMeters m1 val1
+          let phase ←
+            if b6
+            then
+              do
+              let hs ← plan.HoldSearch.new
+              ok (plan.Phase.Hold (model.Breath.Loop held) val1 0#u32 hs)
+            else ok plan.Phase.Travel
+          let self1 ←
+            plan.AscentPlanner.arrive self probe to3 travel_time phase
+          ok (core.result.Result.Ok plan.AscentStep.Working, self1)
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          let r3 ←
+            core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+              plan.AscentStep (core.convert.From.Blanket error.PlanError)
+              residual
+          ok (r3, self)
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r2 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.AscentStep error.PlanError.Insts.CoreConvertFromError residual
+      ok (r2, self)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    let r1 ←
+      core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+        plan.AscentStep (core.convert.From.Blanket error.PlanError) residual
+    ok (r1, self)
 
 /-- [deco_core::plan::usable_gas::{impl core::ops::function::FnOnce<(deco_core::gas::Gas,), bool> for deco_core::plan::usable_gas::{closure}<'_0, '_1, '_2, '_3>}::call_once]:
     Source: 'src/plan.rs' -/
@@ -7295,41 +7134,32 @@ def plan.leg_end
   massert b1
   ok end2
 
-/-- [deco_core::plan::plan_leg]: loop body 0:
+/-- [deco_core::plan::settle_leg]: loop body 0:
     Source: 'src/plan.rs' -/
 @[rust_loop_body]
-def plan.plan_leg_loop.body
-  (probe : model.DecoModel) (depth : units.Meters) (config : plan.AscentConfig)
-  (target : units.Meters) (gas1 : gas.Gas) (rate : units.Meters)
+def plan.settle_leg_loop.body
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (gas1 : gas.Gas) (config : plan.AscentConfig) (rate : units.Meters)
   (iter : core.ops.range.Range Std.U32) («to» : units.Meters) :
   RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Meters)
-    (core.result.Result plan.Leg error.PlanError))
+    (core.result.Result (units.Meters × units.Minutes) error.PlanError))
   := do
   let (o, iter1) ←
     core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
       core.U32.Insts.CoreIterRangeStep iter
   match o with
   | core.option.Option.None =>
-    let b ←
-      core.cmp.PartialOrd.ge.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        «to» target
-    massert b
-    let b1 ←
-      core.cmp.PartialOrd.le.default units.Meters.Insts.CoreCmpPartialOrdMeters
-        «to» depth
-    massert b1
-    let m ← units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth «to»
-    let m1 ← plan.time_for m rate
-    ok (done (core.result.Result.Ok { gas := gas1, «to», duration := m1 }))
+    ok (done (core.result.Result.Err error.PlanError.NoProgress))
   | core.option.Option.Some _ =>
-    let m ← units.Meters.Insts.CoreOpsArithSubMetersMeters.sub depth «to»
+    let m ←
+      units.Meters.Insts.CoreOpsArithSubMetersMeters.sub «from» «to»
     let duration ← plan.time_for m rate
     let r ←
-      model.DecoModel.ceiling_after_transit probe depth «to» duration gas1
+      model.DecoModel.ceiling_after_transit probe «from» «to» duration gas1
     let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let deeper ← plan.next_target val depth config
+      let deeper ← plan.next_target val «from» config
       let b ←
         core.cmp.PartialOrd.le.default
           units.Meters.Insts.CoreCmpPartialOrdMeters deeper «to»
@@ -7337,35 +7167,41 @@ def plan.plan_leg_loop.body
       then
         let b1 ←
           core.cmp.PartialOrd.ge.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» target
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» «end»
         massert b1
-        let b2 ←
-          core.cmp.PartialOrd.le.default
-            units.Meters.Insts.CoreCmpPartialOrdMeters «to» depth
-        massert b2
-        let m1 ← plan.time_for m rate
-        ok (done (core.result.Result.Ok
-          { gas := gas1, «to», duration := m1 }))
+        ok (done (core.result.Result.Ok («to», duration)))
       else ok (cont (iter1, deeper))
     | core.ops.control_flow.ControlFlow.Break residual =>
       let r1 ←
         core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
-          plan.Leg error.PlanError.Insts.CoreConvertFromError residual
+          (units.Meters × units.Minutes)
+          error.PlanError.Insts.CoreConvertFromError residual
       ok (done r1)
 
-/-- [deco_core::plan::plan_leg]: loop 0:
+/-- [deco_core::plan::settle_leg]: loop 0:
     Source: 'src/plan.rs' -/
 @[rust_loop]
-def plan.plan_leg_loop
+def plan.settle_leg_loop
   (iter : core.ops.range.Range Std.U32) (probe : model.DecoModel)
-  (depth : units.Meters) (config : plan.AscentConfig) (target : units.Meters)
-  (gas1 : gas.Gas) («to» : units.Meters) (rate : units.Meters) :
-  RustM (core.result.Result plan.Leg error.PlanError)
+  («from» : units.Meters) («end» : units.Meters) (gas1 : gas.Gas)
+  (config : plan.AscentConfig) («to» : units.Meters) (rate : units.Meters) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
   := do
   loop
-    (fun (iter1, to1) => plan.plan_leg_loop.body probe depth config target gas1
-      rate iter1 to1)
+    (fun (iter1, to1) => plan.settle_leg_loop.body probe «from» «end» gas1
+      config rate iter1 to1)
     (iter, «to»)
+
+/-- [deco_core::plan::settle_leg]:
+    Source: 'src/plan.rs' -/
+def plan.settle_leg
+  (probe : model.DecoModel) («from» : units.Meters) («end» : units.Meters)
+  (gas1 : gas.Gas) (config : plan.AscentConfig) :
+  RustM (core.result.Result (units.Meters × units.Minutes) error.PlanError)
+  := do
+  let rate ← plan.AscentConfig.ascent_rate_at config «from»
+  plan.settle_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
+    probe «from» «end» gas1 config «end» rate
 
 /-- [deco_core::plan::plan_leg]:
     Source: 'src/plan.rs' -/
@@ -7395,10 +7231,24 @@ def plan.plan_leg
     let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
     match cf with
     | core.ops.control_flow.ControlFlow.Continue val =>
-      let «to» ← plan.leg_end gases val depth target config env
-      let rate ← plan.AscentConfig.ascent_rate_at config depth
-      plan.plan_leg_loop { start := 0#u32, «end» := plan.LEG_REFINEMENTS }
-        probe depth config target val «to» rate
+      let «end» ← plan.leg_end gases val depth target config env
+      let r1 ← plan.settle_leg probe depth «end» val config
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue val1 =>
+        let («to», duration) := val1
+        let b1 ←
+          core.cmp.PartialOrd.ge.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» target
+        massert b1
+        let b2 ←
+          core.cmp.PartialOrd.le.default
+            units.Meters.Insts.CoreCmpPartialOrdMeters «to» depth
+        massert b2
+        ok (core.result.Result.Ok { gas := val, «to», duration })
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          plan.Leg (core.convert.From.Blanket error.PlanError) residual
     | core.ops.control_flow.ControlFlow.Break residual =>
       core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
         plan.Leg (core.convert.From.Blanket error.PlanError) residual
