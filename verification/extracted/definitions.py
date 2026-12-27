@@ -312,6 +312,24 @@ SECTIONS = [
         (K, ["SettledGas"], ["plan.rs::travel_gas"],
          "What that asks of the start, on open circuit only. It holds at every stop depth."),
     ]),
+    ("No-stop limits", "", [
+        (K, ["SupplyValid"], ["model.rs::enum Supply"], "A gas, or a loop, as its own constructor makes it."),
+        (C, ["supplyDrive", "breathedFx", "supplyPpo2Fx"], ["model.rs::Supply::drive_at"],
+         "The inert gas and the oxygen a diver breathes at one pressure. On a loop they are what the rows "
+         "under The loop say."),
+        (O, ["HeldAt"], ["model.rs::DecoModel::owes_after"],
+         "The model after a stay. Only `Stepped` says what the tissues and clocks are."),
+        (O, ["SettledAt"], ["model.rs::DecoModel::owes_at_equilibrium"],
+         "The model after an endless stay: every tension is the pressure breathed."),
+        (C, ["OwesStop"], ["model.rs::DecoModel::in_decompression"], "The ceiling is deeper than the surface."),
+        (O, ["Owing", "CheckFails"], ["model.rs::DecoModel::owes_after"],
+         "`Stepped` fixes every tension, clock and reference, so there is only one model to speak of."),
+        (O, ["saturationTime", "NoStop", "NoStopAt", "NoStopUnder"],
+         ["model.rs::DecoModel::no_stop_limit", "model.rs::DecoModel::first_owing_sample",
+          "model.rs::DecoModel::last_clean_time"],
+         "A limit owes no stop, and one millisecond more does. **It does not say that no shorter time owes "
+         "one**: the search tries 32 times on the way, and could step over a stop that comes and goes."),
+    ]),
 ]
 
 LEAN_START = re.compile(

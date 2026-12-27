@@ -58,6 +58,7 @@ Lean works on the stored integers.
 - [Choosing a gas](#choosing-a-gas): `operatingDepthFx`, `Usable`, `chooseFx`, `breakGasFx`, `LoopBreathable`
 - [Holding a stop](#holding-a-stop): `searchOf`, `SearchValid`, `stopSegments`, `BreathValid`, `StopRecorded`, `Settled`, `Tried`
 - [The planner](#the-planner): `PlannerValid`, `LegPlanned`, `OnStop`, `Travelled`, `LoopTravelled`, `StepTaken`, `StartValid`, `Started`, `LoopStarted`, `Reported`, `callsNeeded`, `SettledGas`
+- [No-stop limits](#no-stop-limits): `SupplyValid`, `supplyPpo2Fx`, `HeldAt`, `SettledAt`, `OwesStop`, `CheckFails`, `NoStopUnder`
 - [Left out](#left-out)
 
 ## Valid values
@@ -4434,6 +4435,301 @@ fn travel_gas(
 ) -> Result<Gas, PlanError> {
     let up = next_up(depth, config)?;
     usable_gas(gases, depth, up, config, env)
+}
+```
+
+## No-stop limits
+
+### `SupplyValid`
+
+**Condition.** A gas, or a loop, as its own constructor makes it.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- A supply the API can build. -/
+def SupplyValid : deco_core.model.Supply → Prop
+  | .Open g => GasValid g
+  | .Loop c => LoopValid c
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+enum Supply {
+    Open(Gas),
+    Loop(Rebreather),
+}
+```
+
+### `supplyDrive`, `breathedFx`, `supplyPpo2Fx`
+
+**Calculation.** The inert gas and the oxygen a diver breathes at one pressure. On a loop they are what the rows under The loop say.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- What a supply does to the ambient pressure and the gas: `loopDrive` for a loop, and
+nothing for open circuit. -/
+def supplyDrive (s : deco_core.model.Supply) (helium : Bool) (p : ℤ) : ℤ × ℕ :=
+  match s with
+  | .Open g => (0, DecoSpec.gasShare helium g.o2.val g.he.val)
+  | .Loop c => DecoSpec.loopDrive c.setpoint.val c.diluent.o2.val c.diluent.he.val helium p
+
+/-- The inert gas pressure a diver breathes from a supply at an ambient pressure. -/
+def breathedFx (s : deco_core.model.Supply) (p : ℤ) (helium : Bool) : ℤ :=
+  DecoSpec.inspiredFx (p - (supplyDrive s helium p).1) (supplyDrive s helium p).2
+
+/-- The oxygen pressure the clocks run on. -/
+def supplyPpo2Fx (s : deco_core.model.Supply) (p : ℤ) : ℤ :=
+  match s with
+  | .Open g => DecoSpec.openPpo2Fx g.o2.val p
+  | .Loop c => DecoSpec.loopPpo2Fx c.setpoint.val c.diluent.o2.val p
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+fn drive_at(self, ambient: Bar) -> (Bar, Gas) {
+    match self {
+        Supply::Open(gas) => (Bar::ZERO, gas),
+        Supply::Loop(ccr) => ccr.drive_at(ambient),
+    }
+}
+```
+
+### `HeldAt`
+
+**Outcome.** The model after a stay. Only `Stepped` says what the tissues and clocks are.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- `r` is `m` after `t` milliseconds at the pressure `p`. The model's own check may
+still refuse it. -/
+def HeldAt (m : deco_core.model.DecoModel) (p : ℤ) (s : deco_core.model.Supply) (t : ℕ)
+    (r : deco_core.model.DecoModel) : Prop :=
+  (t = 0 ∧ r = m) ∨
+    (0 < t ∧ Stepped m r
+      (fun h helium T => DecoSpec.fxStep T (breathedFx s p helium) (breathedFx s p helium) t h)
+      [⟨supplyPpo2Fx s p, 0, t⟩])
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+fn owes_after(
+    &self,
+    ambient: Bar,
+    duration: Minutes,
+    supply: Supply,
+) -> Result<bool, crate::Error> {
+    let mut probe = *self;
+    let outcome = match supply {
+        Supply::Open(gas) => probe.record_pressure(ambient, duration, gas),
+        Supply::Loop(ccr) => probe.record_loop_pressure(ambient, duration, &ccr),
+    };
+    outcome?;
+    Ok(probe.in_decompression())
+}
+```
+
+### `SettledAt`
+
+**Outcome.** The model after an endless stay: every tension is the pressure breathed.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- `r` is `m` with every compartment settled at the pressure `p`, as after an endless
+stay there. The clocks stay as they were. -/
+def SettledAt (m : deco_core.model.DecoModel) (p : ℤ) (s : deco_core.model.Supply)
+    (r : deco_core.model.DecoModel) : Prop :=
+  (∀ i, (entryAt r.tissues.n2 i).val = breathedFx s p false ∧
+    (entryAt r.tissues.he i).val = breathedFx s p true) ∧
+  referenceValue r.gradient_reference =
+    DecoSpec.refreshFx m.gradient_factors.low.val m.environment.surface_pressure.val
+      (totalFx r.tissues) (blendedAFx r.tissues m.variant) (blendedBFx r.tissues m.variant)
+      (owesFx m.environment.surface_pressure.val m.gradient_factors.high.val (totalFx r.tissues)
+        (blendedAFx r.tissues m.variant) (blendedBFx r.tissues m.variant))
+      (referenceValue m.gradient_reference) ∧
+  r = { m with tissues := r.tissues, gradient_reference := r.gradient_reference }
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+fn owes_at_equilibrium(&self, ambient: Bar, supply: Supply) -> Result<bool, crate::Error> {
+    let (shift, gas) = supply.drive_at(ambient);
+    let mut settled = *self;
+    settled.tissues = Tissues::equilibrated_internal(ambient - shift, gas);
+    settled.refresh_gradient_reference();
+    settled.validate()?;
+    Ok(settled.in_decompression())
+}
+```
+
+### `OwesStop`
+
+**Calculation.** The ceiling is deeper than the surface.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- The model owes a stop: its ceiling is deeper than the surface. -/
+def OwesStop (m : deco_core.model.DecoModel) : Prop :=
+  m.environment.surface_pressure.val < ceilingPressureOf m
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+pub fn in_decompression(&self) -> bool {
+    self.ceiling_pressure() > self.environment.surface_pressure()
+}
+```
+
+### `Owing`, `CheckFails`
+
+**Outcome.** `Stepped` fixes every tension, clock and reference, so there is only one model to speak of.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- Some model `After` allows, which the model's check passes, owes a stop or does not. -/
+def Owing (After : deco_core.model.DecoModel → Prop) (owes : Prop) : Prop :=
+  ∃ r, After r ∧ ModelValid r ∧ (OwesStop r ↔ owes)
+
+/-- Some model `After` allows is one the model's check refuses. -/
+def CheckFails (After : deco_core.model.DecoModel → Prop) : Prop :=
+  ∃ r, After r ∧ ¬ Holds r.tissues r.oxygen
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+fn owes_after(
+    &self,
+    ambient: Bar,
+    duration: Minutes,
+    supply: Supply,
+) -> Result<bool, crate::Error> {
+    let mut probe = *self;
+    let outcome = match supply {
+        Supply::Open(gas) => probe.record_pressure(ambient, duration, gas),
+        Supply::Loop(ccr) => probe.record_loop_pressure(ambient, duration, &ccr),
+    };
+    outcome?;
+    Ok(probe.in_decompression())
+}
+```
+
+### `saturationTime`, `NoStop`, `NoStopAt`, `NoStopUnder`
+
+**Outcome.** A limit owes no stop, and one millisecond more does. **It does not say that no shorter time owes one**: the search tries 32 times on the way, and could step over a stop that comes and goes.
+
+Lean, in [`NoStop.lean`](DecoModel/Verification/NoStop.lean):
+
+```lean
+/-- `NDL_SATURATION`: 6350 minutes. -/
+def saturationTime : ℤ := 381000000
+
+/-- What `no_stop_limit` may answer. -/
+def NoStop (m : deco_core.model.DecoModel) (p : ℤ) (s : deco_core.model.Supply) (horizon : ℤ)
+    (Refused : Prop) :
+    core.result.Result deco_core.model.Ndl deco_core.error.Error → Prop
+  | .Ok .AlreadyInDecompression => OwesStop m
+  | .Ok (.Limit t) => ¬ OwesStop m ∧ ¬ Refused ∧ 0 ≤ t.val ∧ t.val < horizon ∧
+      Owing (HeldAt m p s t.val.toNat) False ∧ Owing (HeldAt m p s (t.val.toNat + 1)) True
+  | .Ok (.BeyondHorizon h) => ¬ OwesStop m ∧ ¬ Refused ∧ h.val = horizon ∧
+      Owing (HeldAt m p s horizon.toNat) False
+  | .Ok .Unlimited => ¬ OwesStop m ∧ ¬ Refused ∧ saturationTime ≤ horizon ∧
+      Owing (HeldAt m p s horizon.toNat) False ∧ Owing (SettledAt m p s) False
+  | .Err _ => Refused ∨ CheckFails (SettledAt m p s) ∨
+      ∃ t : ℕ, (t : ℤ) ≤ horizon ∧ CheckFails (HeldAt m p s t)
+
+/-- The answers at a depth. -/
+def NoStopAt (m : deco_core.model.DecoModel) (d : ℤ) (s : deco_core.model.Supply) (horizon : ℤ)
+    (r : core.result.Result deco_core.model.Ndl deco_core.error.Error) : Prop :=
+  let p := DecoSpec.ambientFx m.environment.surface_pressure.val
+    m.environment.meters_per_bar.val.toNat d
+  NoStop m p s horizon (d < 0 ∨ horizon ≤ 0 ∨ ¬ (0 < p ∧ p ≤ 2 ^ 44)) r
+
+/-- The answers at an absolute pressure. -/
+def NoStopUnder (m : deco_core.model.DecoModel) (p : ℤ) (s : deco_core.model.Supply)
+    (horizon : ℤ) (r : core.result.Result deco_core.model.Ndl deco_core.error.Error) : Prop :=
+  NoStop m p s horizon (horizon ≤ 0 ∨ ¬ (0 < p ∧ p ≤ 2 ^ 44)) r
+```
+
+Rust, in [`model.rs`](../../src/model.rs):
+
+```rust
+fn no_stop_limit(
+    &self,
+    ambient: Bar,
+    field: Field,
+    supply: Supply,
+    horizon: Minutes,
+) -> Result<Ndl, crate::Error> {
+    crate::error::positive(horizon.0, Field::Duration)?;
+    if self.in_decompression() {
+        return Ok(Ndl::AlreadyInDecompression);
+    }
+    crate::error::pressure(ambient, field)?;
+    let Some((clean, owing)) = self.first_owing_sample(ambient, supply, horizon)? else {
+        let settled =
+            horizon >= NDL_SATURATION && !self.owes_at_equilibrium(ambient, supply)?;
+        return Ok(if settled {
+            Ndl::Unlimited
+        } else {
+            Ndl::BeyondHorizon(horizon)
+        });
+    };
+    debug_assert!(owing <= horizon, "samples stay inside the horizon");
+    // An obligation starts somewhere between the two samples.
+    let limit = self.last_clean_time(ambient, supply, clean, owing)?;
+    Ok(Ndl::Limit(limit))
+}
+
+fn first_owing_sample(
+    &self,
+    ambient: Bar,
+    supply: Supply,
+    horizon: Minutes,
+) -> Result<Option<(Minutes, Minutes)>, crate::Error> {
+    let mut clean = Minutes::ZERO;
+    for k in 0..NDL_SAMPLES {
+        // Never backwards, however the powers of two round.
+        let sample = sample_time(k, horizon).max(clean);
+        debug_assert!(sample <= horizon, "samples stay inside the horizon");
+        if self.owes_after(ambient, sample, supply)? {
+            return Ok(Some((clean, sample)));
+        }
+        clean = sample;
+    }
+    Ok(None)
+}
+
+fn last_clean_time(
+    &self,
+    ambient: Bar,
+    supply: Supply,
+    mut lo: Minutes,
+    mut hi: Minutes,
+) -> Result<Minutes, crate::Error> {
+    for _ in 0..LIMIT_ITERATIONS {
+        let mid = lo + Minutes((hi - lo).0 / 2);
+        if mid <= lo {
+            break;
+        }
+        if self.owes_after(ambient, mid, supply)? {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    debug_assert!(lo <= hi, "the bracket never turns inside out");
+    Ok(lo)
 }
 ```
 

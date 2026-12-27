@@ -113,6 +113,11 @@ gives.
 | `DecoModel::plan_loop_ascent` | The same, from `loop_ascent_planner` | `plan_loop_ascent_spec` |
 | Calling `step` again and again | `EndsWithin`: over within `callsNeeded` calls | `ascent_planner_ends`, `loop_ascent_planner_ends` |
 | `max_iterations` of `callsNeeded` or more | Never runs out | `plan_ascent_ends`, `plan_loop_ascent_ends` |
+| `sample_time` | Within the horizon, and the last sample is the horizon | `sample_time_spec` |
+| `owes_after`, `owes_at_equilibrium` | `OwesStop` after a stay (`HeldAt`), and after an endless one (`SettledAt`) | `owes_after_spec`, `owes_settled_spec` |
+| `first_owing_sample`, `last_clean_time` | A time that owes nothing and a later one that does; then the same a millisecond apart | `first_owing_spec`, `last_clean_spec` |
+| `DecoModel::no_decompression_limit`, `loop_no_decompression_limit`, and their `_within` versions | `NoStopAt` | `no_decompression_limit_spec`, `loop_no_decompression_limit_spec`, `no_decompression_limit_within_spec`, `loop_no_decompression_limit_within_spec` |
+| The same four with `_pressure` | `NoStopUnder` | `no_decompression_limit_pressure_spec`, `loop_no_decompression_limit_pressure_spec`, `no_decompression_limit_pressure_within_spec`, `loop_no_decompression_limit_pressure_within_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -201,6 +206,13 @@ which one, except in the gas choice and the stop search. So `plan_ascent_ends` s
 an error comes from a call of `step` or a full buffer. That no call returns
 `BudgetExceeded` is by reading.
 
+The no-stop rows say what each answer means. `Ndl::Limit` is a time that owes no stop
+when one millisecond more does. `BeyondHorizon` means that staying for the whole horizon
+owes none, and `Unlimited` that an endless stay owes none either. None of them says that
+no shorter time owes a stop: the search tries 32 times on the way, and one that comes
+and goes between two of them would be missed. An error means that an input was refused
+or that a trial failed the model's own check.
+
 The definitions the planner rows name, such as `depthOver`, `loopGasFx`,
 `stopPeriods` and everything in `Route.lean` and `Gases.lean`, are made here,
 because `DecoSpec` has none for them. [DEFINITIONS.md](DEFINITIONS.md) sets them
@@ -211,7 +223,7 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
-`Start.lean`, `Plan.lean`, `Ends.lean` and `Constructors.lean`.
+`Start.lean`, `Plan.lean`, `Ends.lean`, `Constructors.lean` and `NoStop.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
@@ -224,7 +236,7 @@ hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 `AscentPlanner::step`, `AscentConfig::validate`, `DecoModel::plan_ascent`,
 `plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, the constructors of
 `Fraction`, `Gas`, `GradientFactors`, `Rebreather`, `Environment` and `DecoModel`, the
-other calls that change a model, and everything they call. The list is in [`hax.toml`](../../hax.toml).
+other calls that change a model, the no-stop limits, and everything they call. The list is in [`hax.toml`](../../hax.toml).
 
 That a function is translated does not say that anything is proved about it. The
 table above has what is.

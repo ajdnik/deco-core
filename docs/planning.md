@@ -408,6 +408,10 @@ linear in ambient pressure and so has a closed-form solution. The leg is split
 where the loop turns to pure oxygen near the surface, and where it turns to
 plain diluent at depth.
 
+**No-stop time.** `loop_no_decompression_limit(depth, &ccr)` is how much longer the
+diver may stay on the loop at its present setpoint. A bailout usually has a shorter limit:
+ask `no_decompression_limit` with the bailout gas.
+
 **Raising the setpoint.** `with_setpoint_from(depth, setpoint)` runs the loop
 at another setpoint at and shallower than a depth, up to three times over: 1.3
 bar at depth and 1.6 from 6 m is `with_setpoint_from(Meters::new(6),

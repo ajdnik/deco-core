@@ -25,6 +25,7 @@ mod decotengu_parity;
 mod environment;
 mod float_reference;
 mod long_exposures;
+mod no_stop_limits;
 mod oxygen;
 mod parity;
 mod planner;

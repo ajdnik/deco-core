@@ -2193,6 +2193,36 @@ def gradient.GradientFactors.from_percent
       let gf ← gradient.GradientFactors.new f f1
       ok (core.result.Result.Ok gf)
 
+/-- [deco_core::model::LIMIT_ITERATIONS]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible] def model.LIMIT_ITERATIONS : Std.U32 := 63#u32
+
+/-- [deco_core::units::{deco_core::units::Minutes}::new]:
+    Source: 'src/units.rs'
+    Visibility: public -/
+def units.Minutes.new (minutes : Std.I64) : RustM units.Minutes := do
+  let i ← core.num.I64.saturating_mul minutes 60000#i64
+  ok i
+
+/-- [deco_core::model::NDL_SATURATION]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible]
+def model.NDL_SATURATION : RustM units.Minutes := units.Minutes.new 6350#i64
+
+/-- [deco_core::model::NDL_SAMPLES]
+    Source: 'src/model.rs' -/
+@[global_simps, irreducible] def model.NDL_SAMPLES : Std.U32 := 32#u32
+
+/-- [deco_core::model::{deco_core::model::Supply}::drive_at]:
+    Source: 'src/model.rs' -/
+def model.Supply.drive_at
+  (self : model.Supply) (ambient : units.Bar) :
+  RustM (units.Bar × gas.Gas)
+  := do
+  match self with
+  | model.Supply.Open gas1 => ok (units.Bar.ZERO, gas1)
+  | model.Supply.Loop ccr1 => ccr.Rebreather.drive_at ccr1 ambient
+
 /-- [deco_core::plan::MAX_STOP_MINUTES]
     Source: 'src/plan.rs'
     Visibility: public -/
@@ -2388,13 +2418,6 @@ def units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign
     Visibility: public -/
 def units.Minutes.as_millis (self : units.Minutes) : RustM Std.I64 := do
   ok self
-
-/-- [deco_core::units::{deco_core::units::Minutes}::new]:
-    Source: 'src/units.rs'
-    Visibility: public -/
-def units.Minutes.new (minutes : Std.I64) : RustM units.Minutes := do
-  let i ← core.num.I64.saturating_mul minutes 60000#i64
-  ok i
 
 /-- [deco_core::oxygen::CNS_HALF_TIME]
     Source: 'src/oxygen.rs'
@@ -2940,6 +2963,51 @@ def model.charge_slices
   else let i2 ← core.num.I64.MAX / 64#i64
        massert (duration > i2)
        ok oxygen2
+
+/-- [deco_core::model::sample_time::{impl core::ops::function::Fn<(deco_core::units::Minutes,), i64> for deco_core::model::sample_time::{closure}}::call]:
+    Source: 'src/model.rs' -/
+def model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call
+  (c : model.sample_time.closure) (tupled_args : units.Minutes) :
+  RustM Std.I64
+  := do
+  let i ← units.Minutes.elapsed tupled_args
+  let o ← fixed.log2 i
+  core.option.Option.unwrap_or o 0#i64
+
+/-- [deco_core::model::sample_time]:
+    Source: 'src/model.rs' -/
+def model.sample_time
+  (k : Std.U32) (horizon : units.Minutes) : RustM units.Minutes := do
+  let last ← core.num.U32.saturating_sub model.NDL_SAMPLES 1#u32
+  if k >= last
+  then ok horizon
+  else
+    let m ← units.Minutes.new 1#i64
+    let first ←
+      core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd horizon m
+    let i ←
+      model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call ()
+        horizon
+    let i1 ←
+      model.sample_time.closure.Insts.CoreOpsFunctionFnTupleMinutesI64.call ()
+        first
+    let growth ← core.num.I64.saturating_sub i i1
+    let i2 ← core.I64.Insts.CoreConvertFromU32.from last
+    let o ← core.num.I64.checked_div growth i2
+    let step ← core.option.Option.unwrap_or o 0#i64
+    let i3 ← core.I64.Insts.CoreConvertFromU32.from k
+    let i4 ← core.num.I64.saturating_mul step i3
+    let ratio ← fixed.exp2 i4
+    let i5 ← units.Minutes.elapsed first
+    let millis ← fixed.mul_shift i5 ratio 32#u32
+    let b ←
+      core.cmp.PartialOrd.gt.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes first units.Minutes.ZERO
+    massert b
+    let r ←
+      core.I64.Insts.CoreConvertTryFromU64TryFromIntError.try_from millis
+    let i6 ← core.result.Result.unwrap_or r core.num.I64.MAX
+    core.cmp.Ord.min.default units.Minutes.Insts.CoreCmpOrd i6 horizon
 
 /-- [deco_core::model::SNAPSHOT_VERSION]
     Source: 'src/model.rs' -/
@@ -5417,6 +5485,384 @@ def model.DecoModel.in_decompression
   let b ← model.DecoModel.ceiling_pressure self
   let b1 ← environment.Environment.impl.surface_pressure self.environment
   core.cmp.PartialOrd.gt.default units.Bar.Insts.CoreCmpPartialOrdBar b b1
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::owes_at_equilibrium]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.owes_at_equilibrium
+  (self : model.DecoModel) (ambient : units.Bar) (supply : model.Supply) :
+  RustM (core.result.Result Bool error.Error)
+  := do
+  let (shift, gas1) ← model.Supply.drive_at supply ambient
+  let b ← units.Bar.Insts.CoreOpsArithSubBarBar.sub ambient shift
+  let t ← tissue.Tissues.equilibrated_internal b gas1
+  let settled ←
+    model.DecoModel.refresh_gradient_reference { self with tissues := t }
+  let r ← model.DecoModel.validate settled
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b1 ← model.DecoModel.in_decompression settled
+    ok (core.result.Result.Ok b1)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Bool (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::owes_after]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.owes_after
+  (self : model.DecoModel) (ambient : units.Bar) (duration : units.Minutes)
+  (supply : model.Supply) :
+  RustM (core.result.Result Bool error.Error)
+  := do
+  let (probe, outcome) ←
+    match supply with
+    | model.Supply.Open gas1 =>
+      do
+      let (outcome1, self1) ←
+        model.DecoModel.record_pressure self ambient duration gas1
+      ok (self1, outcome1)
+    | model.Supply.Loop ccr1 =>
+      do
+      let (outcome1, self1) ←
+        model.DecoModel.record_loop_pressure self ambient duration ccr1
+      ok (self1, outcome1)
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch outcome
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ← model.DecoModel.in_decompression probe
+    ok (core.result.Result.Ok b)
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      Bool (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::first_owing_sample]: loop body 0:
+    Source: 'src/model.rs' -/
+@[rust_loop_body]
+def model.DecoModel.first_owing_sample_loop.body
+  (self : model.DecoModel) (ambient : units.Bar) (supply : model.Supply)
+  (horizon : units.Minutes) (iter : core.ops.range.Range Std.U32)
+  (clean : units.Minutes) :
+  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Minutes)
+    (core.result.Result (core.option.Option (units.Minutes × units.Minutes))
+    error.Error))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    ok (done (core.result.Result.Ok core.option.Option.None))
+  | core.option.Option.Some k =>
+    let m ← model.sample_time k horizon
+    let sample ←
+      core.cmp.Ord.max.default units.Minutes.Insts.CoreCmpOrd m clean
+    let b ←
+      core.cmp.PartialOrd.le.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes sample horizon
+    massert b
+    let r ← model.DecoModel.owes_after self ambient sample supply
+    let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+    match cf with
+    | core.ops.control_flow.ControlFlow.Continue val =>
+      if val
+      then
+        ok (done (core.result.Result.Ok (core.option.Option.Some (clean,
+          sample))))
+      else ok (cont (iter1, sample))
+    | core.ops.control_flow.ControlFlow.Break residual =>
+      let r1 ←
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          (core.option.Option (units.Minutes × units.Minutes))
+          (core.convert.From.Blanket error.Error) residual
+      ok (done r1)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::first_owing_sample]: loop 0:
+    Source: 'src/model.rs' -/
+@[rust_loop]
+def model.DecoModel.first_owing_sample_loop
+  (iter : core.ops.range.Range Std.U32) (self : model.DecoModel)
+  (ambient : units.Bar) (supply : model.Supply) (horizon : units.Minutes)
+  (clean : units.Minutes) :
+  RustM (core.result.Result (core.option.Option (units.Minutes ×
+    units.Minutes)) error.Error)
+  := do
+  loop
+    (fun (iter1, clean1) => model.DecoModel.first_owing_sample_loop.body self
+      ambient supply horizon iter1 clean1)
+    (iter, clean)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::first_owing_sample]:
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.first_owing_sample
+  (self : model.DecoModel) (ambient : units.Bar) (supply : model.Supply)
+  (horizon : units.Minutes) :
+  RustM (core.result.Result (core.option.Option (units.Minutes ×
+    units.Minutes)) error.Error)
+  := do
+  model.DecoModel.first_owing_sample_loop
+    { start := 0#u32, «end» := model.NDL_SAMPLES } self ambient supply
+    horizon units.Minutes.ZERO
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::last_clean_time]: loop body 0:
+    Source: 'src/model.rs' -/
+@[rust_loop_body]
+def model.DecoModel.last_clean_time_loop.body
+  (self : model.DecoModel) (ambient : units.Bar) (supply : model.Supply)
+  (iter : core.ops.range.Range Std.U32) (lo : units.Minutes)
+  (hi : units.Minutes) :
+  RustM (ControlFlow ((core.ops.range.Range Std.U32) × units.Minutes ×
+    units.Minutes) (core.result.Result units.Minutes error.Error))
+  := do
+  let (o, iter1) ←
+    core.ops.range.Range.Insts.CoreIterTraitsIteratorIterator.next
+      core.U32.Insts.CoreIterRangeStep iter
+  match o with
+  | core.option.Option.None =>
+    let b ←
+      core.cmp.PartialOrd.le.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes lo hi
+    massert b
+    ok (done (core.result.Result.Ok lo))
+  | core.option.Option.Some _ =>
+    let m ← units.Minutes.Insts.CoreOpsArithSubMinutesMinutes.sub hi lo
+    let i ← m / 2#i64
+    let mid ← units.Minutes.Insts.CoreOpsArithAddMinutesMinutes.add lo i
+    let b ←
+      core.cmp.PartialOrd.le.default
+        units.Minutes.Insts.CoreCmpPartialOrdMinutes mid lo
+    if b
+    then
+      let b1 ←
+        core.cmp.PartialOrd.le.default
+          units.Minutes.Insts.CoreCmpPartialOrdMinutes lo hi
+      massert b1
+      ok (done (core.result.Result.Ok lo))
+    else
+      let r ← model.DecoModel.owes_after self ambient mid supply
+      let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+      match cf with
+      | core.ops.control_flow.ControlFlow.Continue val =>
+        if val
+        then ok (cont (iter1, lo, mid))
+        else ok (cont (iter1, mid, hi))
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        let r1 ←
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            units.Minutes (core.convert.From.Blanket error.Error) residual
+        ok (done r1)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::last_clean_time]: loop 0:
+    Source: 'src/model.rs' -/
+@[rust_loop]
+def model.DecoModel.last_clean_time_loop
+  (iter : core.ops.range.Range Std.U32) (self : model.DecoModel)
+  (ambient : units.Bar) (supply : model.Supply) (lo : units.Minutes)
+  (hi : units.Minutes) :
+  RustM (core.result.Result units.Minutes error.Error)
+  := do
+  loop
+    (fun (iter1, lo1, hi1) => model.DecoModel.last_clean_time_loop.body self
+      ambient supply iter1 lo1 hi1)
+    (iter, lo, hi)
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::last_clean_time]:
+    Source: 'src/model.rs' -/
+@[reducible]
+def model.DecoModel.last_clean_time
+  (self : model.DecoModel) (ambient : units.Bar) (supply : model.Supply)
+  (lo : units.Minutes) (hi : units.Minutes) :
+  RustM (core.result.Result units.Minutes error.Error)
+  := do
+  model.DecoModel.last_clean_time_loop
+    { start := 0#u32, «end» := model.LIMIT_ITERATIONS } self ambient supply
+    lo hi
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::no_stop_limit]:
+    Source: 'src/model.rs' -/
+def model.DecoModel.no_stop_limit
+  (self : model.DecoModel) (ambient : units.Bar) (field : error.Field)
+  (supply : model.Supply) (horizon : units.Minutes) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let r ← error.positive horizon error.Field.Duration
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let b ← model.DecoModel.in_decompression self
+    if b
+    then ok (core.result.Result.Ok model.Ndl.AlreadyInDecompression)
+    else
+      let r1 ← error.pressure ambient field
+      let cf1 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r1
+      match cf1 with
+      | core.ops.control_flow.ControlFlow.Continue _ =>
+        let r2 ←
+          model.DecoModel.first_owing_sample self ambient supply horizon
+        let cf2 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r2
+        match cf2 with
+        | core.ops.control_flow.ControlFlow.Continue val =>
+          match val with
+          | core.option.Option.None =>
+            let m ← model.NDL_SATURATION
+            let b1 ←
+              core.cmp.PartialOrd.ge.default
+                units.Minutes.Insts.CoreCmpPartialOrdMinutes horizon m
+            if b1
+            then
+              let r3 ←
+                model.DecoModel.owes_at_equilibrium self ambient supply
+              let cf3 ←
+                core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+              match cf3 with
+              | core.ops.control_flow.ControlFlow.Continue val1 =>
+                if ¬ val1
+                then ok (core.result.Result.Ok model.Ndl.Unlimited)
+                else
+                  ok (core.result.Result.Ok (model.Ndl.BeyondHorizon horizon))
+              | core.ops.control_flow.ControlFlow.Break residual =>
+                core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                  model.Ndl (core.convert.From.Blanket error.Error) residual
+            else ok (core.result.Result.Ok (model.Ndl.BeyondHorizon horizon))
+          | core.option.Option.Some p =>
+            let (clean, owing) := p
+            let b1 ←
+              core.cmp.PartialOrd.le.default
+                units.Minutes.Insts.CoreCmpPartialOrdMinutes owing horizon
+            massert b1
+            let r3 ←
+              model.DecoModel.last_clean_time self ambient supply clean owing
+            let cf3 ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r3
+            match cf3 with
+            | core.ops.control_flow.ControlFlow.Continue val1 =>
+              ok (core.result.Result.Ok (model.Ndl.Limit val1))
+            | core.ops.control_flow.ControlFlow.Break residual =>
+              core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+                model.Ndl (core.convert.From.Blanket error.Error) residual
+        | core.ops.control_flow.ControlFlow.Break residual =>
+          core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+            model.Ndl (core.convert.From.Blanket error.Error) residual
+      | core.ops.control_flow.ControlFlow.Break residual =>
+        core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+          model.Ndl (core.convert.From.Blanket error.Error) residual
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      model.Ndl (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::no_decompression_limit_within]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.no_decompression_limit_within
+  (self : model.DecoModel) (depth : units.Meters) (gas1 : gas.Gas)
+  (horizon : units.Minutes) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let r ← error.nonnegative depth error.Field.Depth
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let ambient ← environment.Environment.ambient_at self.environment depth
+    model.DecoModel.no_stop_limit self ambient error.Field.Depth
+      (model.Supply.Open gas1) horizon
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      model.Ndl (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::no_decompression_limit]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.no_decompression_limit
+  (self : model.DecoModel) (depth : units.Meters) (gas1 : gas.Gas) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let m ← model.NDL_SATURATION
+  model.DecoModel.no_decompression_limit_within self depth gas1 m
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::no_decompression_limit_pressure_within]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.no_decompression_limit_pressure_within
+  (self : model.DecoModel) (ambient : units.Bar) (gas1 : gas.Gas)
+  (horizon : units.Minutes) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let r ← error.pressure ambient error.Field.AmbientPressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    model.DecoModel.no_stop_limit self ambient error.Field.AmbientPressure
+      (model.Supply.Open gas1) horizon
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      model.Ndl (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::no_decompression_limit_pressure]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.no_decompression_limit_pressure
+  (self : model.DecoModel) (ambient : units.Bar) (gas1 : gas.Gas) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let m ← model.NDL_SATURATION
+  model.DecoModel.no_decompression_limit_pressure_within self ambient gas1 m
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::loop_no_decompression_limit_within]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.loop_no_decompression_limit_within
+  (self : model.DecoModel) (depth : units.Meters) (ccr1 : ccr.Rebreather)
+  (horizon : units.Minutes) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let r ← error.nonnegative depth error.Field.Depth
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    let ambient ← environment.Environment.ambient_at self.environment depth
+    model.DecoModel.no_stop_limit self ambient error.Field.Depth
+      (model.Supply.Loop ccr1) horizon
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      model.Ndl (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::loop_no_decompression_limit]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.loop_no_decompression_limit
+  (self : model.DecoModel) (depth : units.Meters) (ccr1 : ccr.Rebreather) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let m ← model.NDL_SATURATION
+  model.DecoModel.loop_no_decompression_limit_within self depth ccr1 m
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::loop_no_decompression_limit_pressure_within]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.loop_no_decompression_limit_pressure_within
+  (self : model.DecoModel) (ambient : units.Bar) (ccr1 : ccr.Rebreather)
+  (horizon : units.Minutes) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let r ← error.pressure ambient error.Field.AmbientPressure
+  let cf ← core.result.Result.Insts.CoreOpsTry_traitTry.branch r
+  match cf with
+  | core.ops.control_flow.ControlFlow.Continue _ =>
+    model.DecoModel.no_stop_limit self ambient error.Field.AmbientPressure
+      (model.Supply.Loop ccr1) horizon
+  | core.ops.control_flow.ControlFlow.Break residual =>
+    core.result.Result.Insts.CoreOpsTry_traitFromResidualResultNeverE.from_residual
+      model.Ndl (core.convert.From.Blanket error.Error) residual
+
+/-- [deco_core::model::{deco_core::model::DecoModel}::loop_no_decompression_limit_pressure]:
+    Source: 'src/model.rs'
+    Visibility: public -/
+def model.DecoModel.loop_no_decompression_limit_pressure
+  (self : model.DecoModel) (ambient : units.Bar) (ccr1 : ccr.Rebreather) :
+  RustM (core.result.Result model.Ndl error.Error)
+  := do
+  let m ← model.NDL_SATURATION
+  model.DecoModel.loop_no_decompression_limit_pressure_within self ambient ccr1
+    m
 
 /-- [deco_core::oxygen::{deco_core::oxygen::OxygenExposure}::accumulate]:
     Source: 'src/oxygen.rs'
