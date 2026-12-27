@@ -3,18 +3,22 @@
 //! # Which variant to use
 //!
 //! Bühlmann published three sets of nitrogen coefficients. They share the same
-//! half-times except for the fastest compartment, and differ only in the `a`
+//! half-times except for the fastest compartment, and differ mainly in the `a`
 //! term:
 //!
 //! - [`Variant::A`] is the original, derived in closed form from the
 //!   half-times. It is the least conservative and Bühlmann found it did not
 //!   hold up in the middle compartments.
+//! - [`Variant::B`] tightens `a` in compartments 6, 7, 8 and 13. Bühlmann meant
+//!   it for printed tables, where rounding to whole minutes and metres adds its
+//!   own conservatism. A computer sampling continuously has no such rounding, so
+//!   use C there.
 //! - [`Variant::C`] tightens `a` across compartments 5 through 15 and is the
 //!   set Bühlmann intended for real-time dive computers.
 //!
 //! Helium has one table for each, differing only in the fastest compartment,
 //! which goes with the nitrogen one: 1.51 minutes beside nitrogen's 4.0 in
-//! the A set, and 1.88 beside 5.0 in the C set.
+//! the A set, and 1.88 beside 5.0 in the B and C sets.
 //!
 //! ```
 //! use deco_core::{Fraction, Minutes, Variant};
@@ -29,17 +33,15 @@
 //! assert_eq!(Variant::A.helium().a[1..], Variant::C.helium().a[1..]);
 //! ```
 //!
-//! # ZH-L16B is not included
+//! # Where the B set comes from
 //!
-//! It exists for generating printed tables, where rounding to whole minutes
-//! and metres supplies its own conservatism, and it is not the set Bühlmann
-//! intended for a computer sampling continuously. It is also the variant with
-//! the least consistent agreement between published sources, and shipping a
-//! coefficient table this crate cannot cross-check against two independent
-//! implementations would be the wrong trade for something calling itself a
-//! decompression model.
+//! Some programs label the B set as C, or the A set as B, so its figures here
+//! are checked against more than one source. Erik Baker's "Understanding
+//! M-values" (1998) tabulates the surfacing M-value of all three sets, and the
+//! tests compare this table with every row of his B column. Two other
+//! implementations, diyzhl and pydplan, carry the same coefficients.
 //!
-//! # A note on ZH-L16C compartment 4
+//! # A note on compartment 4 of ZH-L16B and C
 //!
 //! Every `b` in these tables reproduces the closed form
 //! `b = 1.005 - halftime^(-1/2)` to four decimal places, with exactly one
@@ -107,9 +109,12 @@ impl GasTable {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
+#[non_exhaustive]
 pub enum Variant {
     /// The original closed-form set. Least conservative.
     A,
+    /// The set Bühlmann intended for printed tables. Between A and C.
+    B,
     /// The set Bühlmann intended for dive computers. The sane default.
     #[default]
     C,
@@ -122,18 +127,19 @@ impl Variant {
     pub fn nitrogen(self) -> &'static GasTable {
         match self {
             Variant::A => &ZH_L16A_N2,
+            Variant::B => &ZH_L16B_N2,
             Variant::C => &ZH_L16C_N2,
         }
     }
 
-    /// Helium coefficients for this variant. The two sets differ only in the
-    /// fastest compartment.
+    /// Helium coefficients for this variant. B and C share a set, which differs
+    /// from A's only in the fastest compartment.
     #[inline]
     #[must_use]
     pub fn helium(self) -> &'static GasTable {
         match self {
             Variant::A => &ZH_L16A_HE,
-            Variant::C => &ZH_L16_HE,
+            Variant::B | Variant::C => &ZH_L16_HE,
         }
     }
 }
@@ -153,6 +159,26 @@ pub static ZH_L16A_N2: GasTable = GasTable::published(
     ],
     [
         5_050, 6_514, 7_222, 7_725, 8_125, 8_434, 8_693, 8_910, 9_092, 9_222, 9_319, 9_403, 9_477,
+        9_544, 9_602, 9_653,
+    ],
+);
+
+/// ZH-L16B nitrogen coefficients, the printed table set.
+///
+/// Differs from [`ZH_L16C_N2`] only in `a`, and from [`ZH_L16A_N2`] in `a` of
+/// compartments 6, 7, 8 and 13, in the fastest compartment, and in the last
+/// digits of `b` that the B and C sets share.
+pub static ZH_L16B_N2: GasTable = GasTable::published(
+    [
+        500, 800, 1_250, 1_850, 2_700, 3_830, 5_430, 7_700, 10_900, 14_600, 18_700, 23_900, 30_500,
+        39_000, 49_800, 63_500,
+    ],
+    [
+        11_696, 10_000, 8_618, 7_562, 6_667, 5_600, 4_947, 4_500, 4_187, 3_798, 3_497, 3_223,
+        2_850, 2_737, 2_523, 2_327,
+    ],
+    [
+        5_578, 6_514, 7_222, 7_825, 8_126, 8_434, 8_693, 8_910, 9_092, 9_222, 9_319, 9_403, 9_477,
         9_544, 9_602, 9_653,
     ],
 );
@@ -201,7 +227,7 @@ pub static ZH_L16A_HE: GasTable = GasTable::published(
     ],
 );
 
-/// Helium coefficients for ZH-L16C: compartment 1b and compartments 2 to 16.
+/// Helium coefficients for ZH-L16B and C: compartment 1b and compartments 2 to 16.
 ///
 /// Unlike the nitrogen A set these are not reproducible from the closed form.
 /// The `a` column tracks `2 * h^(-1/3)` down to compartment 8 and is

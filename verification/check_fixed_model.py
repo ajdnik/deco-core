@@ -99,7 +99,7 @@ def tables() -> dict[str, tuple[list[int], list[Q], list[Q]]]:
         assert [len(row) for row in rows] == [16, 16, 16], name
         found[name] = ([h * 600 for h in rows[0]], [Q(a, 10**4) for a in rows[1]],
                        [Q(b, 10**4) for b in rows[2]])
-    assert len(found) == 4, "expected four published tables"
+    assert len(found) == 5, "expected five published tables"
     return found
 
 
@@ -109,7 +109,8 @@ def check_coefficients() -> None:
         assert all(60000 <= h <= 2**26 for h in half_times)
         assert all(Q(1, 5) <= x <= Q(9, 5) for x in a)
         assert all(Q(21, 50) <= x <= Q(49, 50) for x in b)
-    for nitrogen, helium in [("ZH_L16A_N2", "ZH_L16A_HE"), ("ZH_L16C_N2", "ZH_L16_HE")]:
+    for nitrogen, helium in [("ZH_L16A_N2", "ZH_L16A_HE"), ("ZH_L16B_N2", "ZH_L16_HE"),
+                             ("ZH_L16C_N2", "ZH_L16_HE")]:
         (_, a_n, b_n), (_, a_he, b_he) = found[nitrogen], found[helium]
         assert all(abs(x - y) <= Q(1, 2) for x, y in zip(a_he, a_n)), (nitrogen, helium)
         assert all(abs(x - y) <= Q(1, 10) for x, y in zip(b_he, b_n)), (nitrogen, helium)

@@ -161,6 +161,7 @@ against figures transcribed from three of his papers:
 | Source | Check | Result |
 |---|---|---|
 | "Understanding M-values", Tables 1–4 | Surfacing M-value and slope for every compartment, msw and fsw: ZH-L16C nitrogen and ZH-L16 helium | all match |
+| same | ZH-L16B nitrogen surfacing M-values, msw and fsw | all match |
 | same | ZH-L16A nitrogen surfacing M-values | all match except compartment 4, below |
 | "Introductory Deco Lessons" | Schreiner equation: 0 to 120 fsw at 60 fsw/min on 15/45, compartment 1 nitrogen | 24.46 → 28.36 fsw, matches |
 | same | Alveolar water vapour at Rq 1.0 | 0.0627 bar, matches |

@@ -134,6 +134,13 @@ A pressure above `Bar::MAX`, 16 bar or about 150 m of sea water, is now
 `Error::InvalidInput`. So is an environment with less than 1 m or more than
 100 m of water to the bar.
 
+### Loop calls refuse a depth as open circuit does
+
+`record_loop` and `record_loop_transit` used to report a depth that is too deep
+as an ambient, starting or ending pressure. They now name the field `record` and
+`record_transit` do: `Field::Depth`, `FromDepth` or `ToDepth`. With a duration of
+zero they do nothing, however deep, also as on open circuit.
+
 ### Planner settings have upper limits
 
 `AscentConfig::validate`, and so every planning call, now rejects a `max_ppo2`
@@ -164,6 +171,15 @@ write one out as a literal. To fill one from your own storage, start from the
   planner fails with `PlanError::NoProgress`. `plan_ascent` used to fail with
   `PlanError::BudgetExceeded`, and `AscentPlanner::step` never ended.
 
+### `Ndl` and `Variant` need a fallback arm
+
+Both are `#[non_exhaustive]` now, so a `match` on one needs a `_` arm and a later
+variant is not a breaking change. For `Ndl`, let the fallback mean that no no-stop
+time is known, never that time is unlimited.
+
+`Variant::B` is new: ZH-L16B, the set Bühlmann intended for printed tables. C stays
+the default, and the one for dive computers.
+
 ## 0.2 to 0.3
 
 ### `Ndl` has a new variant
@@ -178,7 +194,7 @@ use deco_core::prelude::*;
 fn no_stop_time(model: &DecoModel, depth: Meters) -> Result<Option<Minutes>, Error> {
     Ok(match model.no_decompression_limit(depth, Gas::AIR)? {
         Ndl::Limit(time) | Ndl::BeyondHorizon(time) => Some(time),
-        Ndl::Unlimited | Ndl::AlreadyInDecompression => None,
+        _ => None,
     })
 }
 ```

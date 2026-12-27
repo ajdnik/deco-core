@@ -33,7 +33,8 @@ fn on_sample(
 
     let no_stop = match model.no_decompression_limit(depth, gas)? {
         Ndl::Limit(time) | Ndl::BeyondHorizon(time) => Some(time),
-        Ndl::Unlimited | Ndl::AlreadyInDecompression => None,
+        // No limit, already in decompression, or an outcome added later.
+        _ => None,
     };
 
     Ok(Display {

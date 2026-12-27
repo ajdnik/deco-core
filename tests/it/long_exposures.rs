@@ -102,7 +102,7 @@ fn shallow_depths_have_no_limit_and_deeper_ones_a_long_one() {
         match model.no_decompression_limit(m(mid), Gas::AIR).unwrap() {
             Ndl::Unlimited => clean = mid,
             Ndl::Limit(_) | Ndl::BeyondHorizon(_) => owing = mid,
-            Ndl::AlreadyInDecompression => panic!("a surface model owes nothing"),
+            other => panic!("a surface model owes nothing, got {other:?}"),
         }
     }
     assert!(owing - clean < 1e-6);

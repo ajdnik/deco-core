@@ -65,6 +65,7 @@ fn published_half_times_drive_the_kernels() {
     assert_eq!(table.kinetics[index], HalfTime::from_millis(millis));
     kani::cover!(helium && index == 15);
     kani::cover!(!helium && variant == Variant::A);
+    kani::cover!(!helium && variant == Variant::B);
     kani::cover!(!helium && variant == Variant::C);
 }
 
