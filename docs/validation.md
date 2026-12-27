@@ -182,15 +182,16 @@ plausible descent rates, so any match would be fitted rather than checked.
 
 ## Running the checks
 
+From a checkout of the repository:
+
 ```sh
-cargo test
-cargo clippy --all-targets
-cargo build --target riscv32imac-unknown-none-elf --release   # no_std proof
-tools/mcu/check_soft_float.sh                                 # no soft-float routine
+make check        # formatting, Clippy, every test, documentation
+make bare-metal   # no_std proof
+make soft-float   # no soft-float routine
 ```
 
-The integration tests compare against figures in `f64`, so they need the `float`
-feature: `cargo test --all-features`.
+`make` lists the rest. The integration tests compare against figures in `f64`, so
+they need the `float` feature: `cargo test --all-features`.
 
 ## Coverage
 
@@ -207,12 +208,12 @@ To generate the same LCOV report locally:
 ```sh
 rustup component add llvm-tools-preview
 cargo install cargo-llvm-cov --locked
-cargo llvm-cov --locked --all-features --workspace --lcov --output-path target/lcov.info --fail-under-lines 95
+make coverage
 ```
 
 ## Fuzz testing
 
-The **Fuzz** GitHub Actions workflow runs four coverage-guided fuzz targets for
+The **Fuzz Tests** GitHub Actions workflow runs four coverage-guided fuzz targets for
 60 seconds each on pull requests and pushes to `main`. They exercise input
 validation, dive sequences, ascent planning, and persistence. Manual runs can
 extend each target to 15 minutes. Failures retain reproducer inputs as artifacts.
@@ -223,7 +224,7 @@ nightly workspace; the library's Rust 1.85 and `no_std` builds remain unchanged.
 
 ## Formal verification
 
-Two kinds of proof sit alongside the tests. [Kani](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
+Three kinds of proof sit alongside the tests. [Kani](https://github.com/ajdnik/deco-core/blob/main/verification/README.md)
 checks contracts on the compiled Rust code: constructors and validators accept
 exactly their documented domains, rejected updates leave the model unchanged,
 snapshots round-trip, the numerical kernels stay between their endpoint
@@ -233,10 +234,13 @@ proves the model's mathematics over the reals: tissue kinetics, gradient
 factors and the sliding-GF ceiling, the planner's stop search, oxygen clocks
 and rebreather loops. It also models the library's fixed-point arithmetic
 operation by operation, and bounds how far it can move the reported ceiling and
-the oxygen clocks after a dive, from depth and gas through to the result.
+the oxygen clocks after a dive, from depth and gas through to the result. A
+[translation of the Rust source to Lean](https://github.com/ajdnik/deco-core/blob/main/verification/extracted/README.md)
+is proved to compute what that specification says, and the ascent planner is
+proved to end.
 
-Both run in CI on every pull request and are required to merge. The
+All of them run in CI on every pull request. The
 [verification overview](https://github.com/ajdnik/deco-core/blob/main/verification/OVERVIEW.md)
-summarises what is guaranteed, what each guarantee rests on (the model of
-the arithmetic, and the working domain), and what is still
+summarises what is guaranteed, what each guarantee rests on (the
+translation tools, and the working domain), and what is still
 open. None of it is a claim that the model is physiologically safe.

@@ -9,7 +9,8 @@ repository = "https://github.com/ajdnik/deco-core"
 readme = "README.md"
 keywords = ["scuba", "diving", "decompression", "buhlmann", "no-std"]
 categories = ["science", "no-std::no-alloc", "embedded"]
-include = ["/src/*.rs", "/docs/*.md", "/examples", "/benches", "/Cargo.toml", "/README.md", "/LICENSE", "/CHANGELOG.md"]
+# The unit tests in src/fixed.rs include the test vectors.
+include = ["/src/*.rs", "/tests/fixed_vectors/vectors.rs", "/docs/*.md", "/examples", "/benches", "/Cargo.toml", "/README.md", "/LICENSE", "/CHANGELOG.md"]
 
 [dependencies]
 serde = { version = "1", optional = true, default-features = false, features = ["derive"] }

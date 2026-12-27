@@ -21,6 +21,8 @@ lake build
 python3 check_axioms.py
 ```
 
+`make lean-deps lean` does the same from the repository root.
+
 Lean and mathlib are pinned to v4.36.0; `lake-manifest.json` locks the dependency
 commits. This deliberately uses a fixed release, not a floating latest version.
 
@@ -29,8 +31,7 @@ deeper than its default limit allows; the files that need it raise `maxRecDepth`
 `lakefile.toml` turns off the `constructorNameAsVariable` linter, which fails on
 those powers; it only checks variable names.
 
-The independent `Mathematical specification` CI job runs the same build and audit.
-The repository ruleset requires its `lean` job to pass before a merge to `main`.
+The `lean` job of the `Mathematics` workflow runs the same build and audit.
 Warnings are errors, so a `sorry` fails the build. There are no custom axioms.
 `Audit.lean` walks the Lean environment and requires every theorem declared in a
 `DecoSpec` module (public, private, and the lemmas Lean generates) to depend only
@@ -121,5 +122,4 @@ Rust source; for the rest the correspondence is by reading.
 constants and the published coefficients against the Rust source, and the kernels'
 definitions against the Rust test vectors; CI runs it with the proofs.
 
-Next obligations are a proved Rust-to-Lean link and (where needed) uniqueness and
-asymptotic convergence proofs.
+Next obligations are (where needed) uniqueness and asymptotic convergence proofs.

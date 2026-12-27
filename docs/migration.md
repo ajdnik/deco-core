@@ -117,6 +117,8 @@ still reject it. `GasError::NotFinite` is gone.
 | `meters_per_bar_from_density` | `f64`, kg/m³ | `u32`, g/m³: 1030 kg/m³ is `1_030_000` |
 | `AscentConfig` ascent rates | `f64` metres a minute | `Meters`, a minute |
 | `GradientFactors::low`, `high`, `at`, `DecoModel::gradient_factor_at` | `f64` | `Fraction` |
+| `Gas::n2`, `inert` | `f64` | `Fraction` |
+| `Gas::is_within_mod` | `f64` metres to the bar | `Meters` |
 | `OxygenExposure::cns_percent`, `otu`, `DecoModel::surface_supersaturation` | `f64` | `Scalar` |
 | `DecoModel::supersaturation` | `f64`, NaN for an invalid pressure | `Option<Scalar>`, `None` for one |
 | `Tissues::nitrogen`, `helium` | `&[f64; 16]` | `&[Bar; 16]` |

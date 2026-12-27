@@ -24,37 +24,25 @@ jobs:
         target: [validation, dive_sequence, planner, persistence]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
-          components: rustfmt
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # nightly
-        with:
+          toolchain: nightly
           targets: x86_64-unknown-linux-gnu
       - uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2
         with:
           tool: cargo-fuzz@0.13.2
-      - name: Check fuzz harness formatting
-        run: cargo +stable fmt --manifest-path fuzz/Cargo.toml --check
-      - name: Fetch locked fuzz dependencies
-        run: cargo +nightly fetch --manifest-path fuzz/Cargo.toml --locked --target x86_64-unknown-linux-gnu
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: fuzz/corpus/${{ matrix.target }}
           key: fuzz-${{ runner.os }}-${{ matrix.target }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: fuzz-${{ runner.os }}-${{ matrix.target }}-
-      - name: Prepare corpus
-        env:
-          FUZZ_TARGET: ${{ matrix.target }}
-        run: |
-          mkdir -p "fuzz/corpus/$FUZZ_TARGET"
-          cp "fuzz/seeds/$FUZZ_TARGET/"* "fuzz/corpus/$FUZZ_TARGET/"
       - name: Run fuzzer
         env:
-          FUZZ_TARGET: ${{ matrix.target }}
+          FUZZ_TARGETS: ${{ matrix.target }}
           FUZZ_SECONDS: ${{ inputs.seconds || '60' }}
-          CARGO_NET_OFFLINE: 'true'
-        # Prebuilt cargo-fuzz can default to musl; ASan needs the runner's GNU target.
-        run: cargo +nightly fuzz run "$FUZZ_TARGET" --target x86_64-unknown-linux-gnu -- -max_total_time="$FUZZ_SECONDS" -timeout=10 -rss_limit_mb=2048 -max_len=4096
+          # Prebuilt cargo-fuzz can default to musl; ASan needs the runner's GNU target.
+          FUZZ_FLAGS: --target x86_64-unknown-linux-gnu
+        run: make fuzz
       - name: Save failure inputs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
