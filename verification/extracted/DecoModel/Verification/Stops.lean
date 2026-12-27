@@ -409,9 +409,9 @@ theorem record_on_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
       (by constructor
           · rintro (h | h | h)
             · omega
-            · exact h
             · omega
-          · exact fun h => .inr (.inl h)) with ⟨h1, ha, h2, h3⟩ | ⟨⟨e, h1⟩, h2, h3⟩
+            · exact h.2
+          · exact fun h => .inr (.inr ⟨by omega, h⟩)) with ⟨h1, ha, h2, h3⟩ | ⟨⟨e, h1⟩, h2, h3⟩
     · subst h1
       simp only [result_branch_ok, bind_ok, WP.spec_ok]
       exact .inl ⟨_, rfl, ha, by simp [hz, breakTime], h2, .cons h3 (.nil r)⟩

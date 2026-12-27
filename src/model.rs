@@ -819,7 +819,17 @@ impl DecoModel {
         ccr: &Rebreather,
     ) -> Result<(), crate::Error> {
         crate::error::nonnegative(depth.0, Field::Depth)?;
-        self.record_loop_pressure(self.environment.ambient_at(depth), duration, ccr)
+        crate::error::nonnegative(duration.0, Field::Duration)?;
+        if duration == Minutes::ZERO {
+            return Ok(());
+        }
+        let ambient = self.environment.ambient_at(depth);
+        crate::error::pressure(ambient, Field::Depth)?;
+        debug_assert!(
+            duration > Minutes::ZERO,
+            "zero-length records returned early"
+        );
+        self.record_loop_pressure(ambient, duration, ccr)
     }
 
     /// [`DecoModel::record_loop`] for a caller that has an absolute pressure.
@@ -871,9 +881,23 @@ impl DecoModel {
     ) -> Result<(), crate::Error> {
         crate::error::nonnegative(from.0, Field::FromDepth)?;
         crate::error::nonnegative(to.0, Field::ToDepth)?;
-        let from = self.environment.ambient_at(from);
-        let to = self.environment.ambient_at(to);
-        self.record_loop_transit_pressure(from, to, duration, ccr)
+        crate::error::nonnegative(duration.0, Field::Duration)?;
+        if duration == Minutes::ZERO {
+            return if from == to {
+                Ok(())
+            } else {
+                Err(crate::Error::InvalidInput(Field::Duration))
+            };
+        }
+        let from_p = self.environment.ambient_at(from);
+        let to_p = self.environment.ambient_at(to);
+        crate::error::pressure(from_p, Field::FromDepth)?;
+        crate::error::pressure(to_p, Field::ToDepth)?;
+        debug_assert!(
+            duration > Minutes::ZERO,
+            "zero-length transits returned early"
+        );
+        self.record_loop_transit_pressure(from_p, to_p, duration, ccr)
     }
 
     /// [`DecoModel::record_loop_transit`] for a caller that has absolute
