@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import subprocess
 import sys
+import tomllib
 
 ROOT = Path(__file__).resolve().parents[1]
 INVENTORY = Path(__file__).with_name("inventory.json")
@@ -89,12 +90,39 @@ def audit(log, inventory):
     return evidence
 
 
+def lockfile_content(text):
+    """What a Cargo.lock says, however it is laid out.
+
+    A release bumps only the version in it. The next cargo command without
+    --locked, and Kani has no such flag, then puts the packages in another order
+    and shortens a dependency's name. Neither changes what is built, so each
+    dependency is looked up and the packages are sorted.
+    """
+    lock = tomllib.loads(text)
+    packages = lock.pop("package", [])
+
+    def resolve(dependency):
+        name, version, source = (dependency.split(" ", 2) + [None, None])[:3]
+        found = [[p["name"], p["version"], p.get("source")] for p in packages
+                 if p["name"] == name and version in (None, p["version"])
+                 and source in (None, f"({p.get('source')})")]
+        return found[0] if len(found) == 1 else dependency
+
+    content = [{**p, "dependencies": [resolve(d) for d in p.get("dependencies", [])]}
+               for p in packages]
+    return json.dumps([lock, sorted(json.dumps(p, sort_keys=True) for p in content)],
+                      sort_keys=True).encode()
+
+
 def source_digest():
     paths = sorted([*ROOT.glob("src/**/*.rs"), *ROOT.glob("verification/*.py"),
                     INVENTORY, ROOT / "Cargo.toml", ROOT / "Cargo.lock"])
     digest = hashlib.sha256()
     for path in paths:
-        digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + path.read_bytes() + b"\0")
+        content = path.read_bytes()
+        if path.name == "Cargo.lock":
+            content = lockfile_content(content.decode())
+        digest.update(str(path.relative_to(ROOT)).encode() + b"\0" + content + b"\0")
     return digest.hexdigest()
 
 

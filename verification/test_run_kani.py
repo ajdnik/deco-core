@@ -2,7 +2,7 @@
 import copy
 import unittest
 
-from run_kani import audit, merge, partition, subset
+from run_kani import audit, lockfile_content, merge, partition, subset
 
 
 LOG = """Kani Rust Verifier 0.66.0 (cargo plugin)
@@ -104,6 +104,52 @@ INVENTORY = {"kani_version": "0.66.0", "harnesses": {
     "a": {"ci_seconds": 300}, "b": {"ci_seconds": 100}, "c": {"ci_seconds": 90},
     "d": {"ci_seconds": 80}, "e": {"ci_seconds": 10}, "f": {},
 }}
+
+
+REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
+OURS = """[[package]]
+name = "deco-core"
+version = "0.4.0"
+dependencies = [
+ "{old}",
+ "libm",
+]
+"""
+THEIRS = f"""[[package]]
+name = "deco-core"
+version = "0.3.1"
+source = "{REGISTRY}"
+checksum = "0ecd"
+"""
+LIBM = f"""[[package]]
+name = "libm"
+version = "0.2.0"
+source = "{REGISTRY}"
+"""
+
+
+class LockfileTests(unittest.TestCase):
+    """The lockfile as a release leaves it, and as cargo then writes it."""
+    released = "version = 4\n" + OURS.format(old=f"deco-core 0.3.1 ({REGISTRY})") + THEIRS + LIBM
+    rewritten = "version = 4\n" + THEIRS + OURS.format(old="deco-core 0.3.1") + LIBM
+
+    def test_layout_does_not_matter(self):
+        self.assertNotEqual(self.released, self.rewritten)
+        self.assertEqual(lockfile_content(self.released), lockfile_content(self.rewritten))
+
+    def test_any_other_change_does(self):
+        for old, new in [("0ecd", "0ece"), ('"0.2.0"', '"0.2.1"'), (' "libm",\n', ""),
+                         ("0.3.1", "0.3.0"), ("version = 4", "version = 5"), (LIBM, ""),
+                         ("github.com", "example.com")]:
+            with self.subTest(old=old):
+                changed = self.rewritten.replace(old, new)
+                self.assertNotEqual(changed, self.rewritten)
+                self.assertNotEqual(lockfile_content(changed), lockfile_content(self.rewritten))
+
+    def test_an_ambiguous_dependency_is_kept_as_written(self):
+        same = self.released.replace('"0.4.0"', '"0.3.1"')
+        self.assertNotEqual(lockfile_content(same.replace(f" ({REGISTRY})", "")),
+                            lockfile_content(same))
 
 
 def shard_reports(inventory, count, digest="sha"):
