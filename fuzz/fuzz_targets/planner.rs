@@ -129,9 +129,9 @@ fuzz_target!(|data: &[u8]| {
                 .filter(|cut| *cut < from)
                 .collect();
             cuts.sort();
-            // Every leg, to a cut, a stop or a gas switch, is a whole number
-            // of milliseconds and at least one, so each may be one out; and time stops at the end of its range.
-            let legs = (cuts.len() + stops.len() + gases.len() + 1) as f64;
+            // Every leg is a whole number of milliseconds and at least one, so
+            // each may be one out; and time stops at the end of its range.
+            let legs = legs(&model, from, &gases, &config) as f64;
             let (mut at, mut travel) = (from, 0.0);
             for cut in cuts.into_iter().rev() {
                 let rate = config.ascent_rate_at(at).to_bits() as f64;
@@ -179,6 +179,22 @@ fuzz_target!(|data: &[u8]| {
         assert!(out[written..capacity].iter().all(|stop| *stop == sentinel));
     }
 });
+
+/// How many legs the ascent has. A leg can also end at a stop depth where the
+/// ceiling turns out to need no stop, so the stops do not say.
+fn legs(model: &DecoModel, from: Meters, gases: &[Gas], config: &AscentConfig) -> usize {
+    let mut planner = model.ascent_planner(from, gases, config).unwrap();
+    let mut legs = 0;
+    for _ in 0..config.max_iterations() {
+        let before = planner.depth();
+        let step = planner.step(gases).unwrap();
+        legs += usize::from(planner.depth() < before);
+        if matches!(step, AscentStep::Surfaced(_)) {
+            return legs;
+        }
+    }
+    panic!("the stepped plan outlasted the budget");
+}
 
 /// The planner's own allowance for a gas fraction's rounding, and as much again
 /// for rounding it here: under a hundredth of a microbar.
