@@ -17,9 +17,8 @@ Closes #
 ## Checklist
 
 - [ ] PR title follows [Conventional Commits](https://www.conventionalcommits.org/)
-- [ ] `cargo test --locked --all-features` passes
-- [ ] `cargo clippy --locked --all-targets --all-features -- -D warnings` passes
-- [ ] `cargo fmt --check` passes
+- [ ] `make check` passes
+- [ ] If `src/` changed: `make translate` was run and its output committed, and `make extracted` passes (or this says why not)
 - [ ] Public items are documented and the guide in `docs/` is updated if behavior changed
 - [ ] I did not edit `CHANGELOG.md` or the crate version (release-please does)
 

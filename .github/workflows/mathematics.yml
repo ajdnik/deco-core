@@ -15,9 +15,6 @@ jobs:
     timeout-minutes: 45
     env:
       MATHLIB_NO_CACHE_ON_UPDATE: '1'
-    defaults:
-      run:
-        working-directory: verification/lean
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install pinned elan
@@ -31,23 +28,19 @@ jobs:
           echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
       - name: Fetch pinned proof dependencies
         run: |
-          lake exe cache get $(cat cache-modules.txt)
-          git diff --exit-code -- lake-manifest.json lean-toolchain
-      - name: Check generated fixed-point tables
-        run: python3 ../generate_fixed_tables.py --check
+          make lean-deps
+          git diff --exit-code -- verification/lean
+      - name: Check generated tables and pages
+        run: make scripts
       - name: Check proofs and audit axioms
-        run: |
-          lake build
-          python3 check_axioms.py
-          python3 ../check_fixed_model.py
-          python3 ../extracted/definitions.py --check
+        run: make lean
       - name: Summary
         if: always()
         run: |
           {
             echo "### Mathematics (Lean)"
-            echo "- Toolchain: \`$(cat lean-toolchain)\`"
-            echo "- Lean files: $(find . -name '*.lean' -not -path './.lake/*' | wc -l)"
+            echo "- Toolchain: \`$(cat verification/lean/lean-toolchain)\`"
+            echo "- Lean files: $(git ls-files 'verification/lean/*.lean' | wc -l)"
             echo "- Result: ${{ job.status }}"
           } >> "$GITHUB_STEP_SUMMARY"
   # The Lean translation of src/ is what the current source gives, and the proofs
@@ -59,14 +52,13 @@ jobs:
       MATHLIB_NO_CACHE_ON_UPDATE: '1'
       HAX_VERSION: 0.5.1
       HAX_SHA256: 5ac30d212d682b9e4f83ae7de3611b03a9e1eb716a7c308909c166418e3941a9
-    defaults:
-      run:
-        working-directory: verification/extracted
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
+        with:
+          toolchain: stable
       - name: Install pinned hax
         run: |
           archive="$RUNNER_TEMP/cargo-hax.tar.zst"
@@ -86,16 +78,16 @@ jobs:
           echo "$ELAN_HOME/bin" >> "$GITHUB_PATH"
       - name: Translate the source and compare
         run: |
-          python3 extract.py
-          git add --intent-to-add .
-          if ! git diff --exit-code -- .; then
-            echo "::error::The Lean translation is out of date. Run verification/extracted/extract.py and commit the result."
+          make translate
+          git add --intent-to-add verification/extracted
+          if ! git diff --exit-code -- verification/extracted; then
+            echo "::error::The Lean translation is out of date. Run 'make translate' and commit the result."
             exit 1
           fi
       - name: Fetch pinned proof dependencies
         run: |
-          lake exe cache get
-          git diff --exit-code -- lake-manifest.json lean-toolchain
+          make extracted-deps
+          git diff --exit-code -- verification/extracted
       # Aeneas and hax publish no built Lean files. After the fetch, because lake
       # clones into these directories.
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -105,9 +97,7 @@ jobs:
             verification/extracted/.lake/packages/hax/.lake/build
           key: lean-extracted-${{ runner.os }}-${{ hashFiles('verification/extracted/lake-manifest.json', 'verification/extracted/lean-toolchain') }}
       - name: Check proofs and audit axioms
-        run: |
-          lake build
-          lake env lean Audit.lean
+        run: make extracted
       - name: Summary
         if: always()
         run: |

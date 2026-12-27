@@ -119,8 +119,8 @@ the crate root, with the most common ones gathered in `deco_core::prelude`.
 tables. `deco_core::guide` holds these pages and exists only in the
 documentation.
 
-Error enums, `Field`, `Stop` and `AscentSummary` are `#[non_exhaustive]`, so new
-variants and fields can be added without a breaking release.
+Error enums, `Field`, `Stop`, `AscentSummary`, `AscentTotals` and `AscentStep` are
+`#[non_exhaustive]`, so new variants and fields can be added without a breaking release.
 
 ## Related
 

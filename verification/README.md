@@ -9,10 +9,8 @@ This page covers the Kani proofs in detail.
 Install Rust through rustup, then:
 
 ```sh
-cargo install --locked kani-verifier --version 0.66.0
-cargo kani setup
-python3 -m unittest discover -s verification -p 'test_*.py'
-python3 verification/run_kani.py
+make setup-kani   # Kani 0.66.0
+make kani         # or one slice of it: make kani KANI_SHARD=1/4
 ```
 
 The `Formal verification` workflow runs the same pinned verifier and audit gate
@@ -44,8 +42,7 @@ For diagnostic replay only, `python3 verification/run_kani.py --check-log PATH`
 audits a regular-format log and labels the report as imported evidence, without
 claiming it belongs to the current source revision.
 
-Repository administrators can require its `kani` check in branch
-protection. Normal builds contain no Kani code or dependency. `Cargo.toml`
+Normal builds contain no Kani code or dependency. `Cargo.toml`
 registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 
 ## Proof inventory
@@ -55,8 +52,7 @@ on Apple Silicon, including 138 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the two function contracts (`-Z function-contracts`) the numerical
 harnesses are composed from.
-The workflow checks Linux on hosted runners, and the repository ruleset
-requires all four `kani` shards to pass before a merge to `main`. These are
+The workflow checks Linux on hosted runners. These are
 implementation contracts, not a
 whole-library correctness or physiological safety claim.
 
@@ -210,7 +206,7 @@ default proofs:
 The first three are unbounded counter-domain proofs of the actual guards. The
 step proof shows each step makes progress; that the search finishes within its
 fixed trial bound for every cap up to `MAX_STOP_MINUTES` is checked by the unit
-tests in `src/plan.rs`, not by Kani. None of these establish behavior of
+tests in `src/plan.rs` and [proved in Lean](extracted/README.md), not by Kani. None of these establish behavior of
 numerical subcalls.
 
 The search is written as a small state machine the planner loop drives, with
@@ -318,11 +314,12 @@ Lean prove the real-number properties these implementations are held to.
    real validator. Two gases moving in opposite directions can briefly add up to
    more than either, so the domain has to leave room below 16 bar.
 2. Planner: expand the bounded two-state proofs to multiple stops, gas lists,
-   and failures after a written prefix; connect the proved resource guards to
-   complete loop execution. Continuous transit clearance needs a separate
-   argument beyond endpoint checks.
-3. Refinement: a proved link between the Rust integer operations and their Lean
-   model.
+   and failures after a written prefix. That the loop ends, and what each step
+   does, is [proved in Lean](extracted/README.md). Continuous transit clearance
+   needs a separate argument beyond endpoint checks.
+
+The link between the Rust integer operations and their Lean model is
+[proved](extracted/README.md) for the functions listed there.
 
 Keep parity tests and fuzzing alongside proofs. Record useful counterexamples as
 regression tests; never weaken assumptions just to obtain a passing result

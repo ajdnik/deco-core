@@ -659,8 +659,8 @@
   "remaining_obligations": [
     {
       "id": "haldane-accuracy",
-      "status": "open",
-      "acceptance": "Formal Rust-to-Lean correspondence for the fixed-point kernels. Done: the error of the same integer operations against the real functions (verification/lean/FIXED.md)."
+      "status": "done",
+      "acceptance": "Formal Rust-to-Lean correspondence for the fixed-point kernels (verification/extracted/README.md), and the error of the same integer operations against the real functions (verification/lean/FIXED.md)."
     },
     {
       "id": "whole-model",
@@ -684,18 +684,18 @@
     },
     {
       "id": "physiological-refinement",
-      "status": "open",
-      "acceptance": "Fixed-point error bounds for CNS/OTU accumulation against the real specifications (log2 and the powers built on it)."
+      "status": "done",
+      "acceptance": "Fixed-point error bounds for CNS/OTU accumulation against the real specifications, log2 and the powers built on it included (verification/lean/OXYGEN.md)."
     },
     {
       "id": "planner",
       "status": "open",
-      "acceptance": "Actual-loop termination, multiple stops/gas switches, failure after buffer prefix, and continuous ascent clearance. Done in Lean: termination of a model of the step machine within (d + 1)(2 searchFuel cap + 4) steps through stops and gas switches, given that waiting and ascending do not raise the ceiling (verification/lean/DecoSpec/PlannerLoop.lean, planner_terminates)."
+      "acceptance": "Continuous ascent clearance: that the diver stays below the ceiling all the way along a leg. Done in Lean for the translated code: what a step does, termination through any number of stops and gas switches, the stops written before a failure, and that no leg up ends above the ceiling on arrival (verification/extracted/README.md)."
     },
     {
       "id": "hosted-ci",
       "status": "done",
-      "acceptance": "Successful hosted verification on every change to main: the 'default branch' ruleset requires the four kani shard jobs and the lean job."
+      "acceptance": "Hosted verification on every pull request and every change to main: the Formal Verification and Mathematics workflows."
     }
   ]
 }

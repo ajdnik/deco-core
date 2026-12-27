@@ -4350,8 +4350,9 @@ pub fn plan_ascent<'o>(
     // planner proofs tractable and lets the source translate to Lean.
     // `AscentPlanner::step` drives the same helpers a piece at a time;
     // driving this loop through it sends those proofs from seconds to
-    // timeouts. The integration tests and the planner fuzz target hold the
-    // two to identical schedules.
+    // timeouts. The two are proved to give the same plan
+    // (`plan_ascent_spec` in verification/extracted), and the integration
+    // tests and the planner fuzz target check it.
     // bound: every pass spends budget, capped at `MAX_PLAN_ITERATIONS`.
     loop {
         spend_iteration(&mut budget)?;
