@@ -635,9 +635,9 @@
     },
     "verification::numerical::published_half_times_drive_the_kernels": {
       "source": "src/verification/numerical.rs",
-      "domain": "Every half-time of both variants and gases is from 1 to 635 minutes and is the one the kernels run on",
+      "domain": "Every half-time of every variant and gas is from 1 to 635 minutes and is the one the kernels run on",
       "stubs": [],
-      "minimum_covers": 3,
+      "minimum_covers": 4,
       "ci_seconds": 6
     },
     "verification::numerical::portion_is_contained": {

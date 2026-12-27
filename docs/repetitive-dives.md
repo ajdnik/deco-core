@@ -23,7 +23,8 @@ fn no_stop_time(model: &DecoModel, depth: Meters) -> Result<Minutes, Error> {
     match model.no_decompression_limit(depth, Gas::AIR)? {
         Ndl::Limit(time) | Ndl::BeyondHorizon(time) => Ok(time),
         Ndl::Unlimited => Ok(Minutes::from_millis(i64::MAX)),
-        Ndl::AlreadyInDecompression => Ok(Minutes::ZERO),
+        // Already in decompression, or an outcome added later.
+        _ => Ok(Minutes::ZERO),
     }
 }
 

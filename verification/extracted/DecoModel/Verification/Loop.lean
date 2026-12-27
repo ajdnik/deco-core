@@ -824,22 +824,37 @@ theorem record_loop_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
     (hc : LoopValid c) :
     deco_core.model.DecoModel.record_loop m d t c ⦃ outcome r =>
       Recorded m (.loopStay d.val c.setpoint.val c.diluent.o2.val c.diluent.he.val t.val.toNat)
-        (d.val < 0 ∨ ¬ Accepted m d ∨ t.val < 0) outcome r ⦄ := by
+        (d.val < 0 ∨ t.val < 0 ∨ (t.val ≠ 0 ∧ ¬ Accepted m d)) outcome r ⦄ := by
+  have hz : deco_core.units.Minutes.ZERO.val = 0 := by simp [deco_core.units.Minutes.ZERO]
   unfold deco_core.model.DecoModel.record_loop
   simp only [nonnegative_eq, bind_ok]
   by_cases hd : 0 ≤ d.val
   swap
   · simp only [hd, ite_false, result_branch_err, bind_ok, result_from_residual, WP.spec_ok]
     exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inl (by omega))⟩
-  simp only [hd, ite_true, result_branch_ok, bind_ok]
+  by_cases ht : 0 ≤ t.val
+  swap
+  · simp only [hd, ht, ite_true, ite_false, result_branch_ok, result_branch_err, bind_ok,
+      result_from_residual, WP.spec_ok]
+    exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inl (by omega)))⟩
+  simp only [hd, ht, ite_true, result_branch_ok, bind_ok, minutes_eq_zero]
+  by_cases ht0 : t.val = 0
+  · simp only [ht0, decide_true, ite_true, WP.spec_ok]
+    exact .inl ⟨rfl, by omega, hm, .inl ⟨by simp [DecoSpec.Segment.duration], rfl⟩⟩
+  simp only [ht0, decide_false, Bool.false_eq_true, ite_false]
   step with ambient_at_spec m.environment d hm.environment hd as ⟨P, hP, hP0⟩
   have hacc : Accepted m d ↔ 0 < P.val ∧ P.val ≤ 2 ^ 44 := by unfold Accepted; omega
+  simp only [pressure_eq, bind_ok]
   by_cases ha : 0 < P.val ∧ P.val ≤ 2 ^ 44
   swap
-  · unfold deco_core.model.DecoModel.record_loop_pressure
-    simp only [pressure_eq, bind_ok, ha, ite_false, result_branch_err, result_from_residual,
-      WP.spec_ok]
-    exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inl (by rw [hacc]; exact ha)))⟩
+  · simp only [ha, ite_false, result_branch_err, bind_ok, result_from_residual, WP.spec_ok]
+    exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inr ⟨ht0, by rw [hacc]; exact ha⟩))⟩
+  simp only [ha, and_self, ite_true, result_branch_ok, bind_ok]
+  step as ⟨b, hb⟩
+  have hb' : b = true := by rw [hb, hz]; simp; omega
+  subst hb'
+  simp only [massert, ite_true]
+  refine spec_ok_bind ?_
   replace hP : DecoSpec.ambientFx m.environment.surface_pressure.val
       m.environment.meters_per_bar.val.toNat d.val = P.val := by omega
   refine WP.spec_mono (record_loop_pressure_spec m hm P t c hc
@@ -859,11 +874,9 @@ theorem record_loop_transit_spec (m : deco_core.model.DecoModel) (hm : ModelVali
     deco_core.model.DecoModel.record_loop_transit m d₁ d₂ t c ⦃ outcome r =>
       Recorded m
         (.loopMove d₁.val d₂.val c.setpoint.val c.diluent.o2.val c.diluent.he.val t.val.toNat)
-        (d₁.val < 0 ∨ d₂.val < 0 ∨ ¬ (Accepted m d₁ ∧ Accepted m d₂) ∨ t.val < 0 ∨
-          (t.val = 0 ∧ DecoSpec.ambientFx m.environment.surface_pressure.val
-              m.environment.meters_per_bar.val.toNat d₁.val ≠
-            DecoSpec.ambientFx m.environment.surface_pressure.val
-              m.environment.meters_per_bar.val.toNat d₂.val)) outcome r ⦄ := by
+        (d₁.val < 0 ∨ d₂.val < 0 ∨ t.val < 0 ∨ (t.val = 0 ∧ d₁ ≠ d₂) ∨
+          (t.val ≠ 0 ∧ ¬ (Accepted m d₁ ∧ Accepted m d₂))) outcome r ⦄ := by
+  have hz : deco_core.units.Minutes.ZERO.val = 0 := by simp [deco_core.units.Minutes.ZERO]
   unfold deco_core.model.DecoModel.record_loop_transit
   simp only [nonnegative_eq, bind_ok]
   by_cases hd₁ : 0 ≤ d₁.val
@@ -875,23 +888,44 @@ theorem record_loop_transit_spec (m : deco_core.model.DecoModel) (hm : ModelVali
   · simp only [hd₁, hd₂, ite_true, ite_false, result_branch_ok, result_branch_err, bind_ok,
       result_from_residual, WP.spec_ok]
     exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inl (by omega)))⟩
-  simp only [hd₁, hd₂, ite_true, result_branch_ok, bind_ok]
+  by_cases ht : 0 ≤ t.val
+  swap
+  · simp only [hd₁, hd₂, ht, ite_true, ite_false, result_branch_ok, result_branch_err, bind_ok,
+      result_from_residual, WP.spec_ok]
+    exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inr (.inl (by omega))))⟩
+  simp only [hd₁, hd₂, ht, ite_true, result_branch_ok, bind_ok, minutes_eq_zero,
+    deco_core.units.Meters.Insts.CoreCmpPartialEqMeters.eq]
+  by_cases ht0 : t.val = 0
+  · simp only [ht0, decide_true, ite_true]
+    by_cases hsame : d₁ = d₂
+    · simp only [hsame, decide_true, ite_true, WP.spec_ok]
+      refine .inl ⟨rfl, ?_, hm, .inl ⟨by simp [DecoSpec.Segment.duration], rfl⟩⟩
+      simp; omega
+    · simp only [hsame, decide_false, Bool.false_eq_true, ite_false, WP.spec_ok]
+      exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inr (.inr (.inl ⟨trivial, hsame⟩))))⟩
+  simp only [ht0, decide_false, Bool.false_eq_true, ite_false]
   step with ambient_at_spec m.environment d₁ hm.environment hd₁ as ⟨P, hP, hP0⟩
   step with ambient_at_spec m.environment d₂ hm.environment hd₂ as ⟨Q, hQ, hQ0⟩
   have hacc₁ : Accepted m d₁ ↔ 0 < P.val ∧ P.val ≤ 2 ^ 44 := by unfold Accepted; omega
   have hacc₂ : Accepted m d₂ ↔ 0 < Q.val ∧ Q.val ≤ 2 ^ 44 := by unfold Accepted; omega
+  simp only [pressure_eq, bind_ok]
   by_cases ha : 0 < P.val ∧ P.val ≤ 2 ^ 44
   swap
-  · unfold deco_core.model.DecoModel.record_loop_transit_pressure
-    simp only [pressure_eq, bind_ok, ha, ite_false, result_branch_err, result_from_residual,
-      WP.spec_ok]
-    exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inr (.inl fun h => ha (hacc₁.mp h.1))))⟩
+  · simp only [ha, ite_false, result_branch_err, bind_ok, result_from_residual, WP.spec_ok]
+    exact .inr ⟨⟨_, rfl⟩, rfl,
+      .inl (.inr (.inr (.inr (.inr ⟨ht0, fun h => ha (hacc₁.mp h.1)⟩))))⟩
+  simp only [ha, and_self, ite_true, result_branch_ok, bind_ok]
   by_cases hb : 0 < Q.val ∧ Q.val ≤ 2 ^ 44
   swap
-  · unfold deco_core.model.DecoModel.record_loop_transit_pressure
-    simp only [pressure_eq, bind_ok, ha, and_self, ite_true, result_branch_ok, hb, ite_false,
-      result_branch_err, result_from_residual, WP.spec_ok]
-    exact .inr ⟨⟨_, rfl⟩, rfl, .inl (.inr (.inr (.inl fun h => hb (hacc₂.mp h.2))))⟩
+  · simp only [hb, ite_false, result_branch_err, bind_ok, result_from_residual, WP.spec_ok]
+    exact .inr ⟨⟨_, rfl⟩, rfl,
+      .inl (.inr (.inr (.inr (.inr ⟨ht0, fun h => hb (hacc₂.mp h.2)⟩))))⟩
+  simp only [hb, and_self, ite_true, result_branch_ok, bind_ok]
+  step as ⟨b, hb₀⟩
+  have hb' : b = true := by rw [hb₀, hz]; simp; omega
+  subst hb'
+  simp only [massert, ite_true]
+  refine spec_ok_bind ?_
   replace hP : DecoSpec.ambientFx m.environment.surface_pressure.val
       m.environment.meters_per_bar.val.toNat d₁.val = P.val := by omega
   replace hQ : DecoSpec.ambientFx m.environment.surface_pressure.val
@@ -906,7 +940,9 @@ theorem record_loop_transit_spec (m : deco_core.model.DecoModel) (hm : ModelVali
   simp only [WP.uncurry'] at h ⊢
   refine Outcome.recorded (s := .loopMove _ _ _ _ _ _) h (fun r hr => ?_) ?_
   · rw [← hP, ← hQ] at hr; exact hr
-  · rw [hacc₁, hacc₂, hP, hQ]; constructor <;> intro h <;> omega
+  · rw [hacc₁, hacc₂]
+    simp only [ht0, false_and, false_or, or_false, ne_eq, not_false_eq_true, true_and]
+    constructor <;> intro h <;> omega
 
 /-! ### A whole dive -/
 

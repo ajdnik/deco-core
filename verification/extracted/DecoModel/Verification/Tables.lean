@@ -129,6 +129,15 @@ def nitrogenC : Figures where
   b := [5578, 6514, 7222, 7825, 8126, 8434, 8693, 8910, 9092, 9222, 9319, 9403, 9477, 9544,
     9602, 9653]
 
+/-- ZH-L16B nitrogen as published. -/
+def nitrogenB : Figures where
+  halfTimes := [500, 800, 1250, 1850, 2700, 3830, 5430, 7700, 10900, 14600, 18700, 23900, 30500,
+    39000, 49800, 63500]
+  a := [11696, 10000, 8618, 7562, 6667, 5600, 4947, 4500, 4187, 3798, 3497, 3223, 2850, 2737,
+    2523, 2327]
+  b := [5578, 6514, 7222, 7825, 8126, 8434, 8693, 8910, 9092, 9222, 9319, 9403, 9477, 9544,
+    9602, 9653]
+
 /-- ZH-L16A nitrogen as published. -/
 def nitrogenA : Figures where
   halfTimes := [400, 800, 1250, 1850, 2700, 3830, 5430, 7700, 10900, 14600, 18700, 23900, 30500,
@@ -138,7 +147,7 @@ def nitrogenA : Figures where
   b := [5050, 6514, 7222, 7725, 8125, 8434, 8693, 8910, 9092, 9222, 9319, 9403, 9477, 9544,
     9602, 9653]
 
-/-- ZH-L16C helium as published. -/
+/-- ZH-L16B and C helium as published. -/
 def heliumC : Figures where
   halfTimes := [188, 302, 472, 699, 1021, 1448, 2053, 2911, 4120, 5519, 7069, 9034, 11529, 14742,
     18824, 24003]
@@ -159,11 +168,13 @@ def heliumA : Figures where
 /-- The nitrogen figures of a variant. -/
 def nitrogenFigures : deco_core.tables.Variant → Figures
   | .A => nitrogenA
+  | .B => nitrogenB
   | .C => nitrogenC
 
 /-- The helium figures of a variant. -/
 def heliumFigures : deco_core.tables.Variant → Figures
   | .A => heliumA
+  | .B => heliumC
   | .C => heliumC
 
 /-- The nitrogen table holds the published figures. -/
@@ -171,7 +182,7 @@ def heliumFigures : deco_core.tables.Variant → Figures
 theorem nitrogen_spec (v : deco_core.tables.Variant) :
     deco_core.tables.Variant.nitrogen v ⦃ t => ∀ i, Compartment t (nitrogenFigures v) i ⦄ := by
   cases v <;> simp only [deco_core.tables.Variant.nitrogen, deco_core.tables.ZH_L16A_N2,
-    deco_core.tables.ZH_L16C_N2, nitrogenFigures] <;>
+    deco_core.tables.ZH_L16B_N2, deco_core.tables.ZH_L16C_N2, nitrogenFigures] <;>
   apply published_spec <;> intro i <;> fin_cases i <;> first | rfl | decide
 
 /-- The helium table holds the published figures. -/

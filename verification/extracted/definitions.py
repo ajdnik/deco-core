@@ -156,7 +156,7 @@ SECTIONS = [
         (C, ["fxStep"], ["tissue.rs::haldane_tension", "tissue.rs::schreiner_tension"],
          "One tension after `t` milliseconds, with the inspired pressure going from `A` to `E`. "
          "Both Rust functions are this; for Haldane's, `A = E`."),
-        (C, ["Figures", "nitrogenC", "nitrogenA", "heliumC", "heliumA", "nitrogenFigures", "heliumFigures",
+        (C, ["Figures", "nitrogenC", "nitrogenB", "nitrogenA", "heliumC", "heliumA", "nitrogenFigures", "heliumFigures",
              "Figures.millis", "Figures.aFx", "Figures.bFx"],
          ["tables.rs::Variant::nitrogen", "tables.rs::Variant::helium"],
          "The published coefficients. **Check these against Bühlmann's tables**, not against the code. "

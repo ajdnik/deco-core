@@ -429,6 +429,7 @@ fn tissues_match_the_floating_point_release() {
             match case.variant() {
                 Variant::A => float::Variant::A,
                 Variant::C => float::Variant::C,
+                other => panic!("release 0.3.1 has no {other:?}"),
             },
             float::GradientFactors::RAW,
         );

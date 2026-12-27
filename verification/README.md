@@ -48,7 +48,7 @@ registers `cfg(kani)` with the `unexpected_cfgs` lint's check-cfg list.
 ## Proof inventory
 
 All 66 default harnesses passed locally with Kani 0.66.0 / CBMC 6.8.0
-on Apple Silicon, including 137 satisfied reachability covers. The audited
+on Apple Silicon, including 138 satisfied reachability covers. The audited
 inventory includes gradient-factor, coefficient-blending, and CNS-table contracts,
 and the two function contracts (`-Z function-contracts`) the numerical
 harnesses are composed from.
