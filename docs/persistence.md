@@ -37,6 +37,51 @@ fn main() -> Result<(), Error> {
 `ModelSnapshot` is `Copy`, holds no references, and has public fields. See
 [`ModelSnapshot`](crate::ModelSnapshot) for the field list.
 
+A later release may add fields, so the struct is `#[non_exhaustive]`: read and set
+its fields, but do not write it out as a literal. To fill one from your own storage
+format, take the snapshot of a new model and set the fields you stored:
+
+```rust
+use deco_core::prelude::*;
+use deco_core::{ModelSnapshot, Tissues};
+
+/// What this program keeps between dives: tensions as raw steps.
+struct Stored {
+    nitrogen: [i64; 16],
+    helium: [i64; 16],
+}
+
+fn load(stored: &Stored, new: &DecoModel) -> Result<DecoModel, Error> {
+    let mut snapshot: ModelSnapshot = new.snapshot();
+    snapshot.tissues = Tissues::from_tensions(
+        stored.nitrogen.map(Bar::from_bits),
+        stored.helium.map(Bar::from_bits),
+    )?;
+    DecoModel::restore(snapshot)
+}
+
+fn main() -> Result<(), Error> {
+    let new = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    let mut dived = new;
+    dived.record(Meters::new(40), Minutes::new(25), Gas::AIR)?;
+
+    let stored = Stored {
+        nitrogen: dived.tissues().nitrogen().map(Bar::to_bits),
+        helium: dived.tissues().helium().map(Bar::to_bits),
+    };
+    assert_eq!(load(&stored, &new)?.tissues(), dived.tissues());
+    Ok(())
+}
+```
+
+A field you leave alone keeps the new model's value. Here that resets the oxygen
+clocks and the gradient reference, so this is no way to resume a dive. The clocks
+can only be restored through the `serde` feature.
+
 ### Why the gradient reference matters
 
 The snapshot includes the deep gradient reference, not just tissue loading.

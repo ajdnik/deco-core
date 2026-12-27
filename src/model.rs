@@ -161,7 +161,12 @@ const SNAPSHOT_VERSION: u32 = 2;
 /// without which a model restored mid-ascent would compute a different ceiling
 /// from the one the diver was following. See the
 /// [persistence guide](crate::guide::persistence).
+///
+/// A later version may have more fields, so it cannot be written out as a
+/// literal. To build one from values stored some other way, take
+/// [`DecoModel::snapshot`] of a new model and set its fields.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct ModelSnapshot {
@@ -679,7 +684,7 @@ impl DecoModel {
     /// A surface interval, breathing air.
     ///
     /// Off-gasses the tissues at the surface, decays the CNS clock with a
-    /// [90 minute half-time](crate::CNS_HALF_TIME_MINUTES), and clears the
+    /// [90 minute half-time](crate::CNS_HALF_TIME), and clears the
     /// gradient reference so the next dive's GF Low is pinned to its own first
     /// stop. OTU is a daily budget and is left alone. See
     /// [repetitive dives](crate::guide::repetitive_dives).

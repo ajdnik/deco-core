@@ -90,7 +90,7 @@ stays finite at any pressure.
 ### Recovery
 
 At or below 0.5 bar of oxygen the CNS clock is not being charged, and it
-decays with a 90 minute half-time (`CNS_HALF_TIME_MINUTES`), the figure dive
+decays with a 90 minute half-time (`CNS_HALF_TIME`), the figure dive
 computers commonly use. That happens wherever the diver is: at the surface,
 which is what `DecoModel::surface_interval` records, and also in the water, on
 the shallow part of an air dive or through hours in a habitat. A clock that

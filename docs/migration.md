@@ -126,7 +126,7 @@ still reject it. `GasError::NotFinite` is gone.
 | `Tissues::blended_b` | `Option<f64>` | `Option<Fraction>` |
 | `GasTable::half_times`, `a`, `b` | `f64` | `Minutes`, `Bar`, `Fraction` |
 | `repex_otu_limit` | `Option<f64>` | `Option<u32>` |
-| `CNS_HALF_TIME_MINUTES` | `f64` | `u32` |
+| `CNS_HALF_TIME_MINUTES`, now `CNS_HALF_TIME` | `f64` | `Minutes` |
 
 ### Pressures stop at 16 bar
 
@@ -153,6 +153,10 @@ A snapshot now holds integers, and `restore` refuses a version 1 snapshot with
 `Error::UnsupportedVersion`. There is no converter. Serialized units are raw
 step counts rather than numbers in bar, metres or minutes, so a configuration
 file with a depth or a gas written by hand has to be rewritten too.
+
+`ModelSnapshot` is `#[non_exhaustive]`, so code can read and set its fields but not
+write one out as a literal. To fill one from your own storage, start from the
+`snapshot` of a new model. See [Persistence](crate::guide::persistence).
 
 ### Small differences in results
 

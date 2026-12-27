@@ -432,7 +432,8 @@ impl OxygenExposure {
     }
 
     pub(crate) fn decay_cns_unchecked(&mut self, elapsed: Minutes) {
-        const CLOCK: HalfTime = HalfTime::from_millis(CNS_HALF_TIME_MINUTES * 60_000);
+        // 5.4 million, well inside `u32`; `try_from` is not const.
+        const CLOCK: HalfTime = HalfTime::from_millis(CNS_HALF_TIME.as_millis() as u32);
         let recovered = CLOCK.uptake(elapsed.elapsed());
         self.cns_fraction -= Scalar(scale(self.cns_fraction.0, recovered));
     }
@@ -454,8 +455,8 @@ fn otu_dose(excess: Bar, duration: Minutes) -> Scalar {
     Scalar(i64::try_from(dose).unwrap_or(i64::MAX))
 }
 
-/// Surface half-time of the CNS clock, in minutes.
-pub const CNS_HALF_TIME_MINUTES: u32 = 90;
+/// Surface half-time of the CNS clock: 90 minutes.
+pub const CNS_HALF_TIME: Minutes = Minutes::new(90);
 
 #[cfg(feature = "serde")]
 #[derive(serde::Deserialize)]

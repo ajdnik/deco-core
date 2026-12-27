@@ -1581,7 +1581,8 @@ Rust, in [`oxygen.rs`](../../src/oxygen.rs):
 
 ```rust
 pub(crate) fn decay_cns_unchecked(&mut self, elapsed: Minutes) {
-    const CLOCK: HalfTime = HalfTime::from_millis(CNS_HALF_TIME_MINUTES * 60_000);
+    // 5.4 million, well inside `u32`; `try_from` is not const.
+    const CLOCK: HalfTime = HalfTime::from_millis(CNS_HALF_TIME.as_millis() as u32);
     let recovered = CLOCK.uptake(elapsed.elapsed());
     self.cns_fraction -= Scalar(scale(self.cns_fraction.0, recovered));
 }

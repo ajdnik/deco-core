@@ -740,16 +740,21 @@ theorem decay_cns_spec (clocks : deco_core.oxygen.OxygenExposure) (t : deco_core
         r.otu = clocks.otu ⦄ := by
   have hc : -2 ^ 63 ≤ clocks.cns_fraction.val ∧ clocks.cns_fraction.val < 2 ^ 63 := by
     constructor <;> scalar_tac
-  have h90 : deco_core.oxygen.CNS_HALF_TIME_MINUTES.val = 90 := by
-    simp [deco_core.oxygen.CNS_HALF_TIME_MINUTES]
   unfold deco_core.oxygen.OxygenExposure.decay_cns_unchecked
     deco_core.oxygen.OxygenExposure.decay_cns_unchecked.CLOCK DecoSpec.cnsRecoveryFx
     deco_core.units.Scalar.Insts.CoreOpsArithSubAssignScalar.sub_assign
     deco_core.units.Scalar.Insts.CoreOpsArithSubScalarScalar.sub
   step as ⟨ms, hms⟩
-  step as ⟨n, hn⟩
+  have h90 : deco_core.oxygen.CNS_HALF_TIME = ok 5400000#i64 := by
+    unfold deco_core.oxygen.CNS_HALF_TIME deco_core.units.Minutes.new
+    have h : (90#i64 : Std.I64).val * (60000#i64 : Std.I64).val = 5400000 := rfl
+    obtain ⟨i, hi, hv⟩ := WP.spec_imp_exists
+      (i64_saturating_mul_spec 90#i64 60000#i64 (by rw [h]; norm_num) (by rw [h]; norm_num))
+    rw [hi, bind_ok]
+    exact congrArg _ (IScalar.eq_of_val_eq (hv.trans h))
+  simp only [h90, deco_core.units.Minutes.as_millis, lift, bind_ok]
   step as ⟨clock, hvalid, hmillis⟩
-  have hclock : clock.millis.val = 5400000 := by rw [hmillis, hn, h90]; rfl
+  have hclock : clock.millis.val = 5400000 := by rw [hmillis]; rfl
   step as ⟨u, hu⟩
   rw [hclock, hms] at hu
   step as ⟨back, hback⟩
