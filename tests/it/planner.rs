@@ -324,3 +324,35 @@ fn a_leg_that_never_settles_is_an_error() {
     assert_eq!(planner.step(), Err(PlanError::NoProgress));
     assert_eq!(planner.depth(), m(62.0));
 }
+
+#[test]
+fn a_leg_that_goes_nowhere_is_an_error() {
+    // The ceiling is just above the only stop, but would be below it on
+    // arrival. No stop is needed and no leg can be taken.
+    let site = Environment::SEA_LEVEL_SALT;
+    let mut stops = [Stop::default(); 8];
+    let gas = Gas::from_percent(7, 74).unwrap();
+    let factors = GradientFactors::from_percent(10, 30).unwrap();
+    let mut model = DecoModel::new(site, Variant::C, factors);
+    model.record(m(42.0), secs(207.0), gas).unwrap();
+    assert!(model.ceiling() < m(21.0));
+    let config = close_stops(m(21.0), Meters::from_mm(1_400));
+    let plan = model.plan_ascent(m(42.0), &[gas], &config, &mut stops);
+    assert_eq!(plan, Err(PlanError::NoProgress));
+    let mut planner = model.ascent_planner(m(42.0), &[gas], &config).unwrap();
+    assert_eq!(planner.step(&[gas]), Err(PlanError::NoProgress));
+    assert_eq!(planner.depth(), m(42.0));
+
+    let diluent = Gas::from_percent(18, 80).unwrap();
+    let ccr = Rebreather::new(Bar::from_millibar(411), diluent).unwrap();
+    let factors = GradientFactors::from_percent(5, 38).unwrap();
+    let mut model = DecoModel::new(site, Variant::C, factors);
+    model.record(m(44.0), secs(188.0), diluent).unwrap();
+    assert!(model.ceiling() < m(22.0));
+    let config = close_stops(m(22.0), Meters::from_mm(7_700));
+    let plan = model.plan_loop_ascent(m(44.0), &ccr, &config, &mut stops);
+    assert_eq!(plan, Err(PlanError::NoProgress));
+    let mut planner = model.loop_ascent_planner(m(44.0), &ccr, &config).unwrap();
+    assert_eq!(planner.step(), Err(PlanError::NoProgress));
+    assert_eq!(planner.depth(), m(44.0));
+}

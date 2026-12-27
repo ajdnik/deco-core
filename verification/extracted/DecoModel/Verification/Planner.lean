@@ -63,7 +63,7 @@ theorem Travelled.valid {p p' : deco_core.plan.AscentPlanner} {gases : List deco
   rcases h with ⟨-, -, totals, -, hp', -⟩ | ⟨hpos, g, breath, u, floor, hbest, hs, -, hfloor, h⟩
   · subst hp'
     exact ⟨arrivedAt_valid hp htaken ht _ (fun _ _ _ _ h => by cases h), hup⟩
-  rcases h with ⟨-, -, search, hsearch, hp'⟩ | ⟨-, -, -, hp'⟩ | ⟨-, -, hset⟩
+  rcases h with ⟨-, -, search, hsearch, hp'⟩ | ⟨-, -, -, -, hp'⟩ | ⟨-, -, -, hset⟩
   · subst hp'
     refine ⟨arrivedAt_valid hp htaken ht _ ?_, hup⟩
     intro b n f s h
@@ -91,7 +91,7 @@ theorem LoopTravelled.valid {p p' : deco_core.plan.AscentPlanner} {deep : deco_c
   rcases h with ⟨-, -, totals, -, hp', -⟩ | ⟨hpos, -, u, -, h⟩
   · subst hp'
     exact ⟨arrivedAt_valid hp htaken ht _ (fun _ _ _ _ h => by cases h), hup⟩
-  rcases h with ⟨-, search, hsearch, hp'⟩ | ⟨-, hp'⟩
+  rcases h with ⟨-, search, hsearch, hp'⟩ | ⟨-, -, hp'⟩
   · subst hp'
     refine ⟨arrivedAt_valid hp htaken ht _ ?_, hup⟩
     intro b n f s h

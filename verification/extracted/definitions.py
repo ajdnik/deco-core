@@ -34,7 +34,12 @@ PROOF_ONLY = {
     "breathAt": "what `plan_ascent` breathes, as the step planner has it",
     "plannerOf": "`plan_ascent`'s variables, as a step planner",
     "passed": "what `plan_ascent`'s loop does with one answer",
-    "GoesOn": "an answer after which the loop goes on",
+    "Narrowing": "a search as the planner starts and steps it",
+    "trialsLeft": "the most trials a search has left",
+    "Cleared": "the ceiling lets the diver go to the next stop up",
+    "workHere": "the calls left at one depth",
+    "planRank": "the calls left in all",
+    "Paced": "what a planner keeps for `planRank` to go down",
     "Bounded": "tensions up to 128 bar",
     "maxBelow": "a maximum, as a loop builds it up",
     "GivesPpo2": "a closure that computes an oxygen pressure",
@@ -286,6 +291,8 @@ SECTIONS = [
         (O, ["LegPlanned"], ["plan.rs::plan_leg", "plan.rs::settle_leg"],
          "Where a leg may end, its time and its gas. That the ceiling on arrival is no deeper than the "
          "end is `arrival` in `LegTaken`."),
+        (C, ["OnStop"], ["plan.rs::next_stop_depth"],
+         "The depths a leg up may end at: `stop` in `LegTaken`."),
         (O, ["LegTaken", "arrivedAt", "SurfacedAt", "StopBreath", "Travelled"], ["plan.rs::AscentPlanner::travel", "plan.rs::totals"],
          "One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a "
          "stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left. "
@@ -293,7 +300,8 @@ SECTIONS = [
         (O, ["LoopTravelled"], ["plan.rs::AscentPlanner::travel_loop", "plan.rs::settle_loop_leg"],
          "The same on a loop, without gases."),
         (O, ["StepTaken"], ["plan.rs::AscentPlanner::step"],
-         "In the travel phase any error is allowed, as long as the planner is unchanged."),
+         "In the travel phase any error is allowed, as long as the planner is unchanged. A leg of no length "
+         "where no stop is needed is one."),
         (K, ["StartValid"], ["model.rs::DecoModel::new"], "Every `ModelBuilt` model is one: `ModelBuilt.start`."),
         (O, ["Returned", "Started"], ["plan.rs::return_to_ceiling", "plan.rs::DecoModel::ascent_planner"],
          "A diver above the ceiling goes down to the stop it asks for. When there is an error, the theorem "
@@ -301,6 +309,11 @@ SECTIONS = [
         (O, ["LoopReturned", "LoopStarted"], ["plan.rs::DecoModel::loop_ascent_planner"], "The same on a loop."),
         (O, ["Plans", "Reported"], ["plan.rs::DecoModel::plan_ascent"],
          "The plan is what calling `step` again and again gives. `Plans` lists every way it can end."),
+        (O, ["GoesOn", "EndsWithin", "stopsAbove", "callsPerStop", "callsNeeded"], ["plan.rs::enum AscentStep", "plan.rs::check_progress"],
+         "The planner is over within `callsNeeded` calls of `step`. `searchFuel` is the most trials one "
+         "stop takes."),
+        (K, ["SettledGas"], ["plan.rs::travel_gas"],
+         "What that asks of the start, on open circuit only. It holds at every stop depth."),
     ]),
 ]
 

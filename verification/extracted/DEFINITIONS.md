@@ -57,7 +57,7 @@ Lean works on the stored integers.
 - [Stops and legs](#stops-and-legs): `nextStopFx`, `targetFx`, `nextUpFx`, `timeForFx`, `rateEnd`, `legEndFx`, `loopEndFx`
 - [Choosing a gas](#choosing-a-gas): `operatingDepthFx`, `Usable`, `chooseFx`, `breakGasFx`, `LoopBreathable`
 - [Holding a stop](#holding-a-stop): `searchOf`, `SearchValid`, `stopSegments`, `BreathValid`, `StopRecorded`, `Settled`, `Tried`
-- [The planner](#the-planner): `PlannerValid`, `LegPlanned`, `Travelled`, `LoopTravelled`, `StepTaken`, `StartValid`, `Started`, `LoopStarted`, `Reported`
+- [The planner](#the-planner): `PlannerValid`, `LegPlanned`, `OnStop`, `Travelled`, `LoopTravelled`, `StepTaken`, `StartValid`, `Started`, `LoopStarted`, `Reported`, `callsNeeded`, `SettledGas`
 - [Left out](#left-out)
 
 ## Valid values
@@ -2970,6 +2970,7 @@ fn travel_loop(&mut self, deep: Rebreather) -> Result<AscentStep, PlanError> {
             search: HoldSearch::new(),
         }
     } else {
+        check_progress(from, to)?;
         Phase::Travel
     };
     self.arrive(probe, to, travel_time, phase);
@@ -3770,6 +3771,38 @@ fn settle_leg(
 }
 ```
 
+### `OnStop`
+
+**Calculation.** The depths a leg up may end at: `stop` in `LegTaken`.
+
+Lean, in [`Travel.lean`](DecoModel/Verification/Travel.lean):
+
+```lean
+/-- A depth stops are made at: a multiple of the stop interval, or the last stop. -/
+def OnStop (c : deco_core.plan.AscentConfig) (depth : ℤ) : Prop :=
+  c.stop_interval.val ∣ depth ∨ depth = c.last_stop.val
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs):
+
+```rust
+pub fn next_stop_depth(ceiling: Meters, interval: Meters) -> Meters {
+    let ceiling = ceiling.non_negative();
+    if interval <= Meters::ZERO {
+        return ceiling;
+    }
+    let above = stop_depth_above(ceiling, interval);
+    // Saturates towards the deeper side for an interval no dive could use.
+    let depth = if above < ceiling {
+        above + interval
+    } else {
+        above
+    };
+    debug_assert!(depth >= ceiling, "rounding is towards the deeper stop");
+    depth
+}
+```
+
 ### `LegTaken`, `arrivedAt`, `SurfacedAt`, `StopBreath`, `Travelled`
 
 **Outcome.** One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left. `arrival` leaves out a leg of no length: a diver who starts above the ceiling stays there.
@@ -3778,8 +3811,8 @@ Lean, in [`Travel.lean`](DecoModel/Verification/Travel.lean):
 
 ```lean
 /-- A leg up, whatever is breathed on it: where it ends, how long it takes, and
-the model after it. A leg that goes up ends no shallower than the ceiling is there.
-`segment` is the leg as a segment of a dive, from its end and its time. -/
+the model after it. A leg that goes up ends no shallower than the ceiling is there,
+and at a stop depth. `segment` is the leg as a segment of a dive, from its end and its time. -/
 structure LegTaken (p : deco_core.plan.AscentPlanner) (segment : ℤ → ℕ → DecoSpec.Segment)
     (finish : deco_core.units.Meters) (t : deco_core.units.Minutes)
     (after : deco_core.model.DecoModel) : Prop where
@@ -3792,6 +3825,7 @@ structure LegTaken (p : deco_core.plan.AscentPlanner) (segment : ℤ → ℕ →
     AfterSegment p.probe after (segment finish.val t.val.toNat))
   valid : ModelValid after
   arrival : finish.val < p.depth.val → ceilingOf after ≤ finish.val
+  stop : finish.val < p.depth.val → OnStop p.config finish.val
 
 /-- The planner after a leg. -/
 def arrivedAt (p : deco_core.plan.AscentPlanner) (finish : deco_core.units.Meters)
@@ -3836,9 +3870,9 @@ def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas
         ((nextUp.val < ceilingOf after ∧ outcome = .Ok .Working ∧ ∃ search,
             searchOf search = DecoSpec.HoldSearch.init ∧
             p' = arrivedAt p leg.to time after (.Hold breath nextUp floor search)) ∨
-          (ceilingOf after ≤ nextUp.val ∧ floor.val = 0 ∧ outcome = .Ok .Working ∧
-            p' = arrivedAt p leg.to time after .Travel) ∨
-          (ceilingOf after ≤ nextUp.val ∧ 0 < floor.val ∧
+          (ceilingOf after ≤ nextUp.val ∧ leg.to.val < p.depth.val ∧ floor.val = 0 ∧
+            outcome = .Ok .Working ∧ p' = arrivedAt p leg.to time after .Travel) ∨
+          (ceilingOf after ≤ nextUp.val ∧ leg.to.val < p.depth.val ∧ 0 < floor.val ∧
             Settled (arrivedAt p leg.to time after .Travel) breath floor.val outcome p'))))
 ```
 
@@ -3877,6 +3911,7 @@ fn travel(&mut self, gases: &[Gas]) -> Result<AscentStep, PlanError> {
         self.arrive(probe, leg.to, travel_time, hold);
         return Ok(AscentStep::Working);
     }
+    check_progress(self.depth, leg.to)?;
     self.arrive(probe, leg.to, travel_time, Phase::Travel);
     if floor == 0 {
         return Ok(AscentStep::Working);
@@ -3927,7 +3962,8 @@ def LoopTravelled (p : deco_core.plan.AscentPlanner) (deep : deco_core.ccr.Rebre
         ((nextUp.val < ceilingOf after ∧ ∃ search, searchOf search = DecoSpec.HoldSearch.init ∧
             p' = arrivedAt p finish time after
               (.Hold (.Loop (loopAt p.config deep finish.val)) nextUp 0#u32 search)) ∨
-          (ceilingOf after ≤ nextUp.val ∧ p' = arrivedAt p finish time after .Travel))))
+          (ceilingOf after ≤ nextUp.val ∧ finish.val < p.depth.val ∧
+            p' = arrivedAt p finish time after .Travel))))
 ```
 
 Rust, in [`plan.rs`](../../src/plan.rs):
@@ -3969,6 +4005,7 @@ fn travel_loop(&mut self, deep: Rebreather) -> Result<AscentStep, PlanError> {
             search: HoldSearch::new(),
         }
     } else {
+        check_progress(from, to)?;
         Phase::Travel
     };
     self.arrive(probe, to, travel_time, phase);
@@ -4000,7 +4037,7 @@ fn settle_loop_leg(
 
 ### `StepTaken`
 
-**Outcome.** In the travel phase any error is allowed, as long as the planner is unchanged.
+**Outcome.** In the travel phase any error is allowed, as long as the planner is unchanged. A leg of no length where no stop is needed is one.
 
 Lean, in [`Planner.lean`](DecoModel/Verification/Planner.lean):
 
@@ -4302,8 +4339,7 @@ pub fn plan_ascent<'o>(
         return Err(PlanError::NoGases);
     }
     debug_assert!(from_depth >= Meters::ZERO, "the start was validated");
-    let env = *self.environment();
-    let mut probe = *self;
+    let (env, mut probe) = (*self.environment(), *self);
     let mut budget = config.max_iterations;
     let (mut written, mut stop_time) = (0usize, Minutes::ZERO);
     let (mut depth, mut travel_time) =
@@ -4329,8 +4365,8 @@ pub fn plan_ascent<'o>(
             };
             (halt, minutes.max(halt.least))
         } else {
-            let leg = plan_leg(&probe, gases, depth, config, &env)?;
-            probe.record_transit(depth, leg.to, leg.duration, leg.gas)?;
+            let (from, leg) = (depth, plan_leg(&probe, gases, depth, config, &env)?);
+            probe.record_transit(from, leg.to, leg.duration, leg.gas)?;
             travel_time += leg.duration;
             depth = leg.to;
             if depth <= Meters::ZERO {
@@ -4350,6 +4386,7 @@ pub fn plan_ascent<'o>(
                 searching = Some(halt);
                 continue;
             }
+            check_progress(from, depth)?;
             (halt, halt.least)
         };
         if minutes == 0 {
@@ -4363,6 +4400,89 @@ pub fn plan_ascent<'o>(
 }
 ```
 
+### `GoesOn`, `EndsWithin`, `stopsAbove`, `callsPerStop`, `callsNeeded`
+
+**Outcome.** The planner is over within `callsNeeded` calls of `step`. `searchFuel` is the most trials one stop takes.
+
+Lean, in [`Plan.lean`](DecoModel/Verification/Plan.lean), [`Ends.lean`](DecoModel/Verification/Ends.lean):
+
+```lean
+/-- The planner goes on after this answer. -/
+def GoesOn (outcome : core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError) :
+    Prop := outcome = .Ok .Working ∨ ∃ s, outcome = .Ok (.Stop s)
+
+/-- Within `n` calls of `step` one surfaces the diver or returns an error. -/
+def EndsWithin (step : deco_core.plan.AscentPlanner →
+    RustM (core.result.Result deco_core.plan.AscentStep deco_core.error.PlanError ×
+      deco_core.plan.AscentPlanner)) : ℕ → deco_core.plan.AscentPlanner → Prop
+  | 0, _ => False
+  | n + 1, p => ∃ o p', step p = ok (o, p') ∧ (GoesOn o → EndsWithin step n p')
+
+/-- How many stop depths there are between a depth and the surface. -/
+def stopsAbove (c : deco_core.plan.AscentConfig) (depth : ℤ) : ℕ :=
+  ((depth - 1) / c.stop_interval.val).toNat + if c.last_stop.val < depth then 1 else 0
+
+/-- The most calls a planner may need at one depth, and one more. -/
+def callsPerStop (c : deco_core.plan.AscentConfig) : ℕ :=
+  2 * DecoSpec.searchFuel c.max_stop_minutes.val + 3
+
+/-- The most calls of `step` a plan from `depth` takes. -/
+def callsNeeded (c : deco_core.plan.AscentConfig) (depth : ℤ) : ℕ :=
+  (stopsAbove c depth + 1) * callsPerStop c
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs):
+
+```rust
+pub enum AscentStep {
+    /// Work was done and there is nothing to report yet. Step again.
+    Working,
+    /// A stop was settled. Stops arrive in ascent order.
+    Stop(Stop),
+    /// The diver has surfaced and the plan is complete.
+    Surfaced(AscentTotals),
+}
+
+fn check_progress(from: Meters, to: Meters) -> Result<(), PlanError> {
+    if to < from {
+        Ok(())
+    } else {
+        Err(PlanError::NoProgress)
+    }
+}
+```
+
+### `SettledGas`
+
+**Condition.** What that asks of the start, on open circuit only. It holds at every stop depth.
+
+Lean, in [`Ends.lean`](DecoModel/Verification/Ends.lean):
+
+```lean
+/-- The gas for a stop at the depth the planner is at is also the one to leave it on, or
+no time is asked for to change gas. It holds at every stop depth; it says something only
+of a start between two stops. -/
+def SettledGas (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas) : Prop :=
+  p.ccr = none → OnStop p.config p.depth.val ∨ p.config.gas_switch_minutes.val = 0 ∨
+    bestGas p.config p.probe.environment gases p.depth.val p.depth.val =
+      bestGas p.config p.probe.environment gases p.depth.val
+        (nextUpFx p.config.stop_interval.val p.config.last_stop.val p.depth.val)
+```
+
+Rust, in [`plan.rs`](../../src/plan.rs):
+
+```rust
+fn travel_gas(
+    gases: &[Gas],
+    depth: Meters,
+    config: &AscentConfig,
+    env: &Environment,
+) -> Result<Gas, PlanError> {
+    let up = next_up(depth, config)?;
+    usable_gas(gases, depth, up, config, env)
+}
+```
+
 ## Left out
 
 These definitions only carry a proof from one step to the next. The theorems about the
@@ -4373,24 +4493,29 @@ public calls do not rest on what they say.
 | `ahead` | A slice iterator, as a list |
 | `Bounded` | Tensions up to 128 bar |
 | `breathAt` | What `plan_ascent` breathes, as the step planner has it |
+| `Cleared` | The ceiling lets the diver go to the next stop up |
 | `Compartment` | A row of the translated tables that matches the figures |
 | `entryValues` | A table entry as numbers |
 | `GivesPpo2` | A closure that computes an oxygen pressure |
-| `GoesOn` | An answer after which the loop goes on |
 | `HalfTimeValid` | A `HalfTime` that `from_millis` made |
 | `inspiredMax` | A bound on inspired pressure |
 | `LineFor` | A `FactorLine` built from given settings |
 | `Loaded` | `Stepped` before the reference is refreshed |
 | `maxBelow` | A maximum, as a loop builds it up |
 | `Moderate` | A pressure up to `2^20` bar either side of zero |
+| `Narrowing` | A search as the planner starts and steps it |
 | `nodeValues` | A table entry as numbers |
+| `Paced` | What a planner keeps for `planRank` to go down |
 | `passed` | What `plan_ascent`'s loop does with one answer |
 | `pending` | An array iterator, as a list |
 | `plannerOf` | `plan_ascent`'s variables, as a step planner |
+| `planRank` | The calls left in all |
 | `remaining` | A reversed iterator, as a list |
 | `RunTo` | The state inside the loop over a leg's cuts |
 | `SameCut` | A cut held at `i64::MAX` |
+| `trialsLeft` | The most trials a search has left |
 | `Within` | A bound on tensions |
+| `workHere` | The calls left at one depth |
 
 The error bounds in [`../lean`](../lean) have definitions of their own, about real numbers.
 [FIXED.md](../lean/FIXED.md) introduces them.

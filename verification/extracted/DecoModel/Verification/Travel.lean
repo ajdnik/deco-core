@@ -22,11 +22,68 @@ theorem minutes_add_top_spec (x y : deco_core.units.Minutes) (h : 0 ≤ y.val) :
   step with i64_saturating_add_top_spec x y h as ⟨r, hr⟩
   exact hr
 
+/-! ### Stop depths -/
+
+/-- A depth stops are made at: a multiple of the stop interval, or the last stop. -/
+def OnStop (c : deco_core.plan.AscentConfig) (depth : ℤ) : Prop :=
+  c.stop_interval.val ∣ depth ∨ depth = c.last_stop.val
+
+theorem nextStopFx_onStop (c : deco_core.plan.AscentConfig) (ceil : ℤ)
+    (h : nextStopFx ceil c.stop_interval.val < 2 ^ 63 - 1) :
+    OnStop c (nextStopFx ceil c.stop_interval.val) := by
+  unfold nextStopFx at h ⊢
+  simp only at h ⊢
+  split_ifs at h ⊢ with hc
+  · rw [min_eq_left (by omega)]
+    exact .inl (dvd_add (Dvd.intro_left _ rfl) dvd_rfl)
+  · exact .inl (Dvd.intro_left _ rfl)
+
+theorem lastBefore_keeps {P : ℤ → Prop} (changes : ℤ → Prop) (depth : ℤ) (l : List ℤ) :
+    ∀ e, (∀ b ∈ l, b < depth → P b) → (e < depth → P e) →
+      lastBefore changes depth l e < depth → P (lastBefore changes depth l e) := by
+  induction l with
+  | nil => intro e _ he h; exact he h
+  | cons x l ih =>
+    intro e hl he
+    rw [lastBefore_cons]
+    refine ih _ (fun b hb => hl b (List.mem_cons_of_mem _ hb)) ?_
+    by_cases hx : e < x ∧ x < depth ∧ changes x
+    · rw [lastBefore_takes hx]; exact hl x (List.mem_cons_self ..)
+    · rw [lastBefore_skips hx]; exact he
+
+theorem rateEnd_onStop (c : deco_core.plan.AscentConfig) (depth finish : ℤ) (hd : depth ≤ 2 ^ 34)
+    (hf : finish < depth → OnStop c finish) (h : rateEnd c depth finish < depth) :
+    OnStop c (rateEnd c depth finish) := by
+  refine lastBefore_keeps _ depth _ finish ?_ hf h
+  intro b hb hlt
+  rcases List.mem_append.mp hb with hb | hb
+  · obtain ⟨z, -, rfl⟩ := List.mem_map.mp hb
+    exact nextStopFx_onStop c _ (by omega)
+  · exact .inr (List.mem_singleton.mp hb)
+
+theorem legEndFx_onStop (c : deco_core.plan.AscentConfig)
+    (e : deco_core.environment.Environment) (gases : List deco_core.gas.Gas)
+    (g : deco_core.gas.Gas) (depth target : ℤ) (hd : depth ≤ 2 ^ 34)
+    (ht : target < depth → OnStop c target) (h : legEndFx c e gases g depth target < depth) :
+    OnStop c (legEndFx c e gases g depth target) := by
+  refine rateEnd_onStop c depth _ hd (fun h => ?_) h
+  refine lastBefore_keeps _ depth _ target ?_ ht h
+  intro b hb hlt
+  rcases List.mem_append.mp hb with hb | hb
+  · obtain ⟨x, -, hx⟩ := List.mem_flatMap.mp hb
+    split_ifs at hx
+    · cases hx
+    · rcases List.mem_cons.mp hx with rfl | hx
+      · exact .inl (Dvd.intro_left _ rfl)
+      · rw [List.mem_singleton.mp hx] at hlt ⊢
+        exact nextStopFx_onStop c _ (by unfold hypoxicFx at hlt; omega)
+  · exact .inr (List.mem_singleton.mp hb)
+
 /-! ### A leg -/
 
 /-- A leg up, whatever is breathed on it: where it ends, how long it takes, and
-the model after it. A leg that goes up ends no shallower than the ceiling is there.
-`segment` is the leg as a segment of a dive, from its end and its time. -/
+the model after it. A leg that goes up ends no shallower than the ceiling is there,
+and at a stop depth. `segment` is the leg as a segment of a dive, from its end and its time. -/
 structure LegTaken (p : deco_core.plan.AscentPlanner) (segment : ℤ → ℕ → DecoSpec.Segment)
     (finish : deco_core.units.Meters) (t : deco_core.units.Minutes)
     (after : deco_core.model.DecoModel) : Prop where
@@ -39,6 +96,7 @@ structure LegTaken (p : deco_core.plan.AscentPlanner) (segment : ℤ → ℕ →
     AfterSegment p.probe after (segment finish.val t.val.toNat))
   valid : ModelValid after
   arrival : finish.val < p.depth.val → ceilingOf after ≤ finish.val
+  stop : finish.val < p.depth.val → OnStop p.config finish.val
 
 theorem ceiling_after_transit_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
     (d₁ d₂ : deco_core.units.Meters) (t : deco_core.units.Minutes) (g : deco_core.gas.Gas)
@@ -92,6 +150,20 @@ theorem targetFx_range (c i l d : ℤ) (hi : 0 < i) (hl : 0 < l) (hd : 0 ≤ d) 
   generalize max c 0 / i * i = a at h1 h2 h3 ⊢
   split_ifs <;> omega
 
+/-- A target above the diver is a stop depth. -/
+theorem targetFx_onStop (c : deco_core.plan.AscentConfig) (ceil d : ℤ)
+    (hd : d ≤ 2 ^ 34) (h : targetFx ceil c.stop_interval.val c.last_stop.val d < d) :
+    OnStop c (targetFx ceil c.stop_interval.val c.last_stop.val d) := by
+  have hmin : targetFx ceil c.stop_interval.val c.last_stop.val d =
+      stopFx ceil c.stop_interval.val c.last_stop.val := by
+    unfold targetFx at h ⊢; omega
+  rw [hmin] at h ⊢
+  unfold stopFx at h ⊢
+  simp only at h ⊢
+  split_ifs at h ⊢
+  · exact .inr rfl
+  · exact nextStopFx_onStop c ceil (by omega)
+
 /-- A target above the diver is no shallower than the ceiling it came from. -/
 theorem targetFx_deep (c i l d : ℤ) (hi : 0 < i) (hl : 0 < l) (hc : c ≤ 2 ^ 63 - 1)
     (h : targetFx c i l d < d) : c ≤ targetFx c i l d := by
@@ -106,13 +178,14 @@ arrival, or there is an error. -/
 theorem settle_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
     (d finish : deco_core.units.Meters) (g : deco_core.gas.Gas) (hg : GasValid g)
     (c : deco_core.plan.AscentConfig) (hc : ConfigValid c) (h0 : 0 ≤ finish.val)
-    (h1 : finish.val ≤ d.val) (hd1 : d.val ≤ 2 ^ 34) :
+    (h1 : finish.val ≤ d.val) (hd1 : d.val ≤ 2 ^ 34)
+    (hstop : finish.val < d.val → OnStop c finish.val) :
     deco_core.plan.settle_leg m d finish g c ⦃ r =>
       (∃ stop t, r = .Ok (stop, t) ∧ finish.val ≤ stop.val ∧ stop.val ≤ d.val ∧
         t.val = timeForFx (d.val - stop.val) (rateAt c d.val).val ∧
         (stop.val < d.val → ∀ after,
           deco_core.model.DecoModel.record_transit m d stop t g = ok (.Ok (), after) →
-          ceilingOf after ≤ stop.val)) ∨ ∃ e, r = .Err e ⦄ := by
+          ceilingOf after ≤ stop.val) ∧ (stop.val < d.val → OnStop c stop.val)) ∨ ∃ e, r = .Err e ⦄ := by
   unfold deco_core.plan.settle_leg
   step with ascent_rate_at_spec c hc d as ⟨rate, hrate⟩
   have hpos : 0 < rate.val := by rw [hrate]; exact rateAt_pos c hc _
@@ -120,9 +193,9 @@ theorem settle_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
   unfold deco_core.plan.settle_leg_loop
   apply loop.spec_decr_nat (fun z => 64 - z.1.start.val)
     (fun z => z.1.«end» = deco_core.plan.LEG_REFINEMENTS ∧ z.1.start.val ≤ 64 ∧
-      finish.val ≤ z.2.val ∧ z.2.val ≤ d.val)
-  · rintro ⟨⟨s, e'⟩, to1⟩ ⟨he', hs, h2, h3⟩
-    simp only at he' hs h2 h3 ⊢
+      finish.val ≤ z.2.val ∧ z.2.val ≤ d.val ∧ (z.2.val < d.val → OnStop c z.2.val))
+  · rintro ⟨⟨s, e'⟩, to1⟩ ⟨he', hs, h2, h3, h4⟩
+    simp only at he' hs h2 h3 h4 ⊢
     subst he'
     unfold deco_core.plan.settle_leg_loop.body
     step with range_next_u32 as ⟨o, it, hnext⟩
@@ -147,7 +220,7 @@ theorem settle_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
     simp only [meters_le_eq, bind_ok]
     by_cases hdeep : deeper.val ≤ to1.val
     · simp only [meters_ge_eq, bind_ok, hdeep, h2, decide_true, massert, ite_true, WP.spec_ok]
-      refine .inl ⟨to1, t, rfl, h2, h3, by rw [ht, hspan, hrate], ?_⟩
+      refine .inl ⟨to1, t, rfl, h2, h3, by rw [ht, hspan, hrate], ?_, h4⟩
       intro hup after' hrec'
       rw [hrec] at hrec'
       obtain ⟨-, rfl⟩ := Prod.mk.inj (RustM.ok_injective hrec')
@@ -157,21 +230,24 @@ theorem settle_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
         (hdv ▸ hdeep.trans_lt hup)
       exact hdeepest.trans (hdv ▸ hdeep)
     · simp only [hdeep, decide_false, Bool.false_eq_true, ite_false, WP.spec_ok]
-      exact ⟨by trivial, by omega, by omega, hd2, by omega⟩
-  · exact ⟨rfl, by simp, le_rfl, h1⟩
+      refine ⟨by trivial, by omega, by omega, hd2, fun h => ?_, by omega⟩
+      rw [hdv] at h ⊢
+      exact targetFx_onStop c _ _ hd1 h
+  · exact ⟨rfl, by simp, le_rfl, h1, hstop⟩
 
 /-- `settle_loop_leg`: a leg ends no shallower than asked, and no shallower than the ceiling on
 arrival, or there is an error. -/
 theorem settle_loop_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
     (d finish : deco_core.units.Meters) (l : deco_core.ccr.Rebreather) (hl : LoopValid l)
     (c : deco_core.plan.AscentConfig) (hc : ConfigValid c) (h0 : 0 ≤ finish.val)
-    (h1 : finish.val ≤ d.val) (hd1 : d.val ≤ 2 ^ 34) :
+    (h1 : finish.val ≤ d.val) (hd1 : d.val ≤ 2 ^ 34)
+    (hstop : finish.val < d.val → OnStop c finish.val) :
     deco_core.plan.settle_loop_leg m d finish l c ⦃ r =>
       (∃ stop t, r = .Ok (stop, t) ∧ finish.val ≤ stop.val ∧ stop.val ≤ d.val ∧
         t.val = timeForFx (d.val - stop.val) (rateAt c d.val).val ∧
         (stop.val < d.val → ∀ after,
           deco_core.model.DecoModel.record_loop_transit m d stop t l = ok (.Ok (), after) →
-          ceilingOf after ≤ stop.val)) ∨ ∃ e, r = .Err e ⦄ := by
+          ceilingOf after ≤ stop.val) ∧ (stop.val < d.val → OnStop c stop.val)) ∨ ∃ e, r = .Err e ⦄ := by
   unfold deco_core.plan.settle_loop_leg
   step with ascent_rate_at_spec c hc d as ⟨rate, hrate⟩
   have hpos : 0 < rate.val := by rw [hrate]; exact rateAt_pos c hc _
@@ -179,9 +255,9 @@ theorem settle_loop_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
   unfold deco_core.plan.settle_loop_leg_loop
   apply loop.spec_decr_nat (fun z => 64 - z.1.start.val)
     (fun z => z.1.«end» = deco_core.plan.LEG_REFINEMENTS ∧ z.1.start.val ≤ 64 ∧
-      finish.val ≤ z.2.val ∧ z.2.val ≤ d.val)
-  · rintro ⟨⟨s, e'⟩, to1⟩ ⟨he', hs, h2, h3⟩
-    simp only at he' hs h2 h3 ⊢
+      finish.val ≤ z.2.val ∧ z.2.val ≤ d.val ∧ (z.2.val < d.val → OnStop c z.2.val))
+  · rintro ⟨⟨s, e'⟩, to1⟩ ⟨he', hs, h2, h3, h4⟩
+    simp only at he' hs h2 h3 h4 ⊢
     subst he'
     unfold deco_core.plan.settle_loop_leg_loop.body
     step with range_next_u32 as ⟨o, it, hnext⟩
@@ -206,7 +282,7 @@ theorem settle_loop_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
     simp only [meters_le_eq, bind_ok]
     by_cases hdeep : deeper.val ≤ to1.val
     · simp only [meters_ge_eq, bind_ok, hdeep, h2, decide_true, massert, ite_true, WP.spec_ok]
-      refine .inl ⟨to1, t, rfl, h2, h3, by rw [ht, hspan, hrate], ?_⟩
+      refine .inl ⟨to1, t, rfl, h2, h3, by rw [ht, hspan, hrate], ?_, h4⟩
       intro hup after' hrec'
       rw [hrec] at hrec'
       obtain ⟨-, rfl⟩ := Prod.mk.inj (RustM.ok_injective hrec')
@@ -216,8 +292,10 @@ theorem settle_loop_leg_spec (m : deco_core.model.DecoModel) (hm : ModelValid m)
         (hdv ▸ hdeep.trans_lt hup)
       exact hdeepest.trans (hdv ▸ hdeep)
     · simp only [hdeep, decide_false, Bool.false_eq_true, ite_false, WP.spec_ok]
-      exact ⟨by trivial, by omega, by omega, hd2, by omega⟩
-  · exact ⟨rfl, by simp, le_rfl, h1⟩
+      refine ⟨by trivial, by omega, by omega, hd2, fun h => ?_, by omega⟩
+      rw [hdv] at h ⊢
+      exact targetFx_onStop c _ _ hd1 h
+  · exact ⟨rfl, by simp, le_rfl, h1, hstop⟩
 
 /-- What a planned leg is. The gas is the best one here for a diver the ceiling holds,
 and otherwise the best one for this depth and the next stop up. -/
@@ -240,7 +318,8 @@ theorem plan_leg_spec (p : deco_core.plan.AscentPlanner) (hm : ModelValid p.prob
     deco_core.plan.plan_leg p.probe gases p.depth p.config p.probe.environment ⦃ r =>
       (∃ leg, r = .Ok leg ∧ LegPlanned p gases.val leg ∧ (leg.to.val < p.depth.val → ∀ after,
         deco_core.model.DecoModel.record_transit p.probe p.depth leg.to leg.duration leg.gas =
-          ok (.Ok (), after) → ceilingOf after ≤ leg.to.val)) ∨ ∃ e, r = .Err e ⦄ := by
+          ok (.Ok (), after) → ceilingOf after ≤ leg.to.val) ∧
+        (leg.to.val < p.depth.val → OnStop p.config leg.to.val)) ∨ ∃ e, r = .Err e ⦄ := by
   have he := hm.environment
   unfold deco_core.plan.plan_leg LegPlanned
   step with ceiling_depth_spec p.probe hm as ⟨ceil, hceil⟩
@@ -263,7 +342,7 @@ theorem plan_leg_spec (p : deco_core.plan.AscentPlanner) (hm : ModelValid p.prob
         simp only [sub_self, timeForFx, le_refl, ite_true]
         exact minutes_zero
       exact .inl ⟨_, rfl, ht1, le_rfl, hzero, .inl ⟨by omega, chooseFx_ok hr.symm⟩,
-        fun h => absurd h (lt_irrefl _)⟩
+        fun h => absurd h (lt_irrefl _), fun h => absurd h (lt_irrefl _)⟩
   simp only [h, decide_false, Bool.false_eq_true, ite_false]
   step with travel_gas_spec p.config hc p.probe.environment he gases hg p.depth (by omega)
     as ⟨r, hr⟩
@@ -277,9 +356,11 @@ theorem plan_leg_spec (p : deco_core.plan.AscentPlanner) (hm : ModelValid p.prob
   have hgv : GasValid g := hg g (bestGas_spec hbest).1
   step with leg_end_spec p.config hc p.probe.environment he gases hg g p.depth target ht0 ht1
     as ⟨to0, hto, hto1, hto2⟩
+  have hton : OnStop p.config target.val := by
+    rw [ht] at h ⊢; exact targetFx_onStop p.config _ _ hd1 (not_le.mp h)
   step with settle_leg_spec p.probe hm p.depth to0 g hgv p.config hc (by omega) hto2 hd1
-    as ⟨r1, hr1⟩
-  rcases hr1 with ⟨to1, t, hr1, h1, h2, h3, h4⟩ | ⟨x, hr1⟩
+    (fun h => by rw [hto] at h ⊢; exact legEndFx_onStop p.config _ _ _ _ _ hd1 (fun _ => hton) h) as ⟨r1, hr1⟩
+  rcases hr1 with ⟨to1, t, hr1, h1, h2, h3, h4, h5⟩ | ⟨x, hr1⟩
   swap
   · subst hr1
     simp only [result_branch_err, bind_ok, error_blanket, WP.spec_ok]
@@ -288,7 +369,7 @@ theorem plan_leg_spec (p : deco_core.plan.AscentPlanner) (hm : ModelValid p.prob
   have hlo : target.val ≤ to1.val := by omega
   simp only [result_branch_ok, uncurry_apply_pair, meters_le_eq, bind_ok, hlo, h2, decide_true,
     massert, ite_true, WP.spec_ok]
-  exact .inl ⟨_, rfl, hlo, h2, h3, .inr ⟨by omega, by rw [← hto]; exact h1, hbest⟩, h4⟩
+  exact .inl ⟨_, rfl, hlo, h2, h3, .inr ⟨by omega, by rw [← hto]; exact h1, hbest⟩, h4, h5⟩
 
 /-! ### Travelling -/
 
@@ -368,9 +449,9 @@ def Travelled (p : deco_core.plan.AscentPlanner) (gases : List deco_core.gas.Gas
         ((nextUp.val < ceilingOf after ∧ outcome = .Ok .Working ∧ ∃ search,
             searchOf search = DecoSpec.HoldSearch.init ∧
             p' = arrivedAt p leg.to time after (.Hold breath nextUp floor search)) ∨
-          (ceilingOf after ≤ nextUp.val ∧ floor.val = 0 ∧ outcome = .Ok .Working ∧
-            p' = arrivedAt p leg.to time after .Travel) ∨
-          (ceilingOf after ≤ nextUp.val ∧ 0 < floor.val ∧
+          (ceilingOf after ≤ nextUp.val ∧ leg.to.val < p.depth.val ∧ floor.val = 0 ∧
+            outcome = .Ok .Working ∧ p' = arrivedAt p leg.to time after .Travel) ∨
+          (ceilingOf after ≤ nextUp.val ∧ leg.to.val < p.depth.val ∧ 0 < floor.val ∧
             Settled (arrivedAt p leg.to time after .Travel) breath floor.val outcome p'))))
 
 theorem in_decompression_spec (m : deco_core.model.DecoModel) (hm : ModelValid m) :
@@ -412,17 +493,25 @@ theorem LegTaken.of_recorded {p : deco_core.plan.AscentPlanner}
       p.config.last_stop.val p.depth.val ≤ finish.val)
     (ht : t.val = timeForFx (p.depth.val - finish.val) (rateAt p.config p.depth.val).val)
     (h : Recorded p.probe (segment finish.val t.val.toNat) Refused outcome after)
-    (harr : outcome = .Ok () → finish.val < p.depth.val → ceilingOf after ≤ finish.val) :
+    (harr : outcome = .Ok () → finish.val < p.depth.val → ceilingOf after ≤ finish.val)
+    (hstop : finish.val < p.depth.val → OnStop p.config finish.val) :
     (outcome = .Ok () ∧ LegTaken p segment finish t after) ∨ ∃ e, outcome = .Err e := by
   obtain ⟨hr0, -, hr1⟩ := timeForFx_range (p.depth.val - finish.val)
     (rateAt p.config p.depth.val).val (rateAt_pos p.config hc _) (by omega)
   rcases h with ⟨ho, -, hv, hmodel⟩ | ⟨he, -, -⟩
-  · refine .inl ⟨ho, h1, h2, h0, ht, ?_, hv, harr ho⟩
+  · refine .inl ⟨ho, h1, h2, h0, ht, ?_, hv, harr ho, hstop⟩
     rw [hseg] at hmodel
     rcases hmodel with ⟨hz, ha⟩ | ⟨hpos, ha⟩
     · exact .inl ⟨by omega, ha⟩
     · exact .inr ⟨by omega, ha⟩
   · exact .inr he
+
+theorem check_progress_eq (a b : deco_core.units.Meters) :
+    deco_core.plan.check_progress a b =
+      ok (if b.val < a.val then .Ok () else .Err .NoProgress) := by
+  unfold deco_core.plan.check_progress
+  simp only [meters_lt_eq, bind_ok]
+  by_cases h : b.val < a.val <;> simp [h]
 
 theorem switch_hold_eq (c : deco_core.plan.AscentConfig) (a b : deco_core.gas.Gas) :
     deco_core.plan.AscentConfig.switch_hold c a b =
@@ -453,7 +542,7 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
   unfold deco_core.plan.AscentPlanner.travel
   simp only [deco_core.model.DecoModel.impl.environment, bind_ok]
   step with plan_leg_spec p hm hc hp.below_surface hp.depth gases hg as ⟨r, hr⟩
-  rcases hr with ⟨leg, hr, hleg, harr⟩ | ⟨x, hr⟩
+  rcases hr with ⟨leg, hr, hleg, harr, hstop'⟩ | ⟨x, hr⟩
   swap
   · subst hr
     simp only [result_branch_err, bind_ok, error_blanket, WP.spec_ok]
@@ -474,7 +563,7 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
   simp only [heq, bind_ok, uncurry_apply_pair]
   rcases LegTaken.of_recorded (segment := fun f t => .move p.depth.val f leg.gas.o2.val
     leg.gas.he.val t) (fun _ _ => rfl) hc hp.depth hto0 hl2 hl1 hl3 hrec
-    (fun ho hup => harr hup after (by rw [heq, ho])) with ⟨hr1', htaken⟩ | ⟨x, hr1'⟩
+    (fun ho hup => harr hup after (by rw [heq, ho])) hstop' with ⟨hr1', htaken⟩ | ⟨x, hr1'⟩
   swap
   · subst hr1'
     simp only [result_branch_err, bind_ok, planner_error_from, WP.spec_ok]
@@ -541,10 +630,16 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
       hstop, hu, hfloor.symm, .inl ⟨by rw [← hceil]; exact hstay, rfl, search, hs, rfl⟩⟩⟩
   simp only [hstay, decide_false, Bool.false_eq_true, ite_false]
   have hfree : ceilingOf after ≤ u.val := by rw [← hceil]; exact not_lt.mp hstay
+  simp only [check_progress_eq, bind_ok]
+  by_cases hgone : leg.to.val < p.depth.val
+  swap
+  · simp only [hgone, ite_false, result_branch_err, bind_ok, error_blanket, WP.spec_ok]
+    exact .inr ⟨⟨_, rfl⟩, by trivial⟩
+  simp only [hgone, ite_true, result_branch_ok, bind_ok]
   by_cases hz : floor = 0#u32
   · simp only [hz, ite_true, WP.spec_ok]
     exact .inl ⟨leg, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
-      hstop, hu, hfloor.symm, .inr (.inl ⟨hfree, by rw [hz]; simp, rfl, rfl⟩)⟩⟩
+      hstop, hu, hfloor.symm, .inr (.inl ⟨hfree, hgone, by rw [hz]; simp, rfl, rfl⟩)⟩⟩
   · simp only [hz, ite_false]
     have hpos : 0 < floor.val := by scalar_tac
     refine WP.spec_mono (settle_spec (arrivedAt p leg.to time after .Travel) hv hto0 breath hbv
@@ -552,7 +647,7 @@ theorem travel_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p)
     rintro ⟨outcome, r⟩ h
     simp only [WP.uncurry'] at h ⊢
     exact .inl ⟨leg, after, time, hleg, htaken, htime, .inr ⟨by omega, g, breath, u, floor, hbest,
-      hstop, hu, hfloor.symm, .inr (.inr ⟨hfree, hpos, h⟩)⟩⟩
+      hstop, hu, hfloor.symm, .inr (.inr ⟨hfree, hgone, hpos, h⟩)⟩⟩
 
 /-! ### Travelling on a loop -/
 
@@ -561,6 +656,14 @@ noncomputable def loopEndFx (c : deco_core.plan.AscentConfig) (deep : deco_core.
     (depth target : ℤ) : ℤ :=
   lastBefore (fun b => setpointAt c b deep.setpoint ≠ setpointAt c depth deep.setpoint) depth
     ((setpointsOf c).map (changeDepth c)) (rateEnd c depth target)
+
+theorem loopEndFx_onStop (c : deco_core.plan.AscentConfig) (deep : deco_core.ccr.Rebreather)
+    (depth target : ℤ) (hd : depth ≤ 2 ^ 34) (ht : target < depth → OnStop c target)
+    (h : loopEndFx c deep depth target < depth) : OnStop c (loopEndFx c deep depth target) := by
+  refine lastBefore_keeps _ depth _ _ ?_ (rateEnd_onStop c depth target hd ht) h
+  intro b hb _
+  obtain ⟨s, -, rfl⟩ := List.mem_map.mp hb
+  exact .inl (Dvd.intro_left _ rfl)
 
 /-- What one step of travel does on a loop, when it gives no error. -/
 def LoopTravelled (p : deco_core.plan.AscentPlanner) (deep : deco_core.ccr.Rebreather)
@@ -579,7 +682,8 @@ def LoopTravelled (p : deco_core.plan.AscentPlanner) (deep : deco_core.ccr.Rebre
         ((nextUp.val < ceilingOf after ∧ ∃ search, searchOf search = DecoSpec.HoldSearch.init ∧
             p' = arrivedAt p finish time after
               (.Hold (.Loop (loopAt p.config deep finish.val)) nextUp 0#u32 search)) ∨
-          (ceilingOf after ≤ nextUp.val ∧ p' = arrivedAt p finish time after .Travel))))
+          (ceilingOf after ≤ nextUp.val ∧ finish.val < p.depth.val ∧
+            p' = arrivedAt p finish time after .Travel))))
 
 theorem setpoint_end_spec (c : deco_core.plan.AscentConfig) (hc : ConfigValid c)
     (deep l : deco_core.ccr.Rebreather) (d f : deco_core.units.Meters)
@@ -672,9 +776,11 @@ theorem travel_loop_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p
   rw [← hto2] at hs2
   have hend : to2.val = loopEndFx p.config deep p.depth.val target.val := by
     rw [hto2, hto1]; rfl
+  have hton : target.val < p.depth.val → OnStop p.config target.val := fun h => by
+    rw [ht] at h ⊢; exact targetFx_onStop p.config _ _ hd1 h
   step with settle_loop_leg_spec p.probe hm p.depth to2 _ hl p.config hc (by omega) hs2.2.1 hd1
-    as ⟨r, hr⟩
-  rcases hr with ⟨finish, t, hr, h1, h2, h3', h4⟩ | ⟨x, hr⟩
+    (fun h => by rw [hend] at h ⊢; exact loopEndFx_onStop p.config _ _ _ hd1 hton h) as ⟨r, hr⟩
+  rcases hr with ⟨finish, t, hr, h1, h2, h3', h4, h5⟩ | ⟨x, hr⟩
   swap
   · subst hr
     simp only [result_branch_err, bind_ok, error_blanket, WP.spec_ok]
@@ -694,7 +800,7 @@ theorem travel_loop_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p
     (loopAt p.config deep p.depth.val).setpoint.val (loopAt p.config deep p.depth.val).diluent.o2.val
     (loopAt p.config deep p.depth.val).diluent.he.val t) (fun _ _ => rfl) hc hp.depth (by omega) h2
     (by rw [← ht]; omega) h3' hrec
-    (fun ho hup => h4 hup after (by rw [heq, ho]))
+    (fun ho hup => h4 hup after (by rw [heq, ho])) h5
     with ⟨hr1', htaken⟩ | ⟨x, hr1'⟩
   swap
   · subst hr1'
@@ -729,8 +835,12 @@ theorem travel_loop_spec (p : deco_core.plan.AscentPlanner) (hp : PlannerValid p
     step with searchOf_new as ⟨search, hs, _hs1⟩
     exact .inl ⟨finish, t, after, time, htaken, hstart, htime, .inr ⟨by omega, rfl, u, hu,
       .inl ⟨by rw [← hceil]; exact hstay, search, hs, rfl⟩⟩⟩
-  · simp only [hstay, decide_false, Bool.false_eq_true, ite_false, bind_ok, WP.spec_ok]
-    exact .inl ⟨finish, t, after, time, htaken, hstart, htime, .inr ⟨by omega, rfl, u, hu,
-      .inr ⟨by rw [← hceil]; exact not_lt.mp hstay, rfl⟩⟩⟩
+  · simp only [hstay, decide_false, Bool.false_eq_true, ite_false, check_progress_eq, bind_ok]
+    by_cases hgone : finish.val < p.depth.val
+    · simp only [hgone, ite_true, result_branch_ok, bind_ok, WP.spec_ok]
+      exact .inl ⟨finish, t, after, time, htaken, hstart, htime, .inr ⟨by omega, rfl, u, hu,
+        .inr ⟨by rw [← hceil]; exact not_lt.mp hstay, hgone, rfl⟩⟩⟩
+    · simp only [hgone, ite_false, result_branch_err, bind_ok, error_blanket, WP.spec_ok]
+      exact .inr ⟨⟨_, rfl⟩, by trivial⟩
 
 end DecoLink
