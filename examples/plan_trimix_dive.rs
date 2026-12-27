@@ -17,9 +17,15 @@
 )]
 
 use deco_core::{
-    AscentConfig, DecoModel, Environment, Gas, GradientFactors, MAX_PPO2_DECO, MAX_PPO2_WORKING,
-    Meters, Minutes, Ndl, SALT_WATER_M_PER_BAR, Stop, Variant,
+    AscentConfig, BreathingRates, DecoModel, DiveConfig, Environment, Gas, GradientFactors, Level,
+    Liters, MAX_PPO2_DECO, MAX_PPO2_WORKING, Meters, Minutes, Ndl, SALT_WATER_M_PER_BAR, Stop,
+    Variant,
 };
+
+/// From the surface to 45 m at 20 m/min.
+const DESCENT: Minutes = Minutes::from_secs(135);
+/// The descent and 20 minutes on the bottom.
+const RUN_TIME: Minutes = Minutes::from_secs(135 + 20 * 60);
 
 fn main() {
     let bottom_mix = Gas::from_percent(21, 35).expect("valid mix");
@@ -29,6 +35,7 @@ fn main() {
     print_gas_plan(&gases);
     let model = dive(bottom, bottom_mix);
     print_schedule(&model, bottom, &gases);
+    print_gas_used(bottom, &gases);
     compare_conservatism(&model, bottom, &gases);
 }
 
@@ -60,7 +67,7 @@ fn dive(bottom: Meters, bottom_mix: Gas) -> DecoModel {
     );
 
     model
-        .record_transit(Meters::ZERO, bottom, Minutes::from_secs(135), bottom_mix)
+        .record_transit(Meters::ZERO, bottom, DESCENT, bottom_mix)
         .unwrap();
     match model.no_decompression_limit(bottom, bottom_mix).unwrap() {
         Ndl::Limit(time) => println!("\nno-decompression limit on arrival: {time:.0}"),
@@ -102,6 +109,31 @@ fn print_schedule(model: &DecoModel, bottom: Meters, gases: &[Gas]) {
         "  stop time {:.0}, time to surface {:.0}",
         plan.stop_time, plan.time_to_surface
     );
+}
+
+/// The gas for the same dive, planned as one level. There is no reserve in it.
+fn print_gas_used(bottom: Meters, gases: &[Gas; 3]) {
+    let fresh = DecoModel::new(
+        Environment::SEA_LEVEL_SALT,
+        Variant::C,
+        GradientFactors::MODERATE,
+    );
+    // The time at a level includes getting there.
+    let levels = [Level::new(bottom, RUN_TIME, gases[0])];
+    let rates = BreathingRates::new(Liters::new(20), Liters::new(15));
+    let mut used = [Liters::ZERO; 3];
+    fresh
+        .dive_gas(&levels, gases, &DiveConfig::default(), &rates, &mut used)
+        .expect("every gas is listed");
+
+    println!("\ngas used, at 20 L/min and then 15 on the way up");
+    for (gas, volume) in gases.iter().zip(used) {
+        println!(
+            "  {:>3}/{:<3}  {volume:>6.0}",
+            gas.o2().as_percent(),
+            gas.he().as_percent(),
+        );
+    }
 }
 
 /// What conservatism costs: the same dive at other gradient factors.

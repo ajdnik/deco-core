@@ -38,7 +38,7 @@ help: ## List the tasks
 		/^[a-z0-9-]+:.*## / {printf "  %-16s %s\n", $$1, $$2}' $(firstword $(MAKEFILE_LIST))
 
 .PHONY: check
-check: fmt-check lint test doc scripts ## Everything a pull request needs, short of proofs and extra tools
+check: fmt-check lint test examples doc scripts ## Everything a pull request needs, short of proofs and extra tools
 
 .PHONY: fmt
 fmt: ## Format the library, the fuzz targets and the Cortex-M0 programs
@@ -59,6 +59,12 @@ lint: ## Clippy, with warnings as errors [FEATURES]
 .PHONY: test
 test: ## Unit, integration and documentation tests [FEATURES]
 	cargo test --locked $(FEATURE_FLAGS)
+
+.PHONY: examples
+examples: ## Run every program in examples/ [FEATURES]
+	set -e; for example in $(basename $(notdir $(wildcard examples/*.rs))); do \
+		cargo run --locked --quiet $(FEATURE_FLAGS) --example $$example; \
+	done
 
 .PHONY: doc
 doc: ## Build the documentation, with warnings as errors [FEATURES]

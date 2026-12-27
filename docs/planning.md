@@ -520,6 +520,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
+`cargo run --example rebreather_dive` prints a dive like this one.
+
 **Bailout.** The tissues do not care how they were loaded, so a bailout plan is
 `plan_ascent` on the same model with the open-circuit gases carried. Run both
 and the diver knows what each way up costs.
@@ -590,8 +592,9 @@ schedules for exposures beyond a few hours as extrapolation.
 
 ## What the planner does not do
 
-- It does not plan gas *volumes*. It tells you which gas and for how long;
-  [`gas_used`](crate::gas_used) turns a pressure and a time into litres.
+- It does not plan gas reserves or cylinders. `dive_gas` gives the litres that a dive
+  takes when it goes to plan, and [`gas_used`](crate::gas_used) those for one pressure
+  and time.
 - It does not check narcotic depth or gas density. A mix is chosen on oxygen
   alone. [`Gas`](crate::Gas) works out both.
 

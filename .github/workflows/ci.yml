@@ -23,7 +23,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1
         with:
           toolchain: stable
-      - run: make test lint doc FEATURES='${{ matrix.features }}'
+      - run: make test examples lint doc FEATURES='${{ matrix.features }}'
       - name: Summary
         if: always()
         run: |

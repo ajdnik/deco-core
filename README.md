@@ -27,6 +27,19 @@ floating-point unit, down to a Cortex-M0+.
 > tested implementation of a published model, written to be read and reasoned
 > about. **Do not plan or conduct a dive with it.**
 
+## What it does
+
+- Tracks 16 tissue compartments with ZH-L16A, B or C, on air, nitrox, trimix or
+  a rebreather, at sea level or at altitude.
+- Gives the ceiling, the no-stop limit, and the CNS and OTU oxygen clocks in
+  real time.
+- Plans an ascent with gas switches, oxygen breaks and ascent rate zones, or a
+  whole dive from its levels.
+- Works out the gas a dive takes, the best mix for a depth, and a gas's density
+  and narcotic depth.
+- Covers repetitive dives, and the wait before an ascent to altitude.
+- Saves and restores its whole state.
+
 ## Documentation
 
 Everything lives in the crate documentation: the API reference, and a `guide`
@@ -98,8 +111,10 @@ fn main() -> Result<(), PlanError> {
 }
 ```
 
-A fuller worked dive, including gas planning and what conservatism costs:
+Three fuller worked dives:
 
-```sh
-cargo run --example plan_trimix_dive
-```
+| Run | Shows |
+|---|---|
+| `cargo run --example nitrox_dive_computer` | The no-stop time running down, then the ceiling and time to surface, stop by stop to the next dive |
+| `cargo run --example plan_trimix_dive` | Gas planning, a schedule, the gas used and what conservatism costs |
+| `cargo run --example rebreather_dive` | What the loop holds, a plan on the loop, and bailing out to open circuit |
