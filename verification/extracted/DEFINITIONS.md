@@ -2948,20 +2948,8 @@ fn travel_loop(&mut self, deep: Rebreather) -> Result<AscentStep, PlanError> {
             to = at;
         }
     }
-    let rate = config.ascent_rate_at(from);
-    for _ in 0..LEG_REFINEMENTS {
-        let duration = time_for(from - to, rate);
-        let arrival = self
-            .probe
-            .ceiling_after_loop_transit(from, to, duration, &ccr)?;
-        let deeper = next_target(arrival, from, &config);
-        if deeper <= to {
-            break;
-        }
-        to = deeper;
-    }
+    let (to, duration) = settle_loop_leg(&self.probe, from, to, &ccr, &config)?;
     debug_assert!(to <= from, "legs only go up");
-    let duration = time_for(from - to, rate);
     let mut probe = self.probe;
     probe.record_loop_transit(from, to, duration, &ccr)?;
     let travel_time = self.travel_time + duration;
@@ -3712,7 +3700,7 @@ pub struct AscentPlanner {
 
 ### `LegPlanned`
 
-**Outcome.** **This is looser than the code's comment.** It says where a leg may end, but not that the ceiling on arrival is no deeper than that. The code tries eight times and then takes the leg as it is, so with stops much closer than 1 m the ceiling can be some centimetres deeper.
+**Outcome.** Where a leg may end, its time and its gas. That the ceiling on arrival is no deeper than the end is `arrival` in `LegTaken`.
 
 Lean, in [`Travel.lean`](DecoModel/Verification/Travel.lean):
 
@@ -3750,39 +3738,48 @@ fn plan_leg(
         });
     }
     let gas = travel_gas(gases, depth, config, env)?;
-    let mut to = leg_end(gases, gas, depth, target, config, env);
-    let rate = config.ascent_rate_at(depth);
-    for _ in 0..LEG_REFINEMENTS {
-        let duration = time_for(depth - to, rate);
-        let arrival = probe.ceiling_after_transit(depth, to, duration, gas)?;
-        let deeper = next_target(arrival, depth, config);
-        if deeper <= to {
-            break;
-        }
-        to = deeper;
-    }
+    let end = leg_end(gases, gas, depth, target, config, env);
+    let (to, duration) = settle_leg(probe, depth, end, gas, config)?;
     debug_assert!(
         to >= target && to <= depth,
         "a leg ends between the ceiling and the diver"
     );
-    Ok(Leg {
-        gas,
-        to,
-        duration: time_for(depth - to, rate),
-    })
+    Ok(Leg { gas, to, duration })
+}
+
+fn settle_leg(
+    probe: &DecoModel,
+    from: Meters,
+    end: Meters,
+    gas: Gas,
+    config: &AscentConfig,
+) -> Result<(Meters, Minutes), PlanError> {
+    let mut to = end;
+    let rate = config.ascent_rate_at(from);
+    for _ in 0..LEG_REFINEMENTS {
+        let duration = time_for(from - to, rate);
+        let arrival = probe.ceiling_after_transit(from, to, duration, gas)?;
+        let deeper = next_target(arrival, from, config);
+        if deeper <= to {
+            debug_assert!(to >= end, "a leg only gets shorter");
+            return Ok((to, duration));
+        }
+        to = deeper;
+    }
+    Err(PlanError::NoProgress)
 }
 ```
 
 ### `LegTaken`, `arrivedAt`, `SurfacedAt`, `StopBreath`, `Travelled`
 
-**Outcome.** One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left.
+**Outcome.** One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left. `arrival` leaves out a leg of no length: a diver who starts above the ceiling stays there.
 
 Lean, in [`Travel.lean`](DecoModel/Verification/Travel.lean):
 
 ```lean
 /-- A leg up, whatever is breathed on it: where it ends, how long it takes, and
-the model after it. `segment` is the leg as a segment of a dive, from its end and its
-time. -/
+the model after it. A leg that goes up ends no shallower than the ceiling is there.
+`segment` is the leg as a segment of a dive, from its end and its time. -/
 structure LegTaken (p : deco_core.plan.AscentPlanner) (segment : ℤ → ℕ → DecoSpec.Segment)
     (finish : deco_core.units.Meters) (t : deco_core.units.Minutes)
     (after : deco_core.model.DecoModel) : Prop where
@@ -3794,6 +3791,7 @@ structure LegTaken (p : deco_core.plan.AscentPlanner) (segment : ℤ → ℕ →
   model : (finish.val = p.depth.val ∧ after = p.probe) ∨ (finish.val < p.depth.val ∧
     AfterSegment p.probe after (segment finish.val t.val.toNat))
   valid : ModelValid after
+  arrival : finish.val < p.depth.val → ceilingOf after ≤ finish.val
 
 /-- The planner after a leg. -/
 def arrivedAt (p : deco_core.plan.AscentPlanner) (finish : deco_core.units.Meters)
@@ -3907,7 +3905,7 @@ fn totals(
 
 ### `LoopTravelled`
 
-**Outcome.** The same on a loop, without gases. The ceiling on arrival is open here too.
+**Outcome.** The same on a loop, without gases.
 
 Lean, in [`Travel.lean`](DecoModel/Verification/Travel.lean):
 
@@ -3949,20 +3947,8 @@ fn travel_loop(&mut self, deep: Rebreather) -> Result<AscentStep, PlanError> {
             to = at;
         }
     }
-    let rate = config.ascent_rate_at(from);
-    for _ in 0..LEG_REFINEMENTS {
-        let duration = time_for(from - to, rate);
-        let arrival = self
-            .probe
-            .ceiling_after_loop_transit(from, to, duration, &ccr)?;
-        let deeper = next_target(arrival, from, &config);
-        if deeper <= to {
-            break;
-        }
-        to = deeper;
-    }
+    let (to, duration) = settle_loop_leg(&self.probe, from, to, &ccr, &config)?;
     debug_assert!(to <= from, "legs only go up");
-    let duration = time_for(from - to, rate);
     let mut probe = self.probe;
     probe.record_loop_transit(from, to, duration, &ccr)?;
     let travel_time = self.travel_time + duration;
@@ -3987,6 +3973,28 @@ fn travel_loop(&mut self, deep: Rebreather) -> Result<AscentStep, PlanError> {
     };
     self.arrive(probe, to, travel_time, phase);
     Ok(AscentStep::Working)
+}
+
+fn settle_loop_leg(
+    probe: &DecoModel,
+    from: Meters,
+    end: Meters,
+    ccr: &Rebreather,
+    config: &AscentConfig,
+) -> Result<(Meters, Minutes), PlanError> {
+    let mut to = end;
+    let rate = config.ascent_rate_at(from);
+    for _ in 0..LEG_REFINEMENTS {
+        let duration = time_for(from - to, rate);
+        let arrival = probe.ceiling_after_loop_transit(from, to, duration, ccr)?;
+        let deeper = next_target(arrival, from, config);
+        if deeper <= to {
+            debug_assert!(to >= end, "a leg only gets shorter");
+            return Ok((to, duration));
+        }
+        to = deeper;
+    }
+    Err(PlanError::NoProgress)
 }
 ```
 
@@ -4382,7 +4390,6 @@ public calls do not rest on what they say.
 | `remaining` | A reversed iterator, as a list |
 | `RunTo` | The state inside the loop over a leg's cuts |
 | `SameCut` | A cut held at `i64::MAX` |
-| `takeLoopLeg` | The end of `travel_loop`, after its loop |
 | `Within` | A bound on tensions |
 
 The error bounds in [`../lean`](../lean) have definitions of their own, about real numbers.

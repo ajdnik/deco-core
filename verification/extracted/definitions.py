@@ -38,7 +38,6 @@ PROOF_ONLY = {
     "Bounded": "tensions up to 128 bar",
     "maxBelow": "a maximum, as a loop builds it up",
     "GivesPpo2": "a closure that computes an oxygen pressure",
-    "takeLoopLeg": "the end of `travel_loop`, after its loop",
     "Moderate": "a pressure up to `2^20` bar either side of zero",
     "HalfTimeValid": "a `HalfTime` that `from_millis` made",
     "Compartment": "a row of the translated tables that matches the figures",
@@ -284,15 +283,15 @@ SECTIONS = [
         (K, ["PlannerValid"], ["plan.rs::struct AscentPlanner"],
          "What every planner is between two calls. The constructors make one and `step` keeps it. "
          "`2 ^ 34` micrometres is 17 km."),
-        (O, ["LegPlanned"], ["plan.rs::plan_leg"],
-         "**This is looser than the code's comment.** It says where a leg may end, but not that the "
-         "ceiling on arrival is no deeper than that. The code tries eight times and then takes the leg "
-         "as it is, so with stops much closer than 1 m the ceiling can be some centimetres deeper."),
+        (O, ["LegPlanned"], ["plan.rs::plan_leg", "plan.rs::settle_leg"],
+         "Where a leg may end, its time and its gas. That the ceiling on arrival is no deeper than the "
+         "end is `arrival` in `LegTaken`."),
         (O, ["LegTaken", "arrivedAt", "SurfacedAt", "StopBreath", "Travelled"], ["plan.rs::AscentPlanner::travel", "plan.rs::totals"],
          "One leg, and then one of four things: the diver surfaces, has to hold, may go on, or settles a "
-         "stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left."),
-        (O, ["LoopTravelled"], ["plan.rs::AscentPlanner::travel_loop"],
-         "The same on a loop, without gases. The ceiling on arrival is open here too."),
+         "stop that only a gas switch asks for. `SurfacedAt` does say that no ceiling is left. "
+         "`arrival` leaves out a leg of no length: a diver who starts above the ceiling stays there."),
+        (O, ["LoopTravelled"], ["plan.rs::AscentPlanner::travel_loop", "plan.rs::settle_loop_leg"],
+         "The same on a loop, without gases."),
         (O, ["StepTaken"], ["plan.rs::AscentPlanner::step"],
          "In the travel phase any error is allowed, as long as the planner is unchanged."),
         (K, ["StartValid"], ["model.rs::DecoModel::new"], "Every `ModelBuilt` model is one: `ModelBuilt.start`."),

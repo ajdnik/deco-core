@@ -173,13 +173,14 @@ buffer in order, the rest of the buffer is untouched, and the summary has those 
 and the planner's totals. An error leaves the stops written before it in the buffer.
 The theorem asks for `StartValid` too.
 
-`StepTaken` leaves three things open:
+A leg ends between the ceiling's stop and the diver, and no shallower than where the
+gas, the rate or the setpoint changes. If it goes up, the ceiling on arrival is no
+deeper than its end (`arrival` in `LegTaken`). `settle_leg` and `settle_loop_leg` try 64
+depths for that and then return an error, so the theorem holds for every leg taken. It
+does not say that 64 is enough, and with stops micrometres apart it may not be.
 
-- A leg is shown to end between the ceiling's stop and the diver, and no shallower
-  than where the gas, the rate or the setpoint changes. That the ceiling on arrival
-  is no deeper than the arrival depth is not shown, and does not always hold:
-  `plan_leg` stops looking after eight tries. With stops much closer than 1 m the
-  ceiling on arrival can be some centimetres deeper.
+`StepTaken` leaves two things open:
+
 - When a call returns an error, the theorems do not say which one, except in the
   gas choice and the stop search.
 - `PlannerLoop.lean` in `DecoSpec` models the same machine to prove that it ends.

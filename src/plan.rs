@@ -88,8 +88,10 @@ const _: () = assert!(
 
 /// Times a travel leg is shortened because the ceiling on arrival would be
 /// deeper than the arrival depth. Each one moves the leg's end at least one
-/// stop deeper, so more than one or two is already unusual.
-const LEG_REFINEMENTS: u32 = 8;
+/// stop deeper. With stops 3 m apart more than one or two is already unusual;
+/// with stops a few centimetres apart a leg can take dozens. A leg that still
+/// has not settled is an error, never a leg above the ceiling.
+const LEG_REFINEMENTS: u32 = 64;
 
 /// Largest iteration budget [`AscentConfig::validate`] accepts.
 ///
@@ -952,20 +954,8 @@ impl AscentPlanner {
                 to = at;
             }
         }
-        let rate = config.ascent_rate_at(from);
-        for _ in 0..LEG_REFINEMENTS {
-            let duration = time_for(from - to, rate);
-            let arrival = self
-                .probe
-                .ceiling_after_loop_transit(from, to, duration, &ccr)?;
-            let deeper = next_target(arrival, from, &config);
-            if deeper <= to {
-                break;
-            }
-            to = deeper;
-        }
+        let (to, duration) = settle_loop_leg(&self.probe, from, to, &ccr, &config)?;
         debug_assert!(to <= from, "legs only go up");
-        let duration = time_for(from - to, rate);
         let mut probe = self.probe;
         probe.record_loop_transit(from, to, duration, &ccr)?;
         let travel_time = self.travel_time + duration;
@@ -1671,26 +1661,63 @@ fn plan_leg(
         });
     }
     let gas = travel_gas(gases, depth, config, env)?;
-    let mut to = leg_end(gases, gas, depth, target, config, env);
-    let rate = config.ascent_rate_at(depth);
-    for _ in 0..LEG_REFINEMENTS {
-        let duration = time_for(depth - to, rate);
-        let arrival = probe.ceiling_after_transit(depth, to, duration, gas)?;
-        let deeper = next_target(arrival, depth, config);
-        if deeper <= to {
-            break;
-        }
-        to = deeper;
-    }
+    let end = leg_end(gases, gas, depth, target, config, env);
+    let (to, duration) = settle_leg(probe, depth, end, gas, config)?;
     debug_assert!(
         to >= target && to <= depth,
         "a leg ends between the ceiling and the diver"
     );
-    Ok(Leg {
-        gas,
-        to,
-        duration: time_for(depth - to, rate),
-    })
+    Ok(Leg { gas, to, duration })
+}
+
+/// Where a leg on `gas` from `from` towards `end` ends, and how long it takes:
+/// `end`, or deeper if the ceiling on arrival would be deeper than that.
+///
+/// Fails with [`PlanError::NoProgress`] if no such depth is found within
+/// [`LEG_REFINEMENTS`] tries.
+fn settle_leg(
+    probe: &DecoModel,
+    from: Meters,
+    end: Meters,
+    gas: Gas,
+    config: &AscentConfig,
+) -> Result<(Meters, Minutes), PlanError> {
+    let mut to = end;
+    let rate = config.ascent_rate_at(from);
+    for _ in 0..LEG_REFINEMENTS {
+        let duration = time_for(from - to, rate);
+        let arrival = probe.ceiling_after_transit(from, to, duration, gas)?;
+        let deeper = next_target(arrival, from, config);
+        if deeper <= to {
+            debug_assert!(to >= end, "a leg only gets shorter");
+            return Ok((to, duration));
+        }
+        to = deeper;
+    }
+    Err(PlanError::NoProgress)
+}
+
+/// [`settle_leg`] for a leg on the loop.
+fn settle_loop_leg(
+    probe: &DecoModel,
+    from: Meters,
+    end: Meters,
+    ccr: &Rebreather,
+    config: &AscentConfig,
+) -> Result<(Meters, Minutes), PlanError> {
+    let mut to = end;
+    let rate = config.ascent_rate_at(from);
+    for _ in 0..LEG_REFINEMENTS {
+        let duration = time_for(from - to, rate);
+        let arrival = probe.ceiling_after_loop_transit(from, to, duration, ccr)?;
+        let deeper = next_target(arrival, from, config);
+        if deeper <= to {
+            debug_assert!(to >= end, "a leg only gets shorter");
+            return Ok((to, duration));
+        }
+        to = deeper;
+    }
+    Err(PlanError::NoProgress)
 }
 
 /// Where a leg up from `depth` on `gas` towards `target` should end.
