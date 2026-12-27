@@ -162,17 +162,14 @@ theorem check_start_spec (m : deco_core.model.DecoModel) (he : EnvironmentValid 
   · rw [ite_eq_right h]; exact .inr ⟨⟨_, rfl⟩, fun a => h (by omega)⟩
 
 /-- What a planner may be started from: a model whose site has at most 100 metres to the
-bar, as `Environment::new` allows, and settings with an oxygen limit the model accepts
-and stops at most 8.5 km deep and apart. -/
-structure StartValid (m : deco_core.model.DecoModel) (c : deco_core.plan.AscentConfig) : Prop where
+bar, as `Environment::new` allows, and gradient factors of at most one. The settings are
+not here, because the constructors check them. -/
+structure StartValid (m : deco_core.model.DecoModel) : Prop where
   environment : EnvironmentValid m.environment
   water : m.environment.meters_per_bar.val ≤ 100000000
   low : m.gradient_factors.low.val ≤ 2 ^ 31
   high : m.gradient_factors.high.val ≤ 2 ^ 31
   reference : ∀ r ∈ referenceValue m.gradient_reference, 0 ≤ r ∧ r ≤ 2 ^ 44
-  oxygen : c.max_ppo2.val ≤ 2 ^ 44
-  interval : c.stop_interval.val ≤ 2 ^ 33
-  last : c.last_stop.val ≤ 2 ^ 33
 
 /-- `DecoModel::ascent_planner` starts a planner that is valid, so `step_spec` holds from
 its first call to its last. -/
@@ -187,7 +184,7 @@ def Started (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
 
 theorem ascent_planner_spec (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
     (gases : Slice deco_core.gas.Gas) (hg : ∀ g ∈ gases.val, GasValid g)
-    (c : deco_core.plan.AscentConfig) (hv : StartValid m c) :
+    (c : deco_core.plan.AscentConfig) (hv : StartValid m) :
     deco_core.plan.DecoModel.ascent_planner m start gases c ⦃ r =>
       (∃ p, r = .Ok p ∧ Started m start gases.val c p ∧ PlannerValid p) ∨ ∃ e, r = .Err e ⦄ := by
   have hz := minutes_zero
@@ -198,7 +195,9 @@ theorem ascent_planner_spec (m : deco_core.model.DecoModel) (start : deco_core.u
   · simp only [hr, result_branch_err, bind_ok, planner_error_from, WP.spec_ok]
     exact .inr ⟨_, rfl⟩
   simp only [hr, result_branch_ok, bind_ok]
-  have hc := hacc.valid hv.oxygen
+  have hc := hacc.valid
+  have hi : c.stop_interval.val ≤ 2 ^ 33 := hacc.interval_max.trans (by norm_num)
+  have hl : c.last_stop.val ≤ 2 ^ 33 := hacc.last_max.trans (by norm_num)
   step with check_start_spec m hv.environment start as ⟨r, hr⟩
   rcases hr with ⟨hr, hs0, hsa⟩ | ⟨⟨f, hr⟩, -⟩
   swap
@@ -236,8 +235,7 @@ theorem ascent_planner_spec (m : deco_core.model.DecoModel) (start : deco_core.u
               deco_core.error.PlanError)) ⦃ r =>
         (∃ p, r = .Ok p ∧ Started m start gases.val c p ∧ PlannerValid p) ∨ ∃ e, r = .Err e ⦄ := by
     intro above ha hreq hne
-    step with return_to_ceiling_spec m hm hv.water start hs0 (by omega) gases hg c hc hv.interval
-      hv.last as ⟨r, after, hr⟩
+    step with return_to_ceiling_spec m hm hv.water start hs0 (by omega) gases hg c hc hi hl as ⟨r, after, hr⟩
     rcases hr with ⟨depth, time, hr, hret, hva, -, hd0, hd1, ht0⟩ | ⟨⟨e, hr⟩, -⟩
     · simp only [hr, result_branch_ok, bind_ok]
       refine (WP.spec_ok _).mpr (.inl ⟨_, rfl, ⟨hacc, hm, hsa, hne, rfl, hz, rfl, rfl, ha, hreq, hret⟩, ?_⟩)
@@ -404,7 +402,7 @@ def LoopStarted (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
 
 theorem loop_ascent_planner_spec (m : deco_core.model.DecoModel) (start : deco_core.units.Meters)
     (deep : deco_core.ccr.Rebreather) (hdeep : LoopValid deep)
-    (c : deco_core.plan.AscentConfig) (hv : StartValid m c) :
+    (c : deco_core.plan.AscentConfig) (hv : StartValid m) :
     deco_core.plan.DecoModel.loop_ascent_planner m start deep c ⦃ r =>
       (∃ p, r = .Ok p ∧ LoopStarted m start deep c p ∧ PlannerValid p) ∨ ∃ e, r = .Err e ⦄ := by
   have hz := minutes_zero
@@ -415,7 +413,9 @@ theorem loop_ascent_planner_spec (m : deco_core.model.DecoModel) (start : deco_c
   · simp only [hr, result_branch_err, bind_ok, planner_error_from, WP.spec_ok]
     exact .inr ⟨_, rfl⟩
   simp only [hr, result_branch_ok, bind_ok]
-  have hc := hacc.valid hv.oxygen
+  have hc := hacc.valid
+  have hi : c.stop_interval.val ≤ 2 ^ 33 := hacc.interval_max.trans (by norm_num)
+  have hl : c.last_stop.val ≤ 2 ^ 33 := hacc.last_max.trans (by norm_num)
   step with check_start_spec m hv.environment start as ⟨r, hr⟩
   rcases hr with ⟨hr, hs0, hsa⟩ | ⟨⟨f, hr⟩, -⟩
   swap
@@ -442,7 +442,7 @@ theorem loop_ascent_planner_spec (m : deco_core.model.DecoModel) (start : deco_c
     rw [ite_eq_right hreq]
     step with stop_at_or_below_spec ceil c hc.interval hc.last as ⟨finish, hf, hf0, hf1⟩
     have hf2 : finish.val ≤ 2 ^ 34 := by
-      rw [hf]; exact stopFx_deep _ _ _ (by omega) (by omega) hc.interval hv.interval hv.last
+      rw [hf]; exact stopFx_deep _ _ _ (by omega) (by omega) hc.interval hi hl
     step with meters_sub_spec finish start as ⟨far, hfar⟩
     step with time_for_spec far c.ascent_rate hc.rate (by omega) as ⟨t, ht⟩
     have htr := timeForFx_range far.val c.ascent_rate.val hc.rate (by omega)

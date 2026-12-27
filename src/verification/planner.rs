@@ -52,15 +52,16 @@ fn planner_config_contract() {
         break_above_ppo2: kani::any(),
     };
     let positive = |v: i64| v > 0;
+    let stop = |d: Meters| d > Meters::ZERO && d <= crate::MAX_STOP_DEPTH;
     let pressure = |p: Bar| p > Bar::ZERO && p <= Bar::MAX;
     let valid = config.max_iterations > 0
         && config.max_iterations <= MAX_PLAN_ITERATIONS
         && config.max_stop_minutes > 0
         && config.max_stop_minutes <= crate::MAX_STOP_MINUTES
-        && positive(config.stop_interval.0)
+        && stop(config.stop_interval)
         && positive(config.ascent_rate.0)
-        && positive(config.max_ppo2.0)
-        && positive(config.last_stop.0)
+        && pressure(config.max_ppo2)
+        && stop(config.last_stop)
         && config.gas_switch_tolerance >= Meters::ZERO
         && config.surfacing_rate.is_none_or(|rate| positive(rate.0))
         && (config.break_on_minutes == 0) == (config.break_off_minutes == 0)

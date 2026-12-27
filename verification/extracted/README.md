@@ -137,11 +137,9 @@ deeper than before, so the theorem covers every call of a plan. `PlannerValid` a
 for a valid model, a depth between the surface and 17 km, times that are not
 negative, a search as the planner starts and steps it, and settings that
 `AscentConfig::validate` accepts. Both constructors return such a planner, so nothing
-about it is left to reading. They ask for `StartValid`, which has three limits that the
-code does not check: `max_ppo2` is at most 16 bar, the highest pressure the model
-accepts, and the stop interval and the last stop are at most 8.5 km. It also has the
-site and gradient factors as their constructors make them, with at most 100 metres to
-the bar, which is by reading.
+about it is left to reading. They ask nothing of the settings, because they check
+them. They ask for `StartValid`: the site and gradient factors as their constructors
+make them, with at most 100 metres to the bar, which is by reading.
 
 `plan_ascent` keeps the planner's state in variables of its own and does not call
 `step`. `plan_ascent_spec` shows that this makes no difference: it never panics, and it
