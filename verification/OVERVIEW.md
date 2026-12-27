@@ -93,9 +93,11 @@ specification and fails unless each depends only on `propext`,
 **The Lean definitions stand in for the Rust code.** They are the same integer
 operations in the same order. For the arithmetic kernels, the model's ceiling, the
 oxygen clocks, stays and moves on open circuit or a loop, the constructors, and a step
-of the planner that is [proved](extracted/README.md); for the rest it is by reading. What a script can
-compare, `check_fixed_model.py` does, in CI: the constant tables, the published
-coefficients, and the kernels against the Rust unit tests' vectors. There is no
+of the planner that is [proved](extracted/README.md); for the rest it is by reading.
+[DEFINITIONS.md](extracted/DEFINITIONS.md) sets the definitions beside the code for a
+reader. What a script can compare, `check_fixed_model.py` does, in CI: the constant
+tables, the published coefficients, and the kernels against the Rust unit tests'
+vectors. There is no
 rounding mode to trust. Lean's integers do not wrap; Kani checks the functions it
 covers for overflow.
 
