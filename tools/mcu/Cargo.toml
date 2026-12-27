@@ -8,9 +8,10 @@ publish = false
 [workspace]
 
 [dependencies]
-cortex-m = "0.7"
+# The semihosting crate needs a critical section; the boards here have one core.
+cortex-m = { version = "0.7", features = ["critical-section-single-core"] }
 cortex-m-rt = "0.7"
-cortex-m-semihosting = "0.5"
+cortex-m-semihosting = "0.6"
 deco-core = { path = "../.." }
 panic-halt = "1"
 
