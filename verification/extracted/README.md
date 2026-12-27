@@ -118,6 +118,9 @@ gives.
 | `first_owing_sample`, `last_clean_time` | A time that owes nothing and a later one that does; then the same a millisecond apart | `first_owing_spec`, `last_clean_spec` |
 | `DecoModel::no_decompression_limit`, `loop_no_decompression_limit`, and their `_within` versions | `NoStopAt` | `no_decompression_limit_spec`, `loop_no_decompression_limit_spec`, `no_decompression_limit_within_spec`, `loop_no_decompression_limit_within_spec` |
 | The same four with `_pressure` | `NoStopUnder` | `no_decompression_limit_pressure_spec`, `loop_no_decompression_limit_pressure_spec`, `no_decompression_limit_pressure_within_spec`, `loop_no_decompression_limit_pressure_within_spec` |
+| `DecoModel::permits_altitude` | The ceiling is no deeper than `atmospheric_pressure` there | `permits_altitude_spec` |
+| `last_blocked_sample`, `first_clear_wait` | A wait that is refused and a later one that is not, with the horizon clear; then the same a millisecond apart | `last_blocked_spec`, `first_clear_spec` |
+| `DecoModel::time_to_altitude`, `time_to_altitude_within` | `WaitForAltitude` | `time_to_altitude_spec`, `time_to_altitude_within_spec` |
 
 The two `HalfTime` methods are for a `HalfTime` that `from_millis` made, whatever
 number it was given (`from_millis_spec`).
@@ -213,6 +216,11 @@ no shorter time owes a stop: the search tries 32 times on the way, and one that 
 and goes between two of them would be missed. An error means that an input was refused
 or that a trial failed the model's own check.
 
+`time_to_altitude` is the same kind of search. An altitude is permitted after the wait it
+reports and at the horizon, and is refused a millisecond before the wait is over. `None`
+means that it is refused at the horizon. The theorems take the pressure at an altitude as
+`atmospheric_pressure` gives it.
+
 The definitions the planner rows name, such as `depthOver`, `loopGasFx`,
 `stopPeriods` and everything in `Route.lean` and `Gases.lean`, are made here,
 because `DecoSpec` has none for them. [DEFINITIONS.md](DEFINITIONS.md) sets them
@@ -223,7 +231,8 @@ They are in `DecoModel/Verification/`: `Kernels.lean`, `Division.lean`,
 `Tissue.lean`, `Blend.lean`, `Ceiling.lean`, `Oxygen.lean`, `Reference.lean`,
 `Slices.lean`, `Model.lean`, `Loop.lean`, `Depth.lean`, `Stops.lean`,
 `Route.lean`, `Settings.lean`, `Gases.lean`, `Travel.lean`, `Planner.lean`,
-`Start.lean`, `Plan.lean`, `Ends.lean`, `Constructors.lean` and `NoStop.lean`.
+`Start.lean`, `Plan.lean`, `Ends.lean`, `Constructors.lean`,
+`NoStop.lean` and `Altitude.lean`.
 `Library.lean` says what the library functions they call return.
 
 **For every other function the match is still by reading.** The links also rest on
@@ -236,7 +245,8 @@ hax, Charon, Aeneas and their models of the Rust library, which are trusted.
 `AscentPlanner::step`, `AscentConfig::validate`, `DecoModel::plan_ascent`,
 `plan_loop_ascent`, `ascent_planner`, `loop_ascent_planner`, the constructors of
 `Fraction`, `Gas`, `GradientFactors`, `Rebreather`, `Environment` and `DecoModel`, the
-other calls that change a model, the no-stop limits, and everything they call. The list is in [`hax.toml`](../../hax.toml).
+other calls that change a model, the no-stop limits, the wait before an altitude, and everything
+they call. The list is in [`hax.toml`](../../hax.toml).
 
 That a function is translated does not say that anything is proved about it. The
 table above has what is.

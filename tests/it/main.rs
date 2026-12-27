@@ -35,5 +35,6 @@ mod robustness;
 mod stop_ceiling;
 mod subsurface_corpus;
 mod subsurface_parity;
+mod time_to_altitude;
 mod tissues;
 mod units;

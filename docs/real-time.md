@@ -288,6 +288,7 @@ decides how many to allow in total; `plan_ascent` allows
 | `no_decompression_limit` | Up to 32 sampled bottom times, stopping at the first that owes a stop, then a bisection down to the millisecond; each is a trial `record` and ceiling on a copy. Deep, short limits are found in the first few samples. Worth running less often than every tick on a small processor. |
 | `loop_no_decompression_limit`, and the `_pressure` versions | The same as `no_decompression_limit`. |
 | `no_decompression_limit_within` | The same over a shorter horizon. A computer that displays at most 99 minutes can pass 99 and skip the long samples. |
+| `time_to_altitude` | 32 sampled waits, always all of them, then a bisection down to the millisecond; each is a trial `surface_interval` and ceiling on a copy. |
 | `plan_ascent` | Per stop, about `2 * log2(minutes)` trial holds, each one `record` and one ceiling on a copy. |
 | `AscentPlanner::step` | One travel leg (a ceiling, a pass over the gas list, and up to 64 trial transits, usually one or two) or one trial hold. |
 | `supersaturation` | 16 M-value evaluations. |

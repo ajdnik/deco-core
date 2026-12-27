@@ -76,6 +76,13 @@ fuzz_target!(|data: &[u8]| {
                     let surfaced = model.surface_supersaturation();
                     assert!(now.unwrap() >= Scalar::ZERO);
                     assert!(surfaced >= Scalar::ZERO);
+                    // Up to 6550 m, and the wait reported is long enough.
+                    let altitude = Meters::from_mm(next_depth.as_mm() * 50);
+                    if let Some(wait) = model.time_to_altitude(altitude)? {
+                        let mut rested = *model;
+                        rested.surface_interval(wait)?;
+                        assert!(rested.permits_altitude(altitude));
+                    }
                     Ok(())
                 }
                 _ => {

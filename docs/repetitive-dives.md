@@ -144,16 +144,24 @@ fn main() -> Result<(), Error> {
     // Clear to surface, but not to go straight up to cabin altitude.
     assert!(!model.in_decompression());
     assert!(!model.permits_altitude(Meters::new(2400)));
+
+    // How long until the model would allow it.
+    let wait = model.time_to_altitude(Meters::new(2400))?;
+    assert!(wait.is_some_and(|wait| wait > Minutes::ZERO));
     Ok(())
 }
 ```
 
+`time_to_altitude` is the wait at the surface, on air, after which
+`permits_altitude` says yes and goes on saying it. It is `None` where even a diver
+settled at this surface would be refused.
+
 <div class="warning">
 
-This answers what the *model* permits. It is not the same question as what is
+Both answer what the *model* permits. That is not the same question as what is
 wise: agency guidance on flying after diving comes from chamber trials rather
-than from any dissolved gas model, and recommends waiting far longer than this
-will report. **Do not use it to clear a flight.**
+than from any dissolved gas model, and recommends waiting far longer than these
+will report. **Do not use either to clear a flight.**
 
 </div>
 
@@ -238,6 +246,7 @@ question before the trip. Neither is advice on when to travel.
 ## Related
 
 - [`DecoModel`](crate::DecoModel) — `surface_interval`, `surface_interval_on`,
-  `surface_interval_at`, `set_environment`, `arrived_from`, `permits_altitude`
+  `surface_interval_at`, `set_environment`, `arrived_from`, `permits_altitude`,
+  `time_to_altitude`
 - [`Environment`](crate::Environment) — altitude and water density
 - [Persistence](crate::guide::persistence) — keeping state between dives

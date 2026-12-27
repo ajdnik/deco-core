@@ -330,6 +330,17 @@ SECTIONS = [
          "A limit owes no stop, and one millisecond more does. **It does not say that no shorter time owes "
          "one**: the search tries 32 times on the way, and could step over a stop that comes and goes."),
     ]),
+    ("The wait before an altitude", "", [
+        (O, ["RestedFor"], ["model.rs::DecoModel::surface_interval"],
+         "A stay at the surface on air, and then no gradient reference. `450971566` is 21% oxygen."),
+        (O, ["Blocked"], ["model.rs::DecoModel::blocked_after"],
+         "`Rested` fixes every tension, so there is only one model to speak of."),
+        (O, ["WaitFor", "WaitForAltitude"],
+         ["model.rs::DecoModel::time_to_altitude_within", "model.rs::DecoModel::last_blocked_sample",
+          "model.rs::DecoModel::first_clear_wait"],
+         "The altitude is permitted after the wait and at the horizon, and a millisecond less is not "
+         "enough. **It does not say that it is permitted all the time in between.**"),
+    ]),
 ]
 
 LEAN_START = re.compile(
